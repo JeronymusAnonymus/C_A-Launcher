@@ -30,7 +30,7 @@ select,input[type=text],input[type=number]{background:rgba(10,14,30,.55);color:#
  border:1px solid rgba(255,255,255,.35);border-radius:14px;padding:10px 16px;cursor:pointer;font-weight:600}
 .btn:hover{filter:brightness(1.15)} .btn:active{transform:scale(.98)}
 .hero{display:flex;gap:26px;padding:28px;align-items:center;flex-wrap:wrap}
-.hero img.skin{height:230px;image-rendering:pixelated;filter:drop-shadow(0 18px 24px rgba(0,0,0,.5))}
+.hero canvas.skin{height:230px;width:115px;image-rendering:pixelated;filter:drop-shadow(0 18px 24px rgba(0,0,0,.5))}
 .hero h1{font-size:40px;letter-spacing:-.5px}
 .hero p{opacity:.85;margin:8px 0 16px;max-width:520px;line-height:1.45}
 #play{font-size:24px;font-weight:900;letter-spacing:2px;padding:18px 64px;border-radius:20px;color:#06281c;
@@ -56,7 +56,7 @@ input[type=range]{width:280px;accent-color:#2fbf71}
 .preset{padding:14px 18px;cursor:pointer;text-align:left;color:#fff}
 .preset.on{outline:2px solid #2fbf71;background:linear-gradient(160deg,rgba(47,191,113,.35),rgba(255,255,255,.08))}
 @media(max-width:720px){#app{flex-direction:column}nav{width:auto;flex-direction:row;overflow-x:auto}
- nav .logo{display:none}.hero img.skin{height:160px}}
+ nav .logo{display:none}.hero canvas.skin{height:160px;width:80px}}}
 </style></head><body>
 <div id="app">
 <nav class="glass">
@@ -80,7 +80,7 @@ input[type=range]{width:280px;accent-color:#2fbf71}
 
 <section class="page on" id="page-home">
  <div class="hero glass">
-  <img class="skin" id="skin" alt="skin">
+  <canvas class="skin" id="skin" width="160" height="320" data-skin="Cao_Atrevido" aria-label="skin com layers"></canvas>
   <div style="flex:1;min-width:260px">
    <h1>C_A Launcher</h1>
    <p>O teu Minecraft, rápido e bonito — com <b>Otimização FPS</b> num clique:
@@ -143,6 +143,7 @@ input[type=range]{width:280px;accent-color:#2fbf71}
   <input type="text" id="newAcc" maxlength="16" placeholder="Nome offline (ex.: Cao_Atrevido)">
   <button class="btn" onclick="addAccount()">Adicionar conta</button>
  </div>
+ <div class="glass card row"><b>Layers da skin (outer layer):</b><label class="row" style="gap:6px"><input type="checkbox" data-layer="hat" onchange="setSkinLayer('hat',this.checked)"> Chapéu</label><label class="row" style="gap:6px"><input type="checkbox" data-layer="jacket" onchange="setSkinLayer('jacket',this.checked)"> Casaco</label><label class="row" style="gap:6px"><input type="checkbox" data-layer="sleeves" onchange="setSkinLayer('sleeves',this.checked)"> Mangas</label><label class="row" style="gap:6px"><input type="checkbox" data-layer="pants" onchange="setSkinLayer('pants',this.checked)"> Calças</label></div>
  <div class="grid" id="accounts"></div>
  <p class="muted">A skin mostrada é a skin pública desse nome (serviço Minotar).
  Contas offline servem para singleplayer, LAN e servidores offline.
@@ -183,12 +184,45 @@ async function api(path,body){const r=await fetch(path,body?{method:'POST',heade
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
  document.querySelectorAll('section.page').forEach(p=>p.classList.toggle('on',p.id==='page-'+b.dataset.page))});
+
+// ---- Skin layers (outer layer / overlay) ----
+// Renders the front of a 64x64 (or legacy 64x32) Minecraft skin on a
+// canvas: base layer + outer layer (hat, jacket, sleeves, pants),
+// each toggleable. Texture from Minotar /skin/<name> (CORS *).
+const SKIN_PARTS=[
+ // [sx,sy,w,h,dx,dy,layer]
+ [8,8,8,8,4,0,'base'],[20,20,8,12,4,8,'base'],[44,20,4,12,0,8,'base'],
+ [36,52,4,12,12,8,'base'],[4,20,4,12,4,20,'base'],[20,52,4,12,8,20,'base'],
+ [40,8,8,8,4,0,'hat'],[20,36,8,12,4,8,'jacket'],[44,36,4,12,0,8,'sleeves'],
+ [52,52,4,12,12,8,'sleeves'],[4,36,4,12,4,20,'pants'],[4,52,4,12,8,20,'pants']];
+function skinLayers(){try{return Object.assign({hat:true,jacket:true,sleeves:true,pants:true},
+ JSON.parse(localStorage.getItem('cao-skin-layers')||'{}'))}catch(e){return{hat:true,jacket:true,sleeves:true,pants:true}}}
+function setSkinLayer(k,v){const l=skinLayers();l[k]=!!v;
+ try{localStorage.setItem('cao-skin-layers',JSON.stringify(l))}catch(e){}
+ document.querySelectorAll('canvas[data-skin]').forEach(c=>drawSkin(c,c.dataset.skin))}
+function drawSkin(canvas,name){
+ const scale=canvas.width/16,ctx=canvas.getContext('2d');
+ ctx.imageSmoothingEnabled=false;ctx.clearRect(0,0,canvas.width,canvas.height);
+ const img=new Image();img.crossOrigin='anonymous';
+ img.onload=()=>{const legacy=img.height<=32,layers=skinLayers();
+  for(const[sx,sy,w,h,dx,dy,layer]of SKIN_PARTS){
+   if(layer!=='base'&&!layers[layer])continue;
+   if(legacy&&sy>=32)continue;
+   const grow=layer==='base'?0:scale*0.28; // outer layer sits proud
+   ctx.drawImage(img,sx,sy,w,h,dx*scale-grow,dy*scale-grow,w*scale+2*grow,h*scale+2*grow);}
+  if(legacy){ // mirror right limbs to the left
+   ctx.save();ctx.translate(canvas.width,0);ctx.scale(-1,1);
+   ctx.drawImage(img,44,20,4,12,0,8*scale,4*scale,12*scale);
+   ctx.drawImage(img,4,20,4,12,4*scale,20*scale,4*scale,12*scale);ctx.restore();}
+ };
+ img.src='https://minotar.net/skin/'+encodeURIComponent(name||'MHF_Steve');}
+
 function skinUrls(name){return{head:'https://minotar.net/helm/'+encodeURIComponent(name)+'/64.png',
  body:'https://minotar.net/armor/body/'+encodeURIComponent(name)+'/100.png'}}
 async function load(){
  S=await api('/api/state');const c=S.config;
  $('accName').textContent=c.activeAccount;
- $('head').src=skinUrls(c.activeAccount).head;$('skin').src=skinUrls(c.activeAccount).body;
+ $('head').src=skinUrls(c.activeAccount).head;$('skin').dataset.skin=c.activeAccount;drawSkin($('skin'),c.activeAccount);document.querySelectorAll('[data-layer]').forEach(t=>t.checked=skinLayers()[t.dataset.layer]);
  $('javaPill').textContent=S.java?('Java '+S.java.version):'Java não encontrado ⚠';
  $('javaInfo').textContent=S.java?('Java '+S.java.version+' · '+S.java.path):'Instala Java 21 (Temurin) para jogar.';
  const vs=S.profiles.map(p=>p.id);
@@ -212,7 +246,7 @@ async function load(){
    ' onchange="toggleMod(\\''+esc(m.file)+'\\')"><i></i></label></div>').join('')
    :'<p class="muted">Sem mods nesta instância. Usa ⚡ FPS Boost para instalar os de performance.</p>';
  $('accounts').innerHTML=c.accounts.map(a=>'<div class="glass card" style="text-align:center">'+
-   '<img src="'+skinUrls(a.name).body+'" style="height:150px;image-rendering:pixelated"><h3>'+esc(a.name)+'</h3>'+
+   '<canvas width="80" height="160" data-skin="'+esc(a.name)+'" style="height:150px;image-rendering:pixelated"></canvas><h3>'+esc(a.name)+'</h3>'+
    '<button class="btn" onclick="pickAccount(\\''+esc(a.name)+'\\')">'+(a.name===c.activeAccount?'Ativa ✓':'Usar')+'</button></div>').join('');
  $('presets').innerHTML=Object.entries(S.presets).map(([k,p])=>'<button class="glass preset '+(c.fpsPreset===k?'on':'')+
    '" onclick="setPreset(\\''+k+'\\')"><b>'+esc(p.label)+'</b><br><span class="muted">render '+
@@ -221,6 +255,7 @@ async function load(){
  $('ramHint').textContent='Sugerido para este PC: '+(S.suggestedRamMb/1024)+' GB';
  $('width').value=c.width;$('height').value=c.height;$('jvmPreset').value=c.performance;
  $('javaPath').value=c.javaPath;$('gameDir').value=c.gameDir;$('jvmArgs').value=c.jvmArgs;
+ document.querySelectorAll('#accounts canvas[data-skin]').forEach(c=>drawSkin(c,c.dataset.skin));
  pollJob();
 }
 async function loadManifest(){try{const m=await api('/api/versions');
