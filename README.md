@@ -5,9 +5,28 @@
 Um companheiro de lançamento simples, rápido e honesto, em Python/Tkinter
 (sem dependências), para Windows, macOS e Linux.
 
+## Launcher real (0.3.0)
+
+**JOGAR descarrega e arranca de verdade**: manifesto oficial Mojang
+(piston-meta), versão + client.jar + bibliotecas + natives + assets com
+verificação SHA1, e arranque Java direto com conta offline (UUID offline
+determinístico; singleplayer/LAN/servidores offline). Perfis
+Fabric/Forge/NeoForge já instalados são detetados (`inheritsFrom` fundido);
+Fabric instala-se aqui via meta.fabricmc.net. CLI:
+`--list-versions`, `--install <v>`, `--install-fabric <v>`,
+`--launch <v> --offline <nome> [--dry-run]`, `--profiles`, `--ca-mods`,
+`--install-ca-mod <id> [--world <mundo>]`.
+Conta Microsoft/online: login no launcher oficial (nunca pedimos password,
+sem client-id Azure embutido); servidores premium exigem conta que possui o jogo.
+
+**Skin na Home** (preview grande da conta ativa) e **★ Mods exclusivos C_A**:
+Cao Atrevido — World Expansion (datapack do Miguel, do GitHub),
+C_A Starter Pack e C_A Liquid Glass Resourcepack (incluídos em `ca_mods/`).
+Datapack instala em `saves/<mundo>/datapacks`, resourcepack em `resourcepacks/`.
+
 ## O que faz
 
-Interface com barra lateral original C_A Studios: **Início, Versões, Mods,
+Tema **Liquid Glass por defeito** (desktop e PWA: vidro, aro especular, pilulas; na web blur real, no Tkinter vidro simulado). Interface com barra lateral original C_A Studios: **Início, Versões, Mods,
 Definições**, perfil com skin, contas offline múltiplas e botão **JOGAR** sempre visível.
 
 - **Deteta os launchers que já tens instalados** — Minecraft (oficial),

@@ -3,48 +3,68 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d1117">
+<meta name="theme-color" content="#101820">
 <title>C_A Launcher</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-:root{--bg:#0d1117;--side:#121a23;--panel:#18222d;--accent:#4ade80;--dark:#14532d;
---text:#eef4f8;--muted:#93a7b8;--line:#243447}
+/* Liquid Glass por defeito: vidro real no browser (blur + saturacao),
+   aro especular, brilho interior, pilulas. */
+:root{--bg:#101820;--glass:rgba(255,255,255,.10);--glass-strong:rgba(255,255,255,.16);
+--accent:#4ade80;--dark:rgba(74,222,128,.28);--text:#f2f8fc;--muted:#b8cbdb;
+--line:rgba(255,255,255,.28);--specular:inset 0 1px 0 rgba(255,255,255,.55),
+inset 0 -1px 0 rgba(255,255,255,.12),0 18px 40px rgba(0,0,0,.35)}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
-background:var(--bg);color:var(--text);display:flex;min-height:100dvh}
-aside{width:220px;background:var(--side);padding:20px 16px;display:flex;flex-direction:column;gap:6px}
+color:var(--text);display:flex;min-height:100dvh;background:
+radial-gradient(60% 50% at 15% 10%,rgba(74,222,128,.45),transparent 60%),
+radial-gradient(55% 45% at 85% 15%,rgba(56,189,248,.45),transparent 60%),
+radial-gradient(70% 60% at 50% 100%,rgba(168,85,247,.35),transparent 60%),var(--bg);
+background-attachment:fixed}
+aside{width:220px;margin:14px;padding:20px 16px;display:flex;flex-direction:column;gap:6px;
+background:var(--glass);border:1px solid var(--line);border-radius:28px;box-shadow:var(--specular);
+backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%)}
 .brand{color:var(--accent);font-size:24px;font-weight:800}.brand small{display:block;
 color:var(--muted);font-size:11px;letter-spacing:3px;margin:2px 0 18px}
-nav button{width:100%;text-align:left;background:none;border:0;color:var(--text);
-padding:12px 14px;border-radius:10px;font-size:16px;cursor:pointer}
-nav button.active{background:var(--dark);font-weight:700}
+nav button{width:100%;text-align:left;background:none;border:1px solid transparent;color:var(--text);
+padding:12px 14px;border-radius:999px;font-size:16px;cursor:pointer;transition:background .2s}
+nav button:hover{background:var(--glass)}
+nav button.active{background:var(--glass-strong);border-color:var(--line);
+box-shadow:var(--specular);font-weight:700}
 .profile{margin-top:auto;text-align:center}.profile img{width:96px;height:96px;image-rendering:pixelated;
-border-radius:12px;background:var(--panel)}
+border-radius:24px;background:var(--glass);border:1px solid var(--line);box-shadow:var(--specular)}
 .profile b{display:block;margin-top:8px}.profile span{color:var(--muted);font-size:13px}
-.play{width:100%;margin-top:14px;background:var(--accent);color:#06130b;border:0;
-padding:16px;border-radius:12px;font-size:18px;font-weight:800;cursor:pointer}
+.play{width:100%;margin-top:14px;background:linear-gradient(180deg,#86efac,var(--accent) 55%,#22c55e);
+color:#06130b;border:1px solid rgba(255,255,255,.6);padding:16px;border-radius:999px;
+font-size:18px;font-weight:800;cursor:pointer;box-shadow:var(--specular)}
+.play:active{transform:scale(.98)}
 main{flex:1;padding:28px;max-width:900px}h1{font-size:32px;margin:0 0 6px}
 .muted{color:var(--muted)}section{display:none}section.active{display:block}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
-label{display:block;margin:14px 0 6px}select,input{width:100%;padding:12px;border-radius:10px;
-border:1px solid var(--line);background:var(--side);color:var(--text);font-size:16px}
-.btn{display:inline-block;background:var(--panel);color:var(--text);border:1px solid var(--line);
-padding:12px 16px;border-radius:10px;text-decoration:none;cursor:pointer;font-size:15px}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:24px;padding:16px;margin:12px 0;
+box-shadow:var(--specular);backdrop-filter:blur(18px) saturate(170%);
+-webkit-backdrop-filter:blur(18px) saturate(170%)}
+label{display:block;margin:14px 0 6px}select,input{width:100%;padding:12px;border-radius:999px;
+border:1px solid var(--line);background:var(--glass);color:var(--text);font-size:16px;
+backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+select option{color:#101820}
+.btn{display:inline-block;background:var(--glass-strong);color:var(--text);border:1px solid var(--line);
+padding:12px 16px;border-radius:999px;text-decoration:none;cursor:pointer;font-size:15px;
+box-shadow:var(--specular);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
-.account{display:flex;align-items:center;gap:12px;background:var(--panel);
-border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
-.account img{width:44px;height:44px;image-rendering:pixelated;border-radius:8px}
+.account{display:flex;align-items:center;gap:12px;background:var(--glass);
+border:1px solid var(--line);border-radius:20px;padding:10px 12px;margin:8px 0;
+box-shadow:var(--specular);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.account img{width:44px;height:44px;image-rendering:pixelated;border-radius:14px}
 .account .grow{flex:1}.account button{background:none;border:0;color:var(--accent);
 font-size:15px;cursor:pointer}.account .del{color:#f87171}
 ul{padding-left:20px}li{margin:8px 0}
-input[type=range]{accent-color:var(--accent)}
-/* Tablet */
+input[type=range]{accent-color:var(--accent);border-radius:999px}
+@media (prefers-reduced-transparency:reduce){aside,.card,.account,.btn,select,input{
+backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(27,40,54,.96)}}
 @media (max-width:900px){aside{width:180px}main{padding:22px}h1{font-size:28px}}
-/* Phone: sidebar becomes bottom tab bar */
 @media (max-width:640px){
  body{flex-direction:column}
- aside{order:2;width:100%;flex-direction:row;align-items:center;padding:8px;
-  position:sticky;bottom:0;z-index:5}
+ aside{order:2;width:auto;margin:10px;flex-direction:row;align-items:center;padding:8px;
+  position:sticky;bottom:10px;z-index:5;border-radius:999px}
  .brand{display:none}nav{display:flex;flex:1;gap:2px}
  nav button{text-align:center;padding:10px 2px;font-size:13px}
  .profile{margin:0;display:flex;align-items:center;gap:8px}
@@ -72,7 +92,11 @@ input[type=range]{accent-color:var(--accent)}
 </aside>
 <main>
   <section id="inicio" class="active">
-    <h1 id="hello">Olá, Cao_Atrevido 👋</h1>
+    <div class="card" style="display:flex;gap:16px;align-items:center">
+      <img id="homeSkin" alt="Skin" style="width:110px;height:110px;image-rendering:pixelated;border-radius:24px"
+        src="https://minotar.net/helm/Cao_Atrevido/120.png">
+      <div><h1 id="hello">Olá, Cao_Atrevido 👋</h1>
+      <p class="muted">Skin da conta offline ativa · Liquid Glass</p></div></div>
     <p class="muted">Funciona no telemóvel, tablet e PC. Instala como app
     (Adicionar ao ecrã principal) e usa offline depois da primeira abertura.</p>
     <label>Versão</label>
@@ -111,6 +135,14 @@ input[type=range]{accent-color:var(--accent)}
 
   <section id="mods">
     <h1>Mods</h1>
+    <div class="card"><b>★ Mods exclusivos C_A</b>
+      <p class="muted">Datapacks/resourcepacks do Miguel/C_A Studios. No PC a app
+      desktop instala-os por ti (datapack no mundo, resourcepack na pasta certa);
+      aqui no browser podes descarregar.</p>
+      <div class="row">
+        <a class="btn" href="https://github.com/JeronymusAnonymus/minecraft-datapack">Cao Atrevido — World Expansion</a>
+        <a class="btn" href="https://github.com/JeronymusAnonymus/C_A-Launcher">C_A Starter + Liquid Glass RP</a>
+      </div></div>
     <div class="card"><b>Pasta de mods</b>
       <p class="muted">No PC, a app desktop abre a pasta <code>.minecraft/mods</code>
       e lista os .jar. Mods precisam de Fabric/Forge na versão certa.</p></div>
@@ -141,7 +173,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
 function render(){
   $("profileName").textContent=state.active;
   $("hello").textContent="Olá, "+state.active+" 👋";
-  $("skin").src=skinUrl(state.active);
+  $("skin").src=skinUrl(state.active);$("homeSkin").src=skinUrl(state.active);
   $("version").innerHTML=VERSIONS.map(v=>
     `<option ${v===state.version?"selected":""}>${v}</option>`).join("");
   $("versionList").innerHTML=VERSIONS.map(v=>
