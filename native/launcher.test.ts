@@ -114,3 +114,24 @@ test("pickModrinthFile picks newest primary file with hashes (mocked Modrinth)",
   expect(pickModrinthFile([])).toBeNull();
   expect(PERF_MODS.map((m) => m.slug)).toContain("sodium");
 });
+
+import { CA_MODS, installCaMod, defaultConfig, VERSION } from "./launcher.ts";
+import { CA_HUD_JAR_B64 } from "./ca-hud-jar.ts";
+import { mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+test("1.2.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
+  expect(VERSION).toBe("1.2.0");
+  const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
+  expect(hud?.kind).toBe("fabric-mod");
+  expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
+  const jar = Buffer.from(CA_HUD_JAR_B64, "base64");
+  expect(jar.subarray(0, 2).toString()).toBe("PK");
+  const cfg = defaultConfig();
+  cfg.gameDir = mkdtempSync(join(tmpdir(), "ca-launcher-"));
+  cfg.activeInstance = "";
+  const dest = installCaMod(cfg, "cao-atrevido-hud");
+  expect(existsSync(dest)).toBe(true);
+  expect(readFileSync(dest).equals(jar)).toBe(true);
+});

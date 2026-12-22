@@ -126,6 +126,10 @@ input[type=range]{width:280px;accent-color:#2fbf71}
 </section>
 
 <section class="page" id="page-mods">
+ <div class="glass card row"><input type="search" id="modSearch" placeholder="🔎 Procurar mods (ex.: hud, sodium, cao)" oninput="filterMods()" style="flex:1"></div>
+ <div class="glass card"><h3>★ Cao_Atrevido HUD — teclas in-game</h3>
+ <p><b>C</b> manter = zoom · <b>V</b> = toggle sprint · <b>F6</b> = mostrar/esconder HUD ·
+ HUD mostra FPS, XYZ, direção, bioma, CPS e keystrokes WASD+rato.</p></div>
  <h2>Mods de performance</h2>
  <div class="grid" id="perfMods"></div>
  <h2>★ Mods exclusivos C_A</h2>
@@ -284,6 +288,9 @@ function fpsBoost(){const v=($('manifestSel').value)||'';
 function play(){const v=$('versionSel').value;if(!v){alert('Instala primeiro uma versão (separador Versões).');return}
  act(async()=>{await api('/api/config',{selectedVersion:v,fpsPreset:$('presetSel').value});
   await api('/api/launch',{version:v});alert('A arrancar o Minecraft… 🎮')})}
+function filterMods(){const q=($('modSearch').value||'').toLowerCase();
+ document.querySelectorAll('#perfMods .card,#caMods .card,#modList .row').forEach(el=>{
+  el.style.display=el.textContent.toLowerCase().includes(q)?'':'none'})}
 function toggleMod(f){act(async()=>{await api('/api/mods/toggle',{file:f})})}
 function installCa(id){act(async()=>{const r=await api('/api/ca-mods/install',{id,world:$('worldSel').value});
  alert('Instalado em '+r.path)})}

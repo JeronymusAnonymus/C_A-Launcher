@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "cao_atrevido_hud",
+  "version": "1.0.0",
+  "name": "Cao_Atrevido HUD",
+  "description": "HUD in-game Cao_Atrevido: FPS, coordenadas, keystrokes, zoom (C), toggle sprint (V), F6 mostra/esconde.",
+  "authors": ["Cao_Atrevido", "C_A Studios"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["pt.caostudios.caoatrevido.CaoAtrevidoHud"] },
+  "mixins": ["cao_atrevido_hud.mixins.json"],
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "~1.21.4", "java": ">=21", "fabric-api": "*" }
+}

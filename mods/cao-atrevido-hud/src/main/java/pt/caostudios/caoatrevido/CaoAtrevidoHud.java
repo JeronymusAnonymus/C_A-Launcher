@@ -1,0 +1,125 @@
+package pt.caostudios.caoatrevido;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+/** Cao_Atrevido HUD — mod in-game exclusivo C_A Studios (Fabric 1.21.4). */
+public class CaoAtrevidoHud implements ClientModInitializer {
+    public static boolean hudVisible = true;
+    public static boolean toggleSprint = false;
+    public static volatile boolean zooming = false;
+    private static KeyBinding zoomKey, sprintKey, hudKey;
+    private static final Deque<Long> clicks = new ArrayDeque<>();
+    private static boolean wasAttackPressed = false;
+
+    @Override
+    public void onInitializeClient() {
+        loadConfig();
+        zoomKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+            "key.cao_atrevido_hud.zoom", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, "Cao_Atrevido"));
+        sprintKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+            "key.cao_atrevido_hud.toggle_sprint", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V, "Cao_Atrevido"));
+        hudKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+            "key.cao_atrevido_hud.toggle_hud", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F6, "Cao_Atrevido"));
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            zooming = zoomKey.isPressed();
+            while (sprintKey.wasPressed()) {
+                toggleSprint = !toggleSprint;
+                saveConfig();
+                if (client.player != null) client.player.sendMessage(
+                    Text.literal("§6[Cao_Atrevido] §fToggle Sprint: " + (toggleSprint ? "§aON" : "§cOFF")), true);
+            }
+            while (hudKey.wasPressed()) { hudVisible = !hudVisible; saveConfig(); }
+            if (client.player != null && toggleSprint
+                    && client.options.forwardKey.isPressed() && !client.player.isSneaking()) {
+                client.player.setSprinting(true);
+            }
+            boolean attack = client.options.attackKey.isPressed();
+            if (attack && !wasAttackPressed) clicks.addLast(System.currentTimeMillis());
+            wasAttackPressed = attack;
+            long cutoff = System.currentTimeMillis() - 1000;
+            while (!clicks.isEmpty() && clicks.peekFirst() < cutoff) clicks.pollFirst();
+        });
+
+        HudRenderCallback.EVENT.register((ctx, tickCounter) -> {
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (!hudVisible || client.player == null || client.options.hudHidden) return;
+            renderHud(ctx, client);
+        });
+    }
+
+    private void renderHud(DrawContext ctx, MinecraftClient client) {
+        var player = client.player;
+        String biome = client.world == null ? "?" :
+            client.world.getBiome(player.getBlockPos()).getKey()
+                .map(k -> k.getValue().getPath()).orElse("?");
+        String[] lines = {
+            "★ Cao_Atrevido",
+            "FPS: " + client.getCurrentFps() + "   CPS: " + clicks.size(),
+            String.format("XYZ: %.1f / %.1f / %.1f", player.getX(), player.getY(), player.getZ()),
+            "Direção: " + player.getHorizontalFacing().asString() + "   Bioma: " + biome,
+            "Sprint: " + (toggleSprint ? "ON (V)" : "OFF (V)") + "   Zoom: C",
+        };
+        int w = 0;
+        for (String l : lines) w = Math.max(w, client.textRenderer.getWidth(l));
+        int x = 6, y = 6, h = lines.length * 11 + 8;
+        ctx.fill(x - 4, y - 4, x + w + 6, y + h, 0x66000000);          // vidro escuro
+        ctx.fill(x - 4, y - 4, x + w + 6, y - 3, 0xAAFFD166);          // aro dourado C_A
+        for (int i = 0; i < lines.length; i++) {
+            ctx.drawTextWithShadow(client.textRenderer, lines[i], x, y + i * 11,
+                i == 0 ? 0xFFFFD166 : 0xFFFFFFFF);
+        }
+        renderKeystrokes(ctx, client, x, y + h + 6);
+    }
+
+    private void keyBox(DrawContext ctx, MinecraftClient client, int x, int y, String label, boolean pressed) {
+        ctx.fill(x, y, x + 22, y + 22, pressed ? 0xCCFFD166 : 0x66000000);
+        int tw = client.textRenderer.getWidth(label);
+        ctx.drawTextWithShadow(client.textRenderer, label, x + (22 - tw) / 2, y + 7,
+            pressed ? 0xFF000000 : 0xFFFFFFFF);
+    }
+
+    private void renderKeystrokes(DrawContext ctx, MinecraftClient client, int x, int y) {
+        var o = client.options;
+        keyBox(ctx, client, x + 24, y, "W", o.forwardKey.isPressed());
+        keyBox(ctx, client, x, y + 24, "A", o.leftKey.isPressed());
+        keyBox(ctx, client, x + 24, y + 24, "S", o.backKey.isPressed());
+        keyBox(ctx, client, x + 48, y + 24, "D", o.rightKey.isPressed());
+        keyBox(ctx, client, x, y + 48, "LMB", o.attackKey.isPressed());
+        keyBox(ctx, client, x + 36, y + 48, "RMB", o.useKey.isPressed());
+    }
+
+    private static Path configPath() {
+        return FabricLoader.getInstance().getConfigDir().resolve("cao-atrevido-hud.json");
+    }
+    private static void loadConfig() {
+        try {
+            String s = Files.readString(configPath());
+            hudVisible = !s.contains("\"hudVisible\": false");
+            toggleSprint = s.contains("\"toggleSprint\": true");
+        } catch (IOException ignored) { }
+    }
+    private static void saveConfig() {
+        try {
+            Files.createDirectories(configPath().getParent());
+            Files.writeString(configPath(),
+                "{\"hudVisible\": " + hudVisible + ", \"toggleSprint\": " + toggleSprint + "}\n");
+        } catch (IOException ignored) { }
+    }
+}

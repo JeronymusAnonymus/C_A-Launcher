@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "pt.caostudios.caoatrevido.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "GameRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "refmap": "cao_atrevido_hud-refmap.json"
+}

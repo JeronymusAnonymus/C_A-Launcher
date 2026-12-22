@@ -9,8 +9,9 @@ import { homedir, platform as osPlatform, arch as osArch, totalmem } from "node:
 import { join, dirname, delimiter } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync } from "node:zlib";
+import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.2.0";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -572,6 +573,10 @@ export function toggleMod(gameDir: string, file: string): void {
 }
 
 export const CA_MODS = [
+  { id: "cao-atrevido-hud", name: "★ Cao_Atrevido HUD (mod in-game)", kind: "fabric-mod",
+    description: "Mod Fabric 1.21.4 Cao_Atrevido: HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde. Requer Fabric + Fabric API (FPS Boost instala)." },
+  { id: "cao-hud-datapack", name: "★ Cao_Atrevido Coordenadas (datapack)", kind: "datapack",
+    description: "Datapack Cao_Atrevido sem mods: /function cao_hud:coords mostra XYZ, boas-vindas douradas. Para vanilla/servidores." },
   { id: "ca-starter", name: "★ C_A Starter Pack", kind: "datapack",
     description: "Datapack exclusivo C_A Studios: mensagem de boas-vindas e kit inicial no mundo." },
   { id: "ca-liquid-glass-rp", name: "★ C_A Liquid Glass", kind: "resourcepack",
@@ -589,6 +594,18 @@ function caModFiles(id: string): { name: string; data: Buffer }[] {
         JSON.stringify({ values: ["ca_starter:welcome"] }, null, 2)) },
     ];
   }
+  if (id === "cao-hud-datapack") {
+    return [
+      { name: "pack.mcmeta", data: Buffer.from(JSON.stringify({
+        pack: { pack_format: 48, description: "Cao_Atrevido Coordenadas — C_A Studios" } }, null, 2)) },
+      { name: "data/cao_hud/function/coords.mcfunction", data: Buffer.from(
+        'tellraw @s [{"text":"★ Cao_Atrevido XYZ: ","color":"gold"},{"nbt":"Pos","entity":"@s"}]\n') },
+      { name: "data/cao_hud/function/welcome.mcfunction", data: Buffer.from(
+        'tellraw @a {"text":"★ Cao_Atrevido HUD datapack ativo — /function cao_hud:coords","color":"gold"}\n') },
+      { name: "data/minecraft/tags/function/load.json", data: Buffer.from(
+        JSON.stringify({ values: ["cao_hud:welcome"] }, null, 2)) },
+    ];
+  }
   if (id === "ca-liquid-glass-rp") {
     return [
       { name: "pack.mcmeta", data: Buffer.from(JSON.stringify({
@@ -604,14 +621,21 @@ function caModFiles(id: string): { name: string; data: Buffer }[] {
 export function installCaMod(cfg: Config, id: string, world?: string): string {
   const mod = CA_MODS.find((m) => m.id === id);
   if (!mod) throw new Error(`mod C_A desconhecido: ${id}`);
+  const gameDir = instanceGameDir(cfg);
+  if (mod.kind === "fabric-mod") {
+    const dest = join(gameDir, "mods", CA_HUD_JAR_NAME);
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, Buffer.from(CA_HUD_JAR_B64, "base64"));
+    return dest;
+  }
   const zip = zipStore(caModFiles(id));
   let dest: string;
   if (mod.kind === "datapack") {
     if (!world) throw new Error("escolhe um mundo para o datapack");
     const safeWorld = world.split(/[\\/]/).pop()!;
-    dest = join(cfg.gameDir, "saves", safeWorld, "datapacks", `${id}.zip`);
+    dest = join(gameDir, "saves", safeWorld, "datapacks", `${id}.zip`);
   } else {
-    dest = join(cfg.gameDir, "resourcepacks", `${id}.zip`);
+    dest = join(gameDir, "resourcepacks", `${id}.zip`);
   }
   mkdirSync(dirname(dest), { recursive: true });
   writeFileSync(dest, zip);
