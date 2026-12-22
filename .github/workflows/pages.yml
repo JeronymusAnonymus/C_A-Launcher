@@ -1,0 +1,41 @@
+# Publica a web app (pasta site/) do C_A Launcher no GitHub Pages.
+# Depois de colar este ficheiro, faz uma vez:
+#   Settings -> Pages -> Build and deployment -> Source: GitHub Actions
+# Link final: https://jeronymusanonymus.github.io/C_A-Launcher/
+name: Publicar C_A Launcher no GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Obter o repositorio
+        uses: actions/checkout@v4
+      - name: Configurar o GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Enviar a pasta site/ como artefacto
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Publicar no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
