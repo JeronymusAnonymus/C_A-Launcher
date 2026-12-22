@@ -1,0 +1,34 @@
+<!doctype html><html lang="pt"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>O teu .jar no browser — experiência CheerpJ</title>
+<link rel="stylesheet" href="assets/style.css"><link rel="icon" href="assets/icon.svg"></head><body>
+<header><a href="index.html">← C_A Launcher</a>
+<h1>O teu .jar no browser <span class="badge warn">experimental</span></h1>
+<p>Built with <a href="https://cheerpj.com/licensing/" target="_blank" rel="noopener">CheerpJ</a>
+(licença Community: uso pessoal/educativo/hobby e projetos open-source não comerciais, com atribuição, servido do CDN deles).</p></header>
+<main><section class="glass">
+<h2>Antes de começar — a verdade</h2><ul>
+<li>Os ficheiros são escolhidos <strong>do teu disco</strong> e ficam <strong>neste browser</strong>. Não há upload para nós nem alojamento do cliente.</li>
+<li>Usa apenas JARs que obtiveste legalmente (ex.: da tua instalação oficial). Não distribuas JARs de outros.</li>
+<li><strong>Um <code>client.jar</code> sozinho não chega</strong> para Minecraft moderno: o launcher oficial junta dezenas de bibliotecas, assets, natives (LWJGL/GLFW/OpenAL) e argumentos de arranque. No browser, as natives têm de ser versões WebAssembly (projeto <code>cheerpj-wasm-libs</code> da Leaning Technologies) — <strong>ainda não ligadas aqui</strong>, por isso o resultado provável é erro de classe/nativa em falta.</li>
+<li>A CheerpJ anunciou a 21 dez 2026 que a versão 5.1 corre Minecraft 26.2 a partir de JARs não modificados <em>com</em> essas natives Wasm — ou seja, é possível em princípio, mas exige montar o conjunto completo. A demo deles (Browsercraft, 1.2.5, 3 min) descarrega o JAR dos servidores da Mojang no teu browser.</li>
+<li><strong>Nunca metas a tua password Microsoft aqui.</strong> Sem login oficial não há servidores premium; argumentos offline não substituem autenticação.</li>
+<li>Desempenho: muito mais lento/pesado que nativo; em telemóvel/tablet pode nem arrancar (memória).</li></ul>
+
+<label for="jars">1. Escolhe o(s) teu(s) .jar (client + bibliotecas, se os tiveres)</label>
+<input id="jars" type="file" accept=".jar,application/java-archive" multiple>
+<ul id="list"></ul>
+<label for="java">2. Versão Java</label>
+<select id="java"><option>21</option><option>25</option><option>17</option><option>11</option><option>8</option></select>
+<label><input type="checkbox" id="wasmgc" style="width:auto"> WasmGC (preview; Chrome/Edge recentes — a CheerpJ recomenda-o para jogos modernos)</label>
+<label for="main">3. Classe principal</label>
+<input id="main" value="net.minecraft.client.main.Main">
+<label for="args">4. Argumentos (opcional, ex.: --username OTeuNome --version X --gameDir /files --assetsDir /files/assets)</label>
+<input id="args" placeholder="--username Cao_Atrevido">
+<p><button class="btn" id="run" disabled>▶ Tentar correr no browser</button>
+<a class="btn alt" href="https://browsercraft.cheerpj.com" target="_blank" rel="noopener">Demo Browsercraft (deles) ↗</a>
+<a class="btn alt" href="demo.html">Demo voxel C_A (funciona já)</a></p>
+<div id="display"></div><h3>Registo</h3><div id="log">À espera de ficheiros…</div>
+</section></main>
+<footer class="mut">Sem afiliação com Mojang/Microsoft/Leaning Technologies.</footer>
+<script src="assets/cheerpj-exp.js"></script></body></html>

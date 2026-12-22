@@ -1,0 +1,21 @@
+:root{color-scheme:dark;--bg:#0b1020;--card:rgba(255,255,255,.10);--line:rgba(255,255,255,.22);--txt:#f4f7ff;--mut:#b9c4de;--acc:#5ee08a;--acc2:#57b7ff}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--txt);background:radial-gradient(900px 500px at 15% 0%,#1d3a6e,transparent),radial-gradient(800px 500px at 90% 10%,#14532d,transparent),var(--bg);min-height:100vh}
+a{color:var(--acc2)}header,main,footer{max-width:1060px;margin:auto;padding:20px}
+.glass{background:var(--card);border:1px solid var(--line);border-radius:22px;backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);box-shadow:0 12px 40px rgba(0,0,0,.35);padding:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.btn{display:inline-block;border:0;border-radius:999px;padding:12px 18px;background:var(--acc);color:#06230f;font-weight:700;text-decoration:none;cursor:pointer;font-size:1rem}
+.btn.alt{background:rgba(255,255,255,.14);color:var(--txt);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+input,select,textarea{background:rgba(0,0,0,.35);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px;width:100%}
+label{display:block;margin:12px 0 6px;color:var(--mut)}small,.mut{color:var(--mut)}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;background:rgba(94,224,138,.18);border:1px solid var(--acc);font-size:.82rem}
+.badge.warn{background:rgba(255,190,60,.15);border-color:#ffbe3c}
+#log{white-space:pre-wrap;background:rgba(0,0,0,.45);border-radius:14px;padding:14px;min-height:110px;overflow:auto}
+#display{width:100%;aspect-ratio:16/10;background:#000;border-radius:16px;overflow:hidden}
+canvas.game{width:100%;height:min(68vh,620px);display:block;background:#87bfe8;border-radius:16px;touch-action:none}
+.hotbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.hotbar button{padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.12);color:var(--txt);cursor:pointer}
+.hotbar button.sel{outline:3px solid var(--acc)}
+.touch{display:none;gap:8px;margin-top:10px;flex-wrap:wrap}.touch button{flex:1;padding:16px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.14);color:var(--txt)}
+@media(pointer:coarse){.touch{display:flex}}
+nav{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+h1{font-size:clamp(1.8rem,5vw,3rem);margin:.3em 0}
