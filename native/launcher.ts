@@ -1,0 +1,935 @@
+// C_A Launcher — native single-binary Minecraft launcher by C_A Studios.
+// Original code and branding. Not affiliated with Mojang or Microsoft.
+// Runtime is embedded in the compiled binary: no Python, no dependencies.
+// Java is still required to run Minecraft itself (the game is a Java program).
+// @ts-nocheck
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, statSync, createWriteStream } from "node:fs";
+import { homedir, platform as osPlatform, arch as osArch, totalmem } from "node:os";
+import { join, dirname, delimiter } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { inflateRawSync } from "node:zlib";
+
+export const VERSION = "1.0.0";
+export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
+export const FABRIC_META = "https://meta.fabricmc.net/v2";
+
+// ---------- pure logic (unit-tested) ----------
+
+/** Deterministic offline UUID, same algorithm the game uses for offline players. */
+export function offlineUuid(name: string): string {
+  const hash = createHash("md5").update(`OfflinePlayer:${name}`, "utf8").digest();
+  hash[6] = (hash[6] & 0x0f) | 0x30; // version 3
+  hash[8] = (hash[8] & 0x3f) | 0x80; // IETF variant
+  const h = hash.toString("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+export function osName(p = process.platform): "windows" | "osx" | "linux" {
+  if (p === "win32") return "windows";
+  if (p === "darwin") return "osx";
+  return "linux";
+}
+
+/** Evaluate Mojang library/argument rules for this OS/arch. */
+export function rulesAllow(rules: any[] | undefined, os = osName(), arch = process.arch): boolean {
+  if (!rules || rules.length === 0) return true;
+  let allowed = false;
+  for (const rule of rules) {
+    let matches = true;
+    if (rule.os?.name && rule.os.name !== os) matches = false;
+    if (rule.os?.arch) {
+      const want = rule.os.arch === "x86" ? "ia32" : rule.os.arch;
+      if (want !== arch) matches = false;
+    }
+    if (rule.features) matches = false; // demo/custom-resolution features: off
+    if (matches) allowed = rule.action === "allow";
+  }
+  return allowed;
+}
+
+/** Expand ${placeholder} tokens in launch arguments. Unknown tokens stay empty. */
+export function expandArgs(args: string[], vars: Record<string, string>): string[] {
+  return args.map((a) => a.replace(/\$\{([^}]+)\}/g, (_, k) => vars[k] ?? ""));
+}
+
+/** Flatten a Mojang arguments array (strings + rule objects) into strings. */
+export function flattenArgs(list: any[] | undefined, os = osName(), arch = process.arch): string[] {
+  const out: string[] = [];
+  for (const item of list ?? []) {
+    if (typeof item === "string") out.push(item);
+    else if (item && rulesAllow(item.rules, os, arch)) {
+      if (Array.isArray(item.value)) out.push(...item.value);
+      else if (typeof item.value === "string") out.push(item.value);
+    }
+  }
+  return out;
+}
+
+/** Maven coordinate "group:artifact:version[:classifier]" -> relative jar path. */
+export function mavenPath(coord: string): string {
+  const [group, artifact, version, classifier] = coord.split(":");
+  const file = classifier ? `${artifact}-${version}-${classifier}.jar` : `${artifact}-${version}.jar`;
+  return join(...group.split("."), artifact, version, file);
+}
+
+export function performanceFlags(preset: string): string[] {
+  if (preset === "performance") {
+    return [
+      "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200",
+      "-XX:+UnlockExperimentalVMOptions", "-XX:+DisableExplicitGC",
+      "-XX:G1NewSizePercent=30", "-XX:G1MaxNewSizePercent=40",
+      "-XX:G1HeapRegionSize=8M", "-XX:G1ReservePercent=20",
+      "-XX:G1HeapWastePercent=5", "-XX:G1MixedGCCountTarget=4",
+      "-XX:InitiatingHeapOccupancyPercent=15", "-XX:G1MixedGCLiveThresholdPercent=90",
+      "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32",
+      "-XX:+PerfDisableSharedMem", "-XX:MaxTenuringThreshold=1",
+    ];
+  }
+  if (preset === "balanced") return ["-XX:+UseG1GC", "-XX:MaxGCPauseMillis=200"];
+  return [];
+}
+
+export interface Config {
+  accounts: { name: string }[];
+  activeAccount: string;
+  selectedVersion: string;
+  ramMb: number;
+  javaPath: string;
+  gameDir: string;
+  width: number;
+  height: number;
+  jvmArgs: string;
+  performance: string; // off | balanced | performance
+  fpsPreset: string; // qualidade | equilibrado | fps-maximo
+  instances: { name: string; version: string }[];
+  activeInstance: string;
+}
+
+export function defaultGameDir(p = process.platform, home = homedir()): string {
+  if (p === "win32") return join(process.env.APPDATA ?? join(home, "AppData", "Roaming"), ".minecraft");
+  if (p === "darwin") return join(home, "Library", "Application Support", "minecraft");
+  return join(home, ".minecraft");
+}
+
+export function defaultConfig(): Config {
+  return {
+    accounts: [{ name: "Cao_Atrevido" }],
+    activeAccount: "Cao_Atrevido",
+    selectedVersion: "",
+    ramMb: 4096,
+    javaPath: "",
+    gameDir: defaultGameDir(),
+    width: 1280,
+    height: 720,
+    jvmArgs: "",
+    performance: "balanced",
+    fpsPreset: "equilibrado",
+    instances: [],
+    activeInstance: "",
+  };
+}
+
+export function mergeConfig(raw: any): Config {
+  const d = defaultConfig();
+  if (!raw || typeof raw !== "object") return d;
+  const cfg = { ...d, ...raw };
+  if (!Array.isArray(cfg.accounts) || cfg.accounts.length === 0) cfg.accounts = d.accounts;
+  cfg.accounts = cfg.accounts.filter((a: any) => a && typeof a.name === "string" && a.name.trim())
+    .map((a: any) => ({ name: a.name.trim().slice(0, 16) }));
+  if (!cfg.accounts.some((a) => a.name === cfg.activeAccount)) cfg.activeAccount = cfg.accounts[0].name;
+  cfg.ramMb = Math.min(65536, Math.max(512, Number(cfg.ramMb) || d.ramMb));
+  cfg.width = Math.min(7680, Math.max(320, Number(cfg.width) || d.width));
+  cfg.height = Math.min(4320, Math.max(240, Number(cfg.height) || d.height));
+  if (!["off", "balanced", "performance"].includes(cfg.performance)) cfg.performance = "balanced";
+  if (!["qualidade", "equilibrado", "fps-maximo"].includes(cfg.fpsPreset)) cfg.fpsPreset = "equilibrado";
+  if (!Array.isArray(cfg.instances)) cfg.instances = [];
+  return cfg;
+}
+
+/** Merge a child profile (Fabric/Forge/NeoForge) over its inheritsFrom parent. */
+export function mergeProfiles(parent: any, child: any): any {
+  const libs = new Map<string, any>();
+  for (const lib of [...(parent.libraries ?? []), ...(child.libraries ?? [])]) {
+    const parts = String(lib.name ?? "").split(":");
+    libs.set(parts.length >= 2 ? `${parts[0]}:${parts[1]}:${parts[3] ?? ""}` : lib.name, lib);
+  }
+  return {
+    ...parent,
+    ...child,
+    libraries: [...libs.values()],
+    arguments: {
+      game: [...(parent.arguments?.game ?? []), ...(child.arguments?.game ?? [])],
+      jvm: [...(parent.arguments?.jvm ?? []), ...(child.arguments?.jvm ?? [])],
+    },
+    minecraftArguments: child.minecraftArguments ?? parent.minecraftArguments,
+  };
+}
+
+// ---------- minimal ZIP (store writer + reader for natives) ----------
+
+const CRC_TABLE = (() => {
+  const t = new Int32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c;
+  }
+  return t;
+})();
+
+export function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+export function zipStore(files: { name: string; data: Buffer }[]): Buffer {
+  const chunks: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = Buffer.from(f.name, "utf8");
+    const crc = crc32(f.data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4);
+    local.writeUInt32LE(crc, 14); local.writeUInt32LE(f.data.length, 18);
+    local.writeUInt32LE(f.data.length, 22); local.writeUInt16LE(name.length, 26);
+    chunks.push(local, name, f.data);
+    const cen = Buffer.alloc(46);
+    cen.writeUInt32LE(0x02014b50, 0); cen.writeUInt16LE(20, 4); cen.writeUInt16LE(20, 6);
+    cen.writeUInt32LE(crc, 16); cen.writeUInt32LE(f.data.length, 20);
+    cen.writeUInt32LE(f.data.length, 24); cen.writeUInt16LE(name.length, 28);
+    cen.writeUInt32LE(offset, 42);
+    central.push(cen, name);
+    offset += 30 + name.length + f.data.length;
+  }
+  const centralBuf = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(centralBuf.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...chunks, centralBuf, end]);
+}
+
+export function unzipEntries(buf: Buffer): { name: string; data: Buffer }[] {
+  const out: { name: string; data: Buffer }[] = [];
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= 0; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("not a zip file");
+  const count = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  for (let i = 0; i < count; i++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) break;
+    const method = buf.readUInt16LE(p + 10);
+    const compSize = buf.readUInt32LE(p + 20);
+    const nameLen = buf.readUInt16LE(p + 28);
+    const extraLen = buf.readUInt16LE(p + 30);
+    const commentLen = buf.readUInt16LE(p + 32);
+    const localOff = buf.readUInt32LE(p + 42);
+    const name = buf.subarray(p + 46, p + 46 + nameLen).toString("utf8");
+    const lNameLen = buf.readUInt16LE(localOff + 26);
+    const lExtraLen = buf.readUInt16LE(localOff + 28);
+    const dataStart = localOff + 30 + lNameLen + lExtraLen;
+    const comp = buf.subarray(dataStart, dataStart + compSize);
+    if (!name.endsWith("/")) {
+      out.push({ name, data: method === 8 ? inflateRawSync(comp) : Buffer.from(comp) });
+    }
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return out;
+}
+
+// ---------- config / paths ----------
+
+export function configDir(): string {
+  const home = homedir();
+  if (process.platform === "win32") return join(process.env.APPDATA ?? join(home, "AppData", "Roaming"), "C_A-Launcher");
+  if (process.platform === "darwin") return join(home, "Library", "Application Support", "C_A-Launcher");
+  return join(process.env.XDG_CONFIG_HOME ?? join(home, ".config"), "ca-launcher");
+}
+
+const configPath = () => join(configDir(), "config.json");
+
+export function loadConfig(): Config {
+  try { return mergeConfig(JSON.parse(readFileSync(configPath(), "utf8"))); }
+  catch { return defaultConfig(); }
+}
+
+export function saveConfig(cfg: Config) {
+  mkdirSync(configDir(), { recursive: true });
+  writeFileSync(configPath(), JSON.stringify(cfg, null, 2));
+}
+
+export function instanceGameDir(cfg: Config, instanceName?: string): string {
+  const inst = cfg.instances.find((i) => i.name === (instanceName ?? cfg.activeInstance));
+  if (!inst) return cfg.gameDir;
+  return join(configDir(), "instances", inst.name.replace(/[^\w\- ]/g, "_"));
+}
+
+// ---------- Java ----------
+
+export function findJava(cfg: Config): { path: string; version: string; major: number } | null {
+  const candidates = [
+    cfg.javaPath,
+    process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin", process.platform === "win32" ? "java.exe" : "java") : "",
+    "java",
+  ].filter(Boolean);
+  for (const c of candidates) {
+    try {
+      const r = spawnSync(c, ["-version"], { encoding: "utf8", timeout: 8000 });
+      const text = `${r.stderr ?? ""}${r.stdout ?? ""}`;
+      const m = text.match(/version "([^"]+)"/);
+      if (m) {
+        const major = m[1].startsWith("1.") ? Number(m[1].split(".")[1]) : Number(m[1].split(".")[0]);
+        return { path: c, version: m[1], major };
+      }
+    } catch { /* try next */ }
+  }
+  return null;
+}
+
+// ---------- download / install ----------
+
+export interface Job { kind: string; label: string; done: number; total: number; error: string; finished: boolean; running: boolean }
+export const job: Job = { kind: "", label: "", done: 0, total: 0, error: "", finished: false, running: false };
+
+function sha1(buf: Buffer): string { return createHash("sha1").update(buf).digest("hex"); }
+
+async function download(url: string, dest: string, expectedSha1?: string): Promise<void> {
+  if (existsSync(dest) && expectedSha1) {
+    if (sha1(readFileSync(dest)) === expectedSha1) return;
+  } else if (existsSync(dest) && statSync(dest).size > 0 && !expectedSha1) return;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`download falhou (${res.status}): ${url}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (expectedSha1 && sha1(buf) !== expectedSha1) throw new Error(`SHA1 não confere: ${url}`);
+  mkdirSync(dirname(dest), { recursive: true });
+  writeFileSync(dest, buf);
+}
+
+let manifestCache: any = null;
+export async function fetchManifest(): Promise<any> {
+  if (manifestCache) return manifestCache;
+  const res = await fetch(MANIFEST_URL);
+  if (!res.ok) throw new Error(`manifesto Mojang indisponível (${res.status})`);
+  manifestCache = await res.json();
+  return manifestCache;
+}
+
+export function installedProfiles(gameDir: string): { id: string; type: string; inheritsFrom?: string }[] {
+  const dir = join(gameDir, "versions");
+  if (!existsSync(dir)) return [];
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const jsonPath = join(dir, name, `${name}.json`);
+    if (!existsSync(jsonPath)) continue;
+    try {
+      const j = JSON.parse(readFileSync(jsonPath, "utf8"));
+      out.push({ id: j.id ?? name, type: j.type ?? "custom", inheritsFrom: j.inheritsFrom });
+    } catch { /* skip broken profile */ }
+  }
+  return out.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function loadProfile(gameDir: string, id: string, depth = 0): any {
+  if (depth > 4) throw new Error(`inheritsFrom demasiado profundo: ${id}`);
+  const p = join(gameDir, "versions", id, `${id}.json`);
+  if (!existsSync(p)) throw new Error(`perfil não instalado: ${id}`);
+  const json = JSON.parse(readFileSync(p, "utf8"));
+  if (json.inheritsFrom) return mergeProfiles(loadProfile(gameDir, json.inheritsFrom, depth + 1), json);
+  return json;
+}
+
+function nativesClassifier(lib: any): string | null {
+  const key = lib.natives?.[osName()];
+  if (!key) return null;
+  return key.replace("${arch}", process.arch === "x64" ? "64" : "32");
+}
+
+export async function installVersion(cfg: Config, versionId: string): Promise<void> {
+  const gameDir = cfg.gameDir;
+  job.kind = "install"; job.label = `A instalar ${versionId}`; job.done = 0; job.total = 0;
+  job.error = ""; job.finished = false; job.running = true;
+  try {
+    const manifest = await fetchManifest();
+    const entry = manifest.versions.find((v: any) => v.id === versionId);
+    if (!entry) throw new Error(`versão desconhecida: ${versionId}`);
+    const vDir = join(gameDir, "versions", versionId);
+    mkdirSync(vDir, { recursive: true });
+    const vJsonPath = join(vDir, `${versionId}.json`);
+    await download(entry.url, vJsonPath, entry.sha1);
+    const v = JSON.parse(readFileSync(vJsonPath, "utf8"));
+
+    const tasks: (() => Promise<void>)[] = [];
+    if (v.downloads?.client) {
+      tasks.push(() => download(v.downloads.client.url, join(vDir, `${versionId}.jar`), v.downloads.client.sha1));
+    }
+    for (const lib of v.libraries ?? []) {
+      if (!rulesAllow(lib.rules)) continue;
+      const art = lib.downloads?.artifact;
+      if (art) tasks.push(() => download(art.url, join(gameDir, "libraries", art.path), art.sha1));
+      const cls = nativesClassifier(lib);
+      const nat = cls ? lib.downloads?.classifiers?.[cls] : null;
+      if (nat) tasks.push(() => download(nat.url, join(gameDir, "libraries", nat.path), nat.sha1));
+    }
+    // assets
+    let assetObjects: [string, any][] = [];
+    if (v.assetIndex) {
+      const idxPath = join(gameDir, "assets", "indexes", `${v.assetIndex.id}.json`);
+      await download(v.assetIndex.url, idxPath, v.assetIndex.sha1);
+      const idx = JSON.parse(readFileSync(idxPath, "utf8"));
+      assetObjects = Object.entries(idx.objects ?? {});
+    }
+    job.total = tasks.length + assetObjects.length;
+    const run = async (fn: () => Promise<void>) => { await fn(); job.done++; };
+    const queue = [...tasks];
+    for (const [, obj] of assetObjects) {
+      const hash = (obj as any).hash as string;
+      queue.push(() => download(
+        `https://resources.download.minecraft.net/${hash.slice(0, 2)}/${hash}`,
+        join(gameDir, "assets", "objects", hash.slice(0, 2), hash), hash));
+    }
+    // modest parallelism
+    const workers = Array.from({ length: 8 }, async () => {
+      while (queue.length) { const fn = queue.shift()!; await run(fn); }
+    });
+    await Promise.all(workers);
+    job.label = `${versionId} instalado`;
+  } catch (e: any) {
+    job.error = String(e?.message ?? e);
+    throw e;
+  } finally {
+    job.running = false; job.finished = true;
+  }
+}
+
+export async function installFabric(cfg: Config, mcVersion: string): Promise<string> {
+  job.kind = "fabric"; job.label = `A instalar Fabric para ${mcVersion}`;
+  job.done = 0; job.total = 2; job.error = ""; job.finished = false; job.running = true;
+  try {
+    // ensure vanilla base exists (Fabric profile inherits from it)
+    if (!existsSync(join(cfg.gameDir, "versions", mcVersion, `${mcVersion}.json`))) {
+      await installVersion(cfg, mcVersion);
+      job.kind = "fabric"; job.running = true; job.finished = false;
+    }
+    const loadersRes = await fetch(`${FABRIC_META}/versions/loader/${mcVersion}`);
+    if (!loadersRes.ok) throw new Error("Fabric não disponível para esta versão");
+    const loaders = await loadersRes.json();
+    const loader = loaders.find((l: any) => l.loader?.stable) ?? loaders[0];
+    if (!loader) throw new Error("nenhum Fabric Loader encontrado");
+    const loaderVersion = loader.loader.version;
+    const profileId = `fabric-loader-${loaderVersion}-${mcVersion}`;
+    const profRes = await fetch(`${FABRIC_META}/versions/loader/${mcVersion}/${loaderVersion}/profile/json`);
+    if (!profRes.ok) throw new Error(`perfil Fabric indisponível (${profRes.status})`);
+    const profile = await profRes.json();
+    const dir = join(cfg.gameDir, "versions", profileId);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${profileId}.json`), JSON.stringify(profile, null, 2));
+    // download Fabric libraries (maven.fabricmc.net etc.)
+    job.total = (profile.libraries?.length ?? 0) + 1; job.done = 1;
+    for (const lib of profile.libraries ?? []) {
+      if (!lib.url || !lib.name) continue;
+      const rel = mavenPath(lib.name);
+      const url = `${lib.url.replace(/\/?$/, "/")}${rel.split("\\").join("/")}`;
+      await download(url, join(cfg.gameDir, "libraries", rel));
+      job.done++;
+    }
+    job.label = `Fabric ${loaderVersion} instalado (${profileId})`;
+    return profileId;
+  } catch (e: any) {
+    job.error = String(e?.message ?? e);
+    throw e;
+  } finally {
+    job.running = false; job.finished = true;
+  }
+}
+
+// ---------- launch ----------
+
+export function buildLaunchCommand(cfg: Config, versionId: string, accountName: string, instanceName?: string) {
+  const gameDir = instanceGameDir(cfg, instanceName);
+  const baseDir = cfg.gameDir; // versions/libraries/assets live in the main dir
+  const profile = loadProfile(baseDir, versionId);
+  const nativesDir = join(baseDir, "versions", versionId, "natives");
+  mkdirSync(nativesDir, { recursive: true });
+  mkdirSync(gameDir, { recursive: true });
+
+  const classpath: string[] = [];
+  for (const lib of profile.libraries ?? []) {
+    if (!rulesAllow(lib.rules)) continue;
+    const art = lib.downloads?.artifact;
+    const rel = art?.path ?? (lib.name ? mavenPath(lib.name) : null);
+    if (rel) {
+      const p = join(baseDir, "libraries", rel);
+      if (existsSync(p)) classpath.push(p);
+    }
+    // extract natives
+    const cls = nativesClassifier(lib);
+    const nat = cls ? lib.downloads?.classifiers?.[cls] : null;
+    if (nat) {
+      const jarPath = join(baseDir, "libraries", nat.path);
+      if (existsSync(jarPath)) {
+        for (const entry of unzipEntries(readFileSync(jarPath))) {
+          if (entry.name.startsWith("META-INF/")) continue;
+          const dest = join(nativesDir, entry.name.split("/").pop()!);
+          if (!existsSync(dest)) writeFileSync(dest, entry.data);
+        }
+      }
+    }
+  }
+  const clientJar = join(baseDir, "versions", profile.jar ?? versionId, `${profile.jar ?? versionId}.jar`);
+  const parentJar = profile.inheritsFrom
+    ? join(baseDir, "versions", profile.inheritsFrom, `${profile.inheritsFrom}.jar`) : clientJar;
+  classpath.push(existsSync(clientJar) ? clientJar : parentJar);
+
+  const vars: Record<string, string> = {
+    auth_player_name: accountName,
+    version_name: versionId,
+    game_directory: gameDir,
+    assets_root: join(baseDir, "assets"),
+    assets_index_name: profile.assetIndex?.id ?? profile.assets ?? "legacy",
+    auth_uuid: offlineUuid(accountName),
+    auth_access_token: "0",
+    auth_session: "0",
+    clientid: "",
+    auth_xuid: "",
+    user_type: "legacy",
+    version_type: profile.type ?? "release",
+    natives_directory: nativesDir,
+    launcher_name: "C_A-Launcher",
+    launcher_version: VERSION,
+    classpath: classpath.join(delimiter),
+    resolution_width: String(cfg.width),
+    resolution_height: String(cfg.height),
+    library_directory: join(baseDir, "libraries"),
+    classpath_separator: delimiter,
+  };
+
+  const jvmFromProfile = expandArgs(flattenArgs(profile.arguments?.jvm), vars)
+    .filter((a) => !a.startsWith("-Xms") && !a.startsWith("-Xmx"));
+  const extraJvm = cfg.jvmArgs.split(/\s+/).filter(Boolean);
+  const jvmArgs = [
+    `-Xms${Math.min(1024, cfg.ramMb)}M`, `-Xmx${cfg.ramMb}M`,
+    ...performanceFlags(cfg.performance),
+    ...extraJvm,
+    ...jvmFromProfile,
+  ];
+  if (!jvmArgs.some((a) => a.startsWith("-Djava.library.path"))) {
+    jvmArgs.push(`-Djava.library.path=${nativesDir}`);
+  }
+  if (!jvmArgs.includes("-cp") && !jvmArgs.includes("-classpath")) {
+    jvmArgs.push("-cp", vars.classpath);
+  }
+
+  let gameArgs: string[];
+  if (profile.arguments?.game) {
+    gameArgs = expandArgs(flattenArgs(profile.arguments.game), vars);
+  } else if (profile.minecraftArguments) {
+    gameArgs = expandArgs(profile.minecraftArguments.split(/\s+/), vars);
+  } else gameArgs = [];
+  if (!gameArgs.includes("--width")) gameArgs.push("--width", String(cfg.width), "--height", String(cfg.height));
+
+  return { jvmArgs, mainClass: profile.mainClass as string, gameArgs, gameDir, vars };
+}
+
+export function launchGame(cfg: Config, versionId: string, accountName: string, instanceName?: string, dryRun = false) {
+  const java = findJava(cfg);
+  if (!java) throw new Error("Java não encontrado. Instala Java 21 (Temurin/Adoptium) ou define o caminho nas Definições.");
+  try { applyOptionsProfile(instanceGameDir(cfg, instanceName), cfg.fpsPreset); } catch { /* non-fatal */ }
+  const cmd = buildLaunchCommand(cfg, versionId, accountName, instanceName);
+  const argv = [...cmd.jvmArgs, cmd.mainClass, ...cmd.gameArgs];
+  if (dryRun) return { java: java.path, argv, gameDir: cmd.gameDir };
+  mkdirSync(configDir(), { recursive: true });
+  const logPath = join(configDir(), "game.log");
+  const log = createWriteStream(logPath, { flags: "a" });
+  log.write(`\n=== C_A Launcher ${VERSION} · ${versionId} · ${accountName} · ${new Date().toISOString()} ===\n`);
+  const child = spawn(java.path, argv, { cwd: cmd.gameDir, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  child.stdout?.pipe(log); child.stderr?.pipe(log);
+  child.unref();
+  return { java: java.path, argv, gameDir: cmd.gameDir, pid: child.pid, logPath };
+}
+
+// ---------- mods & C_A exclusive content ----------
+
+export function listMods(gameDir: string) {
+  const dir = join(gameDir, "mods");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".jar") || f.endsWith(".jar.disabled"))
+    .map((f) => ({ file: f, name: f.replace(/\.jar(\.disabled)?$/, ""), enabled: f.endsWith(".jar") }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function toggleMod(gameDir: string, file: string): void {
+  const safe = file.split(/[\\/]/).pop()!;
+  const dir = join(gameDir, "mods");
+  if (safe.endsWith(".jar.disabled")) renameSync(join(dir, safe), join(dir, safe.replace(/\.disabled$/, "")));
+  else if (safe.endsWith(".jar")) renameSync(join(dir, safe), join(dir, `${safe}.disabled`));
+  else throw new Error("ficheiro inválido");
+}
+
+export const CA_MODS = [
+  { id: "ca-starter", name: "★ C_A Starter Pack", kind: "datapack",
+    description: "Datapack exclusivo C_A Studios: mensagem de boas-vindas e kit inicial no mundo." },
+  { id: "ca-liquid-glass-rp", name: "★ C_A Liquid Glass", kind: "resourcepack",
+    description: "Resourcepack exclusivo C_A Studios com textos Liquid Glass em português." },
+];
+
+function caModFiles(id: string): { name: string; data: Buffer }[] {
+  if (id === "ca-starter") {
+    return [
+      { name: "pack.mcmeta", data: Buffer.from(JSON.stringify({
+        pack: { pack_format: 48, description: "C_A Starter Pack — C_A Studios" } }, null, 2)) },
+      { name: "data/ca_starter/function/welcome.mcfunction", data: Buffer.from(
+        'tellraw @a {"text":"Bem-vindo ao mundo C_A! — C_A Studios","color":"gold"}\n') },
+      { name: "data/minecraft/tags/function/load.json", data: Buffer.from(
+        JSON.stringify({ values: ["ca_starter:welcome"] }, null, 2)) },
+    ];
+  }
+  if (id === "ca-liquid-glass-rp") {
+    return [
+      { name: "pack.mcmeta", data: Buffer.from(JSON.stringify({
+        pack: { pack_format: 34, description: "C_A Liquid Glass — C_A Studios" } }, null, 2)) },
+      { name: "assets/minecraft/lang/pt_pt.json", data: Buffer.from(JSON.stringify({
+        "menu.singleplayer": "Jogar (C_A)", "menu.multiplayer": "Multijogador (C_A)",
+        "menu.options": "Definições", "menu.quit": "Sair" }, null, 2)) },
+    ];
+  }
+  throw new Error(`mod C_A desconhecido: ${id}`);
+}
+
+export function installCaMod(cfg: Config, id: string, world?: string): string {
+  const mod = CA_MODS.find((m) => m.id === id);
+  if (!mod) throw new Error(`mod C_A desconhecido: ${id}`);
+  const zip = zipStore(caModFiles(id));
+  let dest: string;
+  if (mod.kind === "datapack") {
+    if (!world) throw new Error("escolhe um mundo para o datapack");
+    const safeWorld = world.split(/[\\/]/).pop()!;
+    dest = join(cfg.gameDir, "saves", safeWorld, "datapacks", `${id}.zip`);
+  } else {
+    dest = join(cfg.gameDir, "resourcepacks", `${id}.zip`);
+  }
+  mkdirSync(dirname(dest), { recursive: true });
+  writeFileSync(dest, zip);
+  return dest;
+}
+
+export function listWorlds(gameDir: string): string[] {
+  const dir = join(gameDir, "saves");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((n) => {
+    try { return statSync(join(dir, n)).isDirectory(); } catch { return false; }
+  });
+}
+
+// ---------- Otimização / FPS Boost ----------
+// Performance mods are third-party open-source projects, downloaded from the
+// official Modrinth API. Credits: Sodium (CaffeineMC), Lithium (CaffeineMC),
+// FerriteCore (malte0811), EntityCulling (tr7zw), ImmediatelyFast (RaphiMC),
+// ModernFix (embeddedt). No FPS number is guaranteed: the gain depends on the PC.
+
+export const PERF_MODS = [
+  { slug: "sodium", name: "Sodium", author: "CaffeineMC", what: "Motor de renderização muito mais rápido" },
+  { slug: "lithium", name: "Lithium", author: "CaffeineMC", what: "Otimiza a lógica do jogo (tick, física, IA)" },
+  { slug: "ferrite-core", name: "FerriteCore", author: "malte0811", what: "Reduz uso de memória RAM" },
+  { slug: "entityculling", name: "EntityCulling", author: "tr7zw", what: "Não desenha entidades escondidas atrás de paredes" },
+  { slug: "immediatelyfast", name: "ImmediatelyFast", author: "RaphiMC", what: "Renderização de texto/UI mais rápida" },
+  { slug: "modernfix", name: "ModernFix", author: "embeddedt", what: "Arranque mais rápido e menos memória" },
+];
+
+export const FPS_PRESETS: Record<string, any> = {
+  "qualidade": {
+    label: "Qualidade", jvm: "balanced",
+    options: { renderDistance: 16, simulationDistance: 12, graphicsMode: 2, particles: 0,
+      entityDistanceScaling: 1.0, enableVsync: true, maxFps: 260, biomeBlendRadius: 2,
+      mipmapLevels: 4, ao: true, entityShadows: true, clouds: "true" },
+  },
+  "equilibrado": {
+    label: "Equilibrado", jvm: "performance",
+    options: { renderDistance: 12, simulationDistance: 10, graphicsMode: 1, particles: 1,
+      entityDistanceScaling: 0.75, enableVsync: false, maxFps: 260, biomeBlendRadius: 1,
+      mipmapLevels: 2, ao: true, entityShadows: false, clouds: "fast" },
+  },
+  "fps-maximo": {
+    label: "FPS Máximo", jvm: "performance",
+    options: { renderDistance: 8, simulationDistance: 6, graphicsMode: 0, particles: 2,
+      entityDistanceScaling: 0.5, enableVsync: false, maxFps: 260, biomeBlendRadius: 0,
+      mipmapLevels: 0, ao: false, entityShadows: false, clouds: "false" },
+  },
+};
+
+/** Suggested RAM (MB) from total system memory. */
+export function suggestRamMb(totalBytes = totalmem()): number {
+  const gb = totalBytes / (1024 ** 3);
+  if (gb <= 4) return 2048;
+  if (gb <= 8) return 4096;
+  if (gb <= 16) return 6144;
+  return 8192;
+}
+
+/** Build options.txt lines for a preset, preserving unknown existing keys. */
+export function optionsForPreset(preset: string, existing = ""): string {
+  const p = FPS_PRESETS[preset] ?? FPS_PRESETS["equilibrado"];
+  const map = new Map<string, string>();
+  for (const line of existing.split(/\r?\n/)) {
+    const i = line.indexOf(":");
+    if (i > 0) map.set(line.slice(0, i), line.slice(i + 1));
+  }
+  for (const [k, v] of Object.entries(p.options)) map.set(k, String(v));
+  return [...map.entries()].map(([k, v]) => `${k}:${v}`).join("\n") + "\n";
+}
+
+export function applyOptionsProfile(gameDir: string, preset: string): { backup: string | null } {
+  mkdirSync(gameDir, { recursive: true });
+  const path = join(gameDir, "options.txt");
+  const backupPath = join(gameDir, "options.txt.ca-backup");
+  let existing = "";
+  let backup: string | null = null;
+  if (existsSync(path)) {
+    existing = readFileSync(path, "utf8");
+    if (!existsSync(backupPath)) { writeFileSync(backupPath, existing); backup = backupPath; }
+  }
+  writeFileSync(path, optionsForPreset(preset, existing));
+  return { backup };
+}
+
+export function restoreOptions(gameDir: string): boolean {
+  const backupPath = join(gameDir, "options.txt.ca-backup");
+  if (!existsSync(backupPath)) return false;
+  writeFileSync(join(gameDir, "options.txt"), readFileSync(backupPath));
+  return true;
+}
+
+/** Pick the best Modrinth file from a version list (pure, testable). */
+export function pickModrinthFile(versions: any[]): { url: string; filename: string; sha1?: string; sha512?: string; versionNumber: string } | null {
+  const sorted = [...(versions ?? [])].sort((a, b) =>
+    String(b.date_published ?? "").localeCompare(String(a.date_published ?? "")));
+  for (const v of sorted) {
+    const file = (v.files ?? []).find((f: any) => f.primary) ?? (v.files ?? [])[0];
+    if (file?.url && file?.filename) {
+      return { url: file.url, filename: file.filename,
+        sha1: file.hashes?.sha1, sha512: file.hashes?.sha512,
+        versionNumber: v.version_number ?? "" };
+    }
+  }
+  return null;
+}
+
+export async function resolvePerfMod(slug: string, mcVersion: string) {
+  const q = new URLSearchParams({
+    loaders: JSON.stringify(["fabric"]),
+    game_versions: JSON.stringify([mcVersion]),
+  });
+  const res = await fetch(`https://api.modrinth.com/v2/project/${slug}/version?${q}`, {
+    headers: { "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` },
+  });
+  if (!res.ok) throw new Error(`Modrinth indisponível para ${slug} (${res.status})`);
+  return pickModrinthFile(await res.json());
+}
+
+/**
+ * One-click FPS Boost: Fabric + performance mods into the instance mods folder
+ * + optimized options.txt. Returns per-mod results (honest about failures).
+ */
+export async function installFpsBoost(cfg: Config, mcVersion: string, preset = cfg.fpsPreset) {
+  job.kind = "fps-boost"; job.label = `Otimização FPS para ${mcVersion}`;
+  job.done = 0; job.total = PERF_MODS.length + 2; job.error = "";
+  job.finished = false; job.running = true;
+  const results: { slug: string; ok: boolean; detail: string }[] = [];
+  try {
+    const profileId = await installFabric(cfg, mcVersion);
+    job.kind = "fps-boost"; job.running = true; job.finished = false;
+    job.total = PERF_MODS.length + 2; job.done = 1;
+    const modsDir = join(instanceGameDir(cfg), "mods");
+    mkdirSync(modsDir, { recursive: true });
+    for (const mod of PERF_MODS) {
+      try {
+        const file = await resolvePerfMod(mod.slug, mcVersion);
+        if (!file) { results.push({ slug: mod.slug, ok: false, detail: "sem versão compatível" }); }
+        else {
+          await download(file.url, join(modsDir, file.filename), file.sha1);
+          results.push({ slug: mod.slug, ok: true, detail: `${file.filename}` });
+        }
+      } catch (e: any) {
+        results.push({ slug: mod.slug, ok: false, detail: String(e?.message ?? e) });
+      }
+      job.done++;
+      job.label = `Otimização: ${mod.name}`;
+    }
+    const { backup } = applyOptionsProfile(instanceGameDir(cfg), preset);
+    job.done++;
+    cfg.performance = FPS_PRESETS[preset]?.jvm ?? "performance";
+    cfg.selectedVersion = profileId;
+    saveConfig(cfg);
+    job.label = "Otimização FPS pronta";
+    return { profileId, results, backup };
+  } catch (e: any) {
+    job.error = String(e?.message ?? e);
+    throw e;
+  } finally {
+    job.running = false; job.finished = true;
+  }
+}
+
+// ---------- local UI server + CLI ----------
+
+import { UI_HTML } from "./ui.ts";
+
+function state(cfg: Config) {
+  return {
+    version: VERSION,
+    config: cfg,
+    java: findJava(cfg),
+    suggestedRamMb: suggestRamMb(),
+    profiles: installedProfiles(cfg.gameDir),
+    instances: cfg.instances,
+    mods: listMods(instanceGameDir(cfg)),
+    caMods: CA_MODS,
+    perfMods: PERF_MODS,
+    presets: FPS_PRESETS,
+    worlds: listWorlds(cfg.gameDir),
+    job: { ...job },
+  };
+}
+
+const json = (data: any, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+
+export function startServer(port = 47615) {
+  let cfg = loadConfig();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port,
+    async fetch(req) {
+      const url = new URL(req.url);
+      const path = url.pathname;
+      try {
+        if (path === "/" || path === "/index.html") {
+          return new Response(UI_HTML, { headers: { "content-type": "text/html; charset=utf-8" } });
+        }
+        if (path === "/api/state") return json(state(cfg));
+        if (path === "/api/versions") {
+          const m = await fetchManifest();
+          return json({ latest: m.latest, versions: m.versions.slice(0, 200) });
+        }
+        if (req.method !== "POST") return json({ error: "not found" }, 404);
+        const body = await req.json().catch(() => ({}));
+        switch (path) {
+          case "/api/config":
+            cfg = mergeConfig({ ...cfg, ...body }); saveConfig(cfg); return json(state(cfg));
+          case "/api/accounts": {
+            const name = String(body.name ?? "").trim().slice(0, 16);
+            if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) throw new Error("nome inválido (3-16 letras/números/_)");
+            if (!cfg.accounts.some((a) => a.name === name)) cfg.accounts.push({ name });
+            cfg.activeAccount = name; saveConfig(cfg); return json(state(cfg));
+          }
+          case "/api/instances": {
+            const name = String(body.name ?? "").trim().slice(0, 40);
+            if (!name) throw new Error("nome da instância em falta");
+            if (!cfg.instances.some((i) => i.name === name)) {
+              cfg.instances.push({ name, version: String(body.version ?? "") });
+            }
+            cfg.activeInstance = name; saveConfig(cfg); return json(state(cfg));
+          }
+          case "/api/install":
+            installVersion(cfg, String(body.version)).then(() => {
+              cfg.selectedVersion = String(body.version); saveConfig(cfg);
+            }).catch(() => {});
+            return json({ started: true });
+          case "/api/install-fabric":
+            installFabric(cfg, String(body.version)).then((id) => {
+              cfg.selectedVersion = id; saveConfig(cfg);
+            }).catch(() => {});
+            return json({ started: true });
+          case "/api/fps-boost": {
+            const version = String(body.version || (await fetchManifest()).latest.release);
+            const result = await installFpsBoost(cfg, version, body.preset ?? cfg.fpsPreset);
+            return json(result);
+          }
+          case "/api/launch": {
+            const version = String(body.version || cfg.selectedVersion);
+            if (!version) throw new Error("nenhuma versão selecionada");
+            const r = launchGame(cfg, version, cfg.activeAccount);
+            return json({ launched: true, pid: (r as any).pid, logPath: (r as any).logPath });
+          }
+          case "/api/mods/toggle":
+            toggleMod(instanceGameDir(cfg), String(body.file)); return json(state(cfg));
+          case "/api/ca-mods/install":
+            return json({ path: installCaMod(cfg, String(body.id), body.world || undefined) });
+          case "/api/options/restore":
+            return json({ restored: restoreOptions(instanceGameDir(cfg)) });
+          default:
+            return json({ error: "not found" }, 404);
+        }
+      } catch (e: any) {
+        return json({ error: String(e?.message ?? e) }, 400);
+      }
+    },
+  });
+  return server;
+}
+
+function openBrowser(url: string) {
+  const cmd = process.platform === "win32" ? ["cmd", "/c", "start", "", url]
+    : process.platform === "darwin" ? ["open", url] : ["xdg-open", url];
+  try { spawn(cmd[0], cmd.slice(1), { detached: true, stdio: "ignore" }).unref(); } catch { /* print URL */ }
+}
+
+const HELP = `C_A Launcher ${VERSION} — C_A Studios (binário nativo, sem Python)
+
+Uso:
+  ca-launcher                 abre a interface (Liquid Glass) no browser
+  ca-launcher --check         diagnóstico JSON (Java, perfis, mods, config)
+  ca-launcher --list-versions lista versões oficiais Mojang
+  ca-launcher --install <v>   instala versão oficial (piston-meta, SHA1)
+  ca-launcher --install-fabric <v>
+  ca-launcher --fps-boost <v> [--preset qualidade|equilibrado|fps-maximo]
+                              Fabric + mods de performance (Modrinth) + options otimizadas
+  ca-launcher --launch <v> [--offline <nome>] [--dry-run]
+  ca-launcher --profiles      perfis instalados (incl. Fabric/Forge/NeoForge)
+  ca-launcher --ca-mods       mods exclusivos C_A
+  ca-launcher --port <n>      porta da interface local (defeito 47615)
+  ca-launcher --no-open       não abrir o browser
+  ca-launcher --help
+
+Honesto: Java 21 é necessário para correr o Minecraft. Login Microsoft só no
+launcher oficial — este programa nunca pede a tua password.`;
+
+export async function main(argv = process.argv.slice(2)) {
+  const arg = (flag: string) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : undefined; };
+  const cfg = loadConfig();
+  if (argv.includes("--help") || argv.includes("-h")) { console.log(HELP); return; }
+  if (argv.includes("--version")) { console.log(VERSION); return; }
+  if (argv.includes("--check")) { console.log(JSON.stringify(state(cfg), null, 2)); return; }
+  if (argv.includes("--profiles")) { console.log(JSON.stringify(installedProfiles(cfg.gameDir), null, 2)); return; }
+  if (argv.includes("--ca-mods")) { console.log(JSON.stringify(CA_MODS, null, 2)); return; }
+  if (argv.includes("--list-versions")) {
+    const m = await fetchManifest();
+    console.log(JSON.stringify({ latest: m.latest, versions: m.versions.slice(0, 50).map((v: any) => v.id) }, null, 2));
+    return;
+  }
+  if (arg("--install")) { await installVersion(cfg, arg("--install")!); console.log(job.label); return; }
+  if (arg("--install-fabric")) { console.log(await installFabric(cfg, arg("--install-fabric")!)); return; }
+  if (arg("--fps-boost")) {
+    const r = await installFpsBoost(cfg, arg("--fps-boost")!, arg("--preset") ?? cfg.fpsPreset);
+    console.log(JSON.stringify(r, null, 2)); return;
+  }
+  if (arg("--launch")) {
+    const name = arg("--offline") ?? cfg.activeAccount;
+    const r = launchGame(cfg, arg("--launch")!, name, undefined, argv.includes("--dry-run"));
+    console.log(JSON.stringify(r, null, 2)); return;
+  }
+  const port = Number(arg("--port") ?? 47615);
+  const server = startServer(port);
+  const url = `http://127.0.0.1:${server.port}/`;
+  console.log(`C_A Launcher ${VERSION} em ${url} (Ctrl+C para fechar)`);
+  if (!argv.includes("--no-open")) openBrowser(url);
+}
+
+if (import.meta.main) {
+  main().catch((e) => { console.error(`Erro: ${e?.message ?? e}`); process.exit(1); });
+}

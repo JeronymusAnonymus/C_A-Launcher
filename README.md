@@ -2,95 +2,117 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-Um companheiro de lançamento simples, rápido e honesto, em Python/Tkinter
-(sem dependências), para Windows, macOS e Linux.
+Um único binário nativo, **sem Python e sem dependências**: descarrega,
+clica e joga. Interface **Liquid Glass** por defeito (barra lateral
+Início / Versões / Mods / Skins / Definições, skin grande na Home, botão
+**JOGAR** gigante) e **Otimização FPS** como funcionalidade principal.
 
-## Launcher real (0.3.0)
+## ⚡ Otimização / FPS Boost
 
-**JOGAR descarrega e arranca de verdade**: manifesto oficial Mojang
-(piston-meta), versão + client.jar + bibliotecas + natives + assets com
-verificação SHA1, e arranque Java direto com conta offline (UUID offline
-determinístico; singleplayer/LAN/servidores offline). Perfis
-Fabric/Forge/NeoForge já instalados são detetados (`inheritsFrom` fundido);
-Fabric instala-se aqui via meta.fabricmc.net. CLI:
-`--list-versions`, `--install <v>`, `--install-fabric <v>`,
-`--launch <v> --offline <nome> [--dry-run]`, `--profiles`, `--ca-mods`,
-`--install-ca-mod <id> [--world <mundo>]`.
-Conta Microsoft/online: login no launcher oficial (nunca pedimos password,
-sem client-id Azure embutido); servidores premium exigem conta que possui o jogo.
+Um clique instala tudo o que torna o jogo mais leve:
 
-**Skin na Home** (preview grande da conta ativa) e **★ Mods exclusivos C_A**:
-Cao Atrevido — World Expansion (datapack do Miguel, do GitHub),
-C_A Starter Pack e C_A Liquid Glass Resourcepack (incluídos em `ca_mods/`).
-Datapack instala em `saves/<mundo>/datapacks`, resourcepack em `resourcepacks/`.
+- **Fabric** (meta.fabricmc.net) + **mods de performance** descarregados da
+  API oficial do **Modrinth**, com verificação SHA1, para a pasta `mods`
+  da instância — cada um pode ser ligado/desligado nos Mods:
+  - **Sodium** (CaffeineMC) — renderização muito mais rápida
+  - **Lithium** (CaffeineMC) — lógica do jogo otimizada
+  - **FerriteCore** (malte0811) — menos RAM
+  - **EntityCulling** (tr7zw) — não desenha entidades escondidas
+  - **ImmediatelyFast** (RaphiMC) — texto/UI mais rápido
+  - **ModernFix** (embeddedt) — arranque mais rápido, menos memória
+- **Flags JVM otimizadas** (G1GC afinado) + **RAM sugerida** pela memória do PC.
+- **options.txt otimizado** por preset, com backup automático do teu
+  (`options.txt.ca-backup`, restaurável nas Definições).
+- **Presets FPS**: **Qualidade / Equilibrado / FPS Máximo**, na Home e nas
+  Definições, aplicados antes de jogar.
+
+Honesto: **não há números de FPS garantidos** — o ganho depende do PC.
+Os mods de performance são projetos open-source de terceiros; os créditos
+estão acima e na interface.
+
+## Descarregar (binários)
+
+Na página de **Releases** deste repositório:
+
+| Sistema | Ficheiro |
+|---|---|
+| Windows x64 | `C_A-Launcher-windows-x64.exe` |
+| Linux x64 | `C_A-Launcher-linux-x64` |
+| macOS Apple Silicon | `C_A-Launcher-macos-arm64` |
+| macOS Intel | `C_A-Launcher-macos-x64` |
+
+Os binários **não são assinados**: o Windows SmartScreen pode avisar
+("Mais informações → Executar mesmo assim") e o macOS Gatekeeper pode
+pedir clique-direito → Abrir. Verifica o `SHA256SUMS.txt` da Release.
+
+**Java 21 é necessário para correr o Minecraft** (o jogo é um programa
+Java) — o launcher deteta e diz-te se falta. O launcher em si não precisa
+de nada instalado.
 
 ## O que faz
 
-Tema **Liquid Glass por defeito** (desktop e PWA: vidro, aro especular, pilulas; na web blur real, no Tkinter vidro simulado). Interface com barra lateral original C_A Studios: **Início, Versões, Mods,
-Definições**, perfil com skin, contas offline múltiplas e botão **JOGAR** sempre visível.
-
-- **Deteta os launchers que já tens instalados** — Minecraft (oficial),
-  Lunar Client, Prism Launcher e TLauncher (se existir) — e abre o que
-  escolheres com um clique em **JOGAR**.
-- **Login Microsoft sempre oficial**: o botão de login abre a página oficial
-  do Minecraft; a autenticação acontece dentro do launcher oficial.
-  Este programa **nunca pede nem guarda a tua password**.
-- **Perfil offline local**: um nome local (predefinição: `Cao_Atrevido`) com
-  pré-visualização da skin. Serve para launchers/servidores em modo offline.
-- **Versões**: lista as versões instaladas em `.minecraft/versions`
-  (com lista conhecida de reserva).
-- **RAM**: slider de memória com os argumentos Java gerados (`-Xms/-Xmx`),
-  guardados nas definições.
-- **Mods**: mostra quantos `.jar` tens e abre a pasta `mods`.
-- **Java**: verifica se há Java no PATH e qual a versão.
+- **JOGAR descarrega e arranca de verdade**: manifesto oficial Mojang
+  (piston-meta), versão + client.jar + bibliotecas + natives + assets,
+  tudo com verificação **SHA1**, e arranque Java direto com conta offline
+  (UUID offline determinístico; singleplayer/LAN/servidores offline).
+- **Perfis Fabric/Forge/NeoForge** já instalados são detetados
+  (`inheritsFrom` fundido); Fabric instala-se aqui.
+- **Instâncias**: cada uma com os seus mods e definições.
+- **Contas offline múltiplas** com skin na Home (skin pública do nome,
+  via Minotar).
+- **★ Mods exclusivos C_A**: C_A Starter Pack (datapack) e C_A Liquid
+  Glass (resourcepack), embutidos no binário.
+- **Definições**: RAM (slider + sugestão), caminho do Java, resolução,
+  argumentos JVM, preset de performance.
+- **Login Microsoft sempre oficial**: o botão abre a página oficial;
+  este programa **nunca pede nem guarda a tua password**.
 
 ## O que NÃO faz (honesto)
 
 - **Não contorna login nem propriedade do jogo.** Precisas de possuir
-  **Minecraft: Java Edition** na tua conta Microsoft. Servidores online
-  (premium) exigem o login oficial — o perfil offline não entra neles.
-- Não descarrega o jogo nem versões por ti: usa o launcher oficial/Lunar
-  que já tens, que tratam disso legitimamente.
+  Minecraft: Java Edition. Servidores premium exigem a conta Microsoft
+  no launcher oficial — o perfil offline não entra neles.
+- A interface abre no browser (servidor local em `127.0.0.1`), porque é
+  assim que o binário único mostra a UI sem dependências.
+- Arranque real do jogo confirmado só onde foi testado — diz-nos se
+  falhar no teu PC (o log fica em `game.log` na pasta de config).
+
+## CLI
+
+```
+ca-launcher                 interface Liquid Glass no browser
+ca-launcher --check         diagnóstico JSON
+ca-launcher --list-versions versões oficiais Mojang
+ca-launcher --install <v> | --install-fabric <v>
+ca-launcher --fps-boost <v> [--preset qualidade|equilibrado|fps-maximo]
+ca-launcher --launch <v> [--offline <nome>] [--dry-run]
+ca-launcher --profiles | --ca-mods | --help
+```
 
 ## Web / PWA (telemóvel e tablet) 📱
 
-A pasta `site/` é a versão web responsiva: barra lateral no tablet/PC,
-barra de separadores em baixo no telemóvel. Instala como app
-(Adicionar ao ecrã principal) e funciona offline depois da primeira
-abertura. **Contas offline múltiplas** (nome + skin) guardadas só no
-dispositivo. Honesto: o browser não abre programas, por isso o JOGAR web
-guarda as escolhas e guia-te para o Minecraft/Lunar que já tens; no PC,
-a app desktop abre o launcher por ti.
+A pasta `site/` é a versão web responsiva (instala como app). Honesto:
+o browser não abre programas, por isso o JOGAR web guarda as escolhas e
+guia-te; no PC, o binário abre o jogo por ti.
 
-Para servir localmente: `python3 -m http.server -d site 8000`
+## Compilar do código-fonte
 
-## Como correr
-
-Requer Python 3.10+ (Tkinter incluído na maioria das instalações).
+Requer [Bun](https://bun.sh) (só para compilar; quem usa o binário não
+precisa de nada):
 
 ```bash
-python3 launcher.py          # janela do launcher
-python3 launcher.py --check  # diagnóstico JSON (launchers, Java, mods, config)
+bun test native/     # testes da lógica pura
+./build.sh           # Windows + Linux + macOS arm64/x64 -> dist/
+# ou no Windows: .\build.ps1
 ```
+
+Código em `native/launcher.ts` (+ `native/ui.ts`).
 
 Definições guardadas em:
 
 - Linux: `~/.config/ca-launcher/config.json`
 - Windows: `%APPDATA%\C_A-Launcher\config.json`
 - macOS: `~/Library/Application Support/C_A-Launcher/config.json`
-
-## Testes
-
-```bash
-python3 -m unittest discover -s tests -v
-```
-
-## Roadmap
-
-- Perfis múltiplos e instâncias separadas por versão/mods
-- Importar definições do launcher oficial
-- Ícone e instaladores Windows/macOS/Linux
-- Integração com o C_A OS
 
 ---
 
