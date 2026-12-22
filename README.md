@@ -118,3 +118,7 @@ Definições guardadas em:
 
 Feito por **Cao_Atrevido / C_A Studios**. Não afiliado à Mojang/Microsoft.
 Minecraft é marca da Mojang AB.
+
+## Efeitos de festividades (1.3.0)
+
+Neve no Natal, fogo de artifício no Ano Novo, corações nos Namorados, ovos na Páscoa, balões nos Santos Populares, sol no verão, folhas no outono, abóboras no Halloween, confetes no Carnaval e flores na primavera — automático pela data, desligável ou forçável em Definições (web e app nativa). Respeita `prefers-reduced-motion`.

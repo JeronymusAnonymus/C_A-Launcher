@@ -14,7 +14,12 @@
 <div style="text-align:center"><canvas id="skin" width="100" height="200" data-skin="Cao_Atrevido" style="image-rendering:pixelated" aria-label="Skin com layers"></canvas><p class="mut">Layers: <label><input type="checkbox" data-layer="hat" onchange="setSkinLayer('hat',this.checked)"> Chapéu</label> <label><input type="checkbox" data-layer="jacket" onchange="setSkinLayer('jacket',this.checked)"> Casaco</label> <label><input type="checkbox" data-layer="sleeves" onchange="setSkinLayer('sleeves',this.checked)"> Mangas</label> <label><input type="checkbox" data-layer="pants" onchange="setSkinLayer('pants',this.checked)"> Calças</label> </p>
 <p id="hello" class="mut">Olá!</p></div></div></section>
 
-<section class="grid">
+<div class="glass row"><b>Efeitos de festividades:</b> <span id="festa-badge"></span>
+ <select id="festas-select"><option value="auto">Automático (pela data)</option><option value="off">Desligado</option>
+ <option value="natal">Natal ❄</option><option value="anonovo">Ano Novo 🎆</option><option value="namorados">Namorados ♥</option>
+ <option value="pascoa">Páscoa 🥚</option><option value="saojoao">Santos Populares 🎈</option><option value="verao">Verão ☀</option>
+ <option value="outono">Outono 🍂</option><option value="halloween">Halloween 🎃</option><option value="carnaval">Carnaval 🎉</option>
+ <option value="primavera">Primavera 🌸</option></select></div><section class="grid">
 <article class="glass"><span class="badge">Funciona já · offline</span><h2>Demo voxel C_A</h2>
 <p>Mini sandbox original feito por nós (WebGL, código e cores próprios, sem assets da Mojang). <strong>Não é Minecraft.</strong> Parte e coloca blocos, no telemóvel/tablet ou PC.</p>
 <p><a class="btn" href="demo.html">▶ Jogar a demo C_A</a></p></article>
@@ -79,4 +84,4 @@ nameEl.value=localStorage.getItem('ca-name')||'';show(nameEl.value);
 document.getElementById('save').onclick=()=>{const n=nameEl.value.trim().replace(/[^A-Za-z0-9_]/g,'').slice(0,16);
  nameEl.value=n;localStorage.setItem('ca-name',n);show(n);};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-</script></body></html>
+</script><script src="assets/festas.js"></script></body></html>
