@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>C_A Launcher</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#0d1117;--side:#121a23;--panel:#18222d;--accent:#4ade80;--dark:#14532d;
+--text:#eef4f8;--muted:#93a7b8;--line:#243447}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+background:var(--bg);color:var(--text);display:flex;min-height:100dvh}
+aside{width:220px;background:var(--side);padding:20px 16px;display:flex;flex-direction:column;gap:6px}
+.brand{color:var(--accent);font-size:24px;font-weight:800}.brand small{display:block;
+color:var(--muted);font-size:11px;letter-spacing:3px;margin:2px 0 18px}
+nav button{width:100%;text-align:left;background:none;border:0;color:var(--text);
+padding:12px 14px;border-radius:10px;font-size:16px;cursor:pointer}
+nav button.active{background:var(--dark);font-weight:700}
+.profile{margin-top:auto;text-align:center}.profile img{width:96px;height:96px;image-rendering:pixelated;
+border-radius:12px;background:var(--panel)}
+.profile b{display:block;margin-top:8px}.profile span{color:var(--muted);font-size:13px}
+.play{width:100%;margin-top:14px;background:var(--accent);color:#06130b;border:0;
+padding:16px;border-radius:12px;font-size:18px;font-weight:800;cursor:pointer}
+main{flex:1;padding:28px;max-width:900px}h1{font-size:32px;margin:0 0 6px}
+.muted{color:var(--muted)}section{display:none}section.active{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+label{display:block;margin:14px 0 6px}select,input{width:100%;padding:12px;border-radius:10px;
+border:1px solid var(--line);background:var(--side);color:var(--text);font-size:16px}
+.btn{display:inline-block;background:var(--panel);color:var(--text);border:1px solid var(--line);
+padding:12px 16px;border-radius:10px;text-decoration:none;cursor:pointer;font-size:15px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+.account{display:flex;align-items:center;gap:12px;background:var(--panel);
+border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.account img{width:44px;height:44px;image-rendering:pixelated;border-radius:8px}
+.account .grow{flex:1}.account button{background:none;border:0;color:var(--accent);
+font-size:15px;cursor:pointer}.account .del{color:#f87171}
+ul{padding-left:20px}li{margin:8px 0}
+input[type=range]{accent-color:var(--accent)}
+/* Tablet */
+@media (max-width:900px){aside{width:180px}main{padding:22px}h1{font-size:28px}}
+/* Phone: sidebar becomes bottom tab bar */
+@media (max-width:640px){
+ body{flex-direction:column}
+ aside{order:2;width:100%;flex-direction:row;align-items:center;padding:8px;
+  position:sticky;bottom:0;z-index:5}
+ .brand{display:none}nav{display:flex;flex:1;gap:2px}
+ nav button{text-align:center;padding:10px 2px;font-size:13px}
+ .profile{margin:0;display:flex;align-items:center;gap:8px}
+ .profile img{width:40px;height:40px}.profile span{display:none}.profile b{margin:0;font-size:13px}
+ .play{width:auto;margin:0;padding:12px 16px;font-size:15px}
+ main{order:1;padding:18px 16px 24px}h1{font-size:25px}
+}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">⛏ C_A<small>LAUNCHER</small></div>
+  <nav>
+    <button data-page="inicio" class="active">⌂ Início</button>
+    <button data-page="contas">👤 Contas</button>
+    <button data-page="versoes">▦ Versões</button>
+    <button data-page="mods">🧩 Mods</button>
+    <button data-page="definicoes">⚙ Definições</button>
+  </nav>
+  <div class="profile">
+    <img id="skin" alt="Skin" src="https://minotar.net/helm/Cao_Atrevido/120.png">
+    <div><b id="profileName">Cao_Atrevido</b><span>conta offline local</span></div>
+    <button class="play" id="playBtn">▶ JOGAR</button>
+  </div>
+</aside>
+<main>
+  <section id="inicio" class="active">
+    <h1 id="hello">Olá, Cao_Atrevido 👋</h1>
+    <p class="muted">Funciona no telemóvel, tablet e PC. Instala como app
+    (Adicionar ao ecrã principal) e usa offline depois da primeira abertura.</p>
+    <label>Versão</label>
+    <select id="version"></select>
+    <div class="card"><b>Conta Microsoft (oficial)</b>
+      <p class="muted">Nunca pedimos a tua password. O login faz-se no launcher
+      oficial; as contas offline aqui são só nomes locais e não entram em
+      servidores online. Precisas de possuir Minecraft: Java Edition.</p>
+      <div class="row">
+        <a class="btn" href="https://www.minecraft.net/en-us/login">Login Microsoft oficial</a>
+        <a class="btn" href="https://www.minecraft.net/en-us/download">Descarregar Minecraft</a>
+      </div>
+    </div>
+    <div class="card"><b>No browser</b>
+      <p class="muted">O browser não pode abrir programas do PC/tablet, por isso
+      o botão JOGAR aqui guarda as tuas escolhas e guia-te: no PC usa a app
+      desktop do C_A Launcher; no telemóvel/tablet abre o Minecraft que já tens.</p>
+    </div>
+    <p class="muted" id="status"></p>
+  </section>
+
+  <section id="contas">
+    <h1>Contas offline</h1>
+    <p class="muted">Guardadas só neste dispositivo. Nome + skin de cada conta.</p>
+    <div id="accountList"></div>
+    <label>Nova conta offline</label>
+    <div class="row"><input id="newAccount" placeholder="Nome de utilizador" maxlength="16">
+    <button class="btn" id="addAccount">Adicionar</button></div>
+  </section>
+
+  <section id="versoes">
+    <h1>Versões</h1>
+    <p class="muted">Escolhe a versão preferida; a instalação faz-se no launcher oficial/Lunar.</p>
+    <ul id="versionList"></ul>
+  </section>
+
+  <section id="mods">
+    <h1>Mods</h1>
+    <div class="card"><b>Pasta de mods</b>
+      <p class="muted">No PC, a app desktop abre a pasta <code>.minecraft/mods</code>
+      e lista os .jar. Mods precisam de Fabric/Forge na versão certa.</p></div>
+  </section>
+
+  <section id="definicoes">
+    <h1>Definições</h1>
+    <label>RAM: <b id="ramLabel">4 GB</b></label>
+    <input type="range" id="ram" min="1" max="16" value="4">
+    <p class="muted" id="ramArgs"></p>
+    <button class="btn" id="saveBtn">Guardar definições</button>
+    <p class="muted">Não afiliado à Mojang/Microsoft.</p>
+  </section>
+</main>
+<script>
+const VERSIONS=["1.21.4","1.21.3","1.21.1","1.20.6","1.20.4","1.20.1","1.19.4","1.18.2","1.16.5","1.12.2","1.8.9"];
+const $=id=>document.getElementById(id);
+let state=JSON.parse(localStorage.getItem("ca-launcher")||"null")||
+  {accounts:["Cao_Atrevido"],active:"Cao_Atrevido",version:"1.21.4",ram:4};
+const save=()=>localStorage.setItem("ca-launcher",JSON.stringify(state));
+const skinUrl=u=>"https://minotar.net/helm/"+encodeURIComponent(u)+"/120.png";
+
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));
+  document.querySelectorAll("section").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active");$(b.dataset.page).classList.add("active");});
+
+function render(){
+  $("profileName").textContent=state.active;
+  $("hello").textContent="Olá, "+state.active+" 👋";
+  $("skin").src=skinUrl(state.active);
+  $("version").innerHTML=VERSIONS.map(v=>
+    `<option ${v===state.version?"selected":""}>${v}</option>`).join("");
+  $("versionList").innerHTML=VERSIONS.map(v=>
+    `<li>${v===state.version?"●":"○"} ${v}</li>`).join("");
+  $("accountList").innerHTML=state.accounts.map(u=>`
+    <div class="account"><img src="${skinUrl(u)}" alt="">
+      <div class="grow"><b>${u}</b><br><span class="muted">offline local</span></div>
+      ${u===state.active?"<span>● ativa</span>":
+        `<button data-use="${u}">Usar</button>`}
+      ${state.accounts.length>1?`<button class="del" data-del="${u}">Apagar</button>`:""}
+    </div>`).join("");
+  document.querySelectorAll("[data-use]").forEach(b=>b.onclick=()=>{
+    state.active=b.dataset.use;save();render();});
+  document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{
+    state.accounts=state.accounts.filter(u=>u!==b.dataset.del);
+    if(state.active===b.dataset.del)state.active=state.accounts[0];
+    save();render();});
+  $("ram").value=state.ram;ramText();
+}
+function ramText(){
+  $("ramLabel").textContent=state.ram+" GB";
+  $("ramArgs").textContent="-Xms"+Math.max(1,state.ram>>1)+"G -Xmx"+state.ram+"G";
+}
+$("addAccount").onclick=()=>{
+  const name=$("newAccount").value.trim().replace(/[^A-Za-z0-9_]/g,"");
+  if(!name)return;
+  if(!state.accounts.includes(name))state.accounts.push(name);
+  state.active=name;$("newAccount").value="";save();render();};
+$("version").onchange=e=>{state.version=e.target.value;save();render();};
+$("ram").oninput=e=>{state.ram=+e.target.value;ramText();};
+$("saveBtn").onclick=()=>{save();$("status").textContent="Definições guardadas neste dispositivo.";};
+$("playBtn").onclick=()=>{save();
+  $("status").textContent="Guardado: "+state.active+" · "+state.version+" · "+state.ram+
+  " GB. Agora abre o Minecraft/Lunar que tens instalado (no PC, a app desktop do C_A Launcher abre-o por ti).";
+  document.querySelector('[data-page="inicio"]').click();};
+render();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>

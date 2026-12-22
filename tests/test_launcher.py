@@ -92,3 +92,25 @@ class LaunchTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WebPwaTest(unittest.TestCase):
+    def test_pwa_files_and_responsive(self):
+        site = Path(__file__).resolve().parent.parent / "site"
+        html = (site / "index.html").read_text(encoding="utf-8")
+        self.assertIn('name="viewport"', html)
+        self.assertIn("@media (max-width:640px)", html)   # phone
+        self.assertIn("@media (max-width:900px)", html)   # tablet
+        self.assertIn("contas offline", html.lower())
+        self.assertIn("localStorage", html)
+        manifest = json.loads((site / "manifest.webmanifest").read_text())
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertIn("ca-launcher-v1", (site / "sw.js").read_text())
+        self.assertTrue((site / "icon.svg").exists())
+
+    def test_offline_accounts_config(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "config.json"
+            L.save_config({"username": "Amigo", "accounts": ["Cao_Atrevido", "Amigo"]}, path)
+            cfg = L.load_config(path)
+            self.assertEqual(cfg["accounts"], ["Cao_Atrevido", "Amigo"])

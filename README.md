@@ -8,7 +8,7 @@ Um companheiro de lançamento simples, rápido e honesto, em Python/Tkinter
 ## O que faz
 
 Interface com barra lateral original C_A Studios: **Início, Versões, Mods,
-Definições**, perfil com skin e botão **JOGAR** sempre visível.
+Definições**, perfil com skin, contas offline múltiplas e botão **JOGAR** sempre visível.
 
 - **Deteta os launchers que já tens instalados** — Minecraft (oficial),
   Lunar Client, Prism Launcher e TLauncher (se existir) — e abre o que
@@ -32,6 +32,18 @@ Definições**, perfil com skin e botão **JOGAR** sempre visível.
   (premium) exigem o login oficial — o perfil offline não entra neles.
 - Não descarrega o jogo nem versões por ti: usa o launcher oficial/Lunar
   que já tens, que tratam disso legitimamente.
+
+## Web / PWA (telemóvel e tablet) 📱
+
+A pasta `site/` é a versão web responsiva: barra lateral no tablet/PC,
+barra de separadores em baixo no telemóvel. Instala como app
+(Adicionar ao ecrã principal) e funciona offline depois da primeira
+abertura. **Contas offline múltiplas** (nome + skin) guardadas só no
+dispositivo. Honesto: o browser não abre programas, por isso o JOGAR web
+guarda as escolhas e guia-te para o Minecraft/Lunar que já tens; no PC,
+a app desktop abre o launcher por ti.
+
+Para servir localmente: `python3 -m http.server -d site 8000`
 
 ## Como correr
 

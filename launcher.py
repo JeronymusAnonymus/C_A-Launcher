@@ -71,7 +71,7 @@ def config_path(**kw) -> Path:
 
 
 DEFAULT_CONFIG = {"username": DEFAULT_USER, "ram_gb": 4, "version": "",
-                  "launcher": "", "java_args": ""}
+                  "launcher": "", "java_args": "", "accounts": [DEFAULT_USER]}
 
 
 def load_config(path: Path | None = None) -> dict:
@@ -84,6 +84,12 @@ def load_config(path: Path | None = None) -> dict:
     except (OSError, ValueError):
         pass
     cfg["ram_gb"] = clamp_ram(cfg.get("ram_gb", 4))
+    accounts = cfg.get("accounts")
+    if not isinstance(accounts, list) or not accounts:
+        accounts = [cfg["username"]]
+    cfg["accounts"] = [str(a) for a in accounts if str(a).strip()]
+    if cfg["username"] not in cfg["accounts"]:
+        cfg["accounts"].insert(0, cfg["username"])
     return cfg
 
 
@@ -92,6 +98,8 @@ def save_config(cfg: dict, path: Path | None = None) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     clean = {k: cfg.get(k, DEFAULT_CONFIG[k]) for k in DEFAULT_CONFIG}
     clean["ram_gb"] = clamp_ram(clean["ram_gb"])
+    if not isinstance(clean.get("accounts"), list) or not clean["accounts"]:
+        clean["accounts"] = [clean["username"]]
     path.write_text(json.dumps(clean, indent=2, ensure_ascii=False) + "\n",
                     encoding="utf-8")
     return path
@@ -326,6 +334,9 @@ def build_gui(root=None):  # pragma: no cover - exercised via Xvfb screenshot
                    ram_gb=int(ram_var.get()), version=version_var.get(),
                    launcher=launcher_var.get(),
                    java_args=java_args_for_ram(ram_var.get()))
+        name = cfg["username"]
+        if name not in cfg.get("accounts", []):
+            cfg["accounts"] = list(cfg.get("accounts", [])) + [name]
         save_config(cfg)
 
     def play():
@@ -474,7 +485,12 @@ def build_gui(root=None):  # pragma: no cover - exercised via Xvfb screenshot
     # ---------------------------------------------------------- Definições
     p = pages["definicoes"]
     ttk.Label(p, text="Definições", style="Title.TLabel").pack(anchor="w", pady=(0, 14))
-    ttk.Label(p, text="Nome do perfil offline").pack(anchor="w")
+    ttk.Label(p, text="Conta offline ativa").pack(anchor="w")
+    account_box = ttk.Combobox(p, textvariable=user_var, state="readonly",
+                               values=cfg.get("accounts", [DEFAULT_USER]))
+    account_box.pack(fill="x", pady=(3, 10))
+    account_box.bind("<<ComboboxSelected>>", lambda _e: refresh_skin())
+    ttk.Label(p, text="Nova conta offline (nome)").pack(anchor="w")
     ttk.Entry(p, textvariable=user_var).pack(fill="x", pady=(3, 4))
     ttk.Button(p, text="Atualizar skin", command=refresh_skin).pack(anchor="w", pady=(0, 14))
     ram_label = ttk.Label(p, text=f"RAM: {cfg['ram_gb']} GB  ({java_args_for_ram(cfg['ram_gb'])})")
