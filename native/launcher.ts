@@ -1,6 +1,7 @@
 // C_A Launcher — native single-binary Minecraft launcher by C_A Studios.
 // Original code and branding. Not affiliated with Mojang or Microsoft.
-// Runtime is embedded in the compiled binary: no Python, no dependencies.
+// Janela nativa Tkinter (gui.py embutido no binario); sem HTML, sem browser,
+// sem servidor local. Python 3 + Tkinter so para a janela (no C_A OS ja vem).
 // Java is still required to run Minecraft itself (the game is a Java program).
 // @ts-nocheck
 import { createHash } from "node:crypto";
@@ -11,7 +12,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync, deflateSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 
-export const VERSION = "1.8.0";
+export const VERSION = "2.0.0";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -1390,9 +1391,7 @@ export async function ensureOptimization(cfg: Config, profileId: string) {
     note: "Otimização ativa por defeito: Fabric + mods de performance (créditos nos Mods). Sem garantia de FPS — depende do PC. Desliga em Definições se preferires vanilla puro." };
 }
 
-// ---------- local UI server + CLI ----------
-
-import { UI_HTML } from "./ui.ts";
+// ---------- estado + CLI ----------
 
 function state(cfg: Config) {
   return {
@@ -1417,175 +1416,57 @@ function state(cfg: Config) {
   };
 }
 
-const json = (data: any, status = 200) =>
-  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+// ---------- janela nativa (sem HTML) ----------
 
-export function startServer(port = 47615) {
-  let cfg = loadConfig();
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port,
-    async fetch(req) {
-      const url = new URL(req.url);
-      const path = url.pathname;
-      try {
-        if (path === "/" || path === "/index.html") {
-          return new Response(UI_HTML, { headers: { "content-type": "text/html; charset=utf-8" } });
-        }
-        if (path === "/api/state") return json(state(cfg));
-        if (path === "/api/server-status") {
-          return json(await fetchServerStatus(url.searchParams.get("address") ?? cfg.servers[0]?.address ?? ""));
-        }
-        if (path === "/api/versions") {
-          const m = await fetchManifest();
-          return json({ latest: m.latest, versions: m.versions.slice(0, 200) });
-        }
-
-        if (path === "/api/vt/categories") {
-          return json(await fetchVtCategories(
-            (url.searchParams.get("type") ?? "datapacks") as VtType,
-            url.searchParams.get("version") ?? "1.21.4"));
-        }
-        if (path === "/api/modrinth/search") {
-          return json(await searchModrinth(url.searchParams.get("q") ?? "",
-            url.searchParams.get("type") ?? "mod", url.searchParams.get("version") ?? "",
-            url.searchParams.get("loader") ?? "fabric"));
-        }
-        if (path === "/api/curseforge/search") {
-          return json(await searchCurseForge(url.searchParams.get("q") ?? "",
-            url.searchParams.get("version") ?? ""));
-        }
-        if (req.method !== "POST") return json({ error: "not found" }, 404);
-        const body = await req.json().catch(() => ({}));
-        switch (path) {
-          case "/api/config":
-            cfg = mergeConfig({ ...cfg, ...body }); saveConfig(cfg); return json(state(cfg));
-          case "/api/accounts": {
-            const name = String(body.name ?? "").trim().slice(0, 16);
-            if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) throw new Error("nome inválido (3-16 letras/números/_)");
-            if (!cfg.accounts.some((a) => a.name === name)) cfg.accounts.push({ name });
-            cfg.activeAccount = name; saveConfig(cfg); return json(state(cfg));
-          }
-          case "/api/instances": {
-            const name = String(body.name ?? "").trim().slice(0, 40);
-            if (!name) throw new Error("nome da instância em falta");
-            if (!cfg.instances.some((i) => i.name === name)) {
-              cfg.instances.push({ name, version: String(body.version ?? "") });
-            }
-            cfg.activeInstance = name; saveConfig(cfg); return json(state(cfg));
-          }
-          case "/api/install":
-            installVersion(cfg, String(body.version)).then(() => {
-              cfg.selectedVersion = String(body.version); saveConfig(cfg);
-            }).catch(() => {});
-            return json({ started: true });
-          case "/api/install-fabric":
-            installFabric(cfg, String(body.version)).then((id) => {
-              cfg.selectedVersion = id; saveConfig(cfg);
-            }).catch(() => {});
-            return json({ started: true });
-          case "/api/fps-boost": {
-            const version = String(body.version || (await fetchManifest()).latest.release);
-            const result = await installFpsBoost(cfg, version, body.preset ?? cfg.fpsPreset);
-            return json(result);
-          }
-          case "/api/host-mod": {
-            const version = String(body.version || (await fetchManifest()).latest.release);
-            return json(await installHostMod(cfg, version));
-          }
-          case "/api/servers": {
-            const parsed = parseServerAddress(String(body.address ?? ""));
-            if (!parsed) throw new Error("endereço inválido (ex.: o-meu-server.aternos.me)");
-            const name = String(body.name ?? "").trim().slice(0, 48) || parsed.display;
-            if (!cfg.servers.some((sv) => sv.address === parsed.display)) {
-              cfg.servers.push({ name, address: parsed.display });
-            }
-            saveConfig(cfg);
-            return json({ ...state(cfg), aternosPrompt: aternosStartPrompt(parsed.display) });
-          }
-          case "/api/launch": {
-            let version = String(body.version || cfg.selectedVersion);
-            if (!version) throw new Error("nenhuma versão selecionada");
-            const server = body.server ? String(body.server) : undefined;
-            if (server && !parseServerAddress(server)) throw new Error("endereço de servidor inválido");
-            let optimization: any = null;
-            if (cfg.optimizeByDefault) {
-              try {
-                optimization = await ensureOptimization(cfg, version);
-                version = optimization.profileId;
-                cfg.selectedVersion = version; saveConfig(cfg);
-              } catch (e: any) {
-                optimization = { error: String(e?.message ?? e),
-                  note: "Otimização falhou (rede?) — a arrancar sem ela desta vez." };
-              }
-            }
-            const r = launchGame(cfg, version, cfg.activeAccount, undefined, false, server);
-            return json({ launched: true, pid: (r as any).pid, logPath: (r as any).logPath,
-              server: server ?? null, version, optimization });
-          }
-          case "/api/mods/toggle":
-            toggleMod(instanceGameDir(cfg), String(body.file)); return json(state(cfg));
-          case "/api/ca-mods/install":
-            return json({ path: installCaMod(cfg, String(body.id), body.world || undefined) });
-          case "/api/options/restore":
-            return json({ restored: restoreOptions(instanceGameDir(cfg)) });
-
-          case "/api/cape/save":
-            return json({ ...saveCape(cfg, String(body.png ?? "")), cape: capeState(cfg) });
-          case "/api/cape/remove":
-            return json({ removed: removeCape(cfg), cape: capeState(cfg) });
-          case "/api/packs/create":
-            return json(createPack(cfg, body as PackSpec));
-          case "/api/vt/install":
-            return json(await installVanillaTweaks(cfg, body.type as VtType,
-              String(body.version || "1.21.4"), body.packs ?? {}, body.world || undefined));
-          case "/api/modrinth/install":
-            return json(await installModrinth(cfg, String(body.slug), String(body.type || "mod"),
-              String(body.version || "1.21.4"), body.world || undefined));
-          case "/api/curseforge/key":
-            saveCurseForgeKey(String(body.key ?? "")); return json(curseForgeKeyState());
-          case "/api/curseforge/install":
-            return json(await installCurseForge(cfg, Number(body.id), String(body.version || "1.21.4")));
-          default:
-            return json({ error: "not found" }, 404);
-        }
-      } catch (e: any) {
-        return json({ error: String(e?.message ?? e) }, 400);
-      }
-    },
-  });
-  return server;
+// gui.py vai embutido no binario compilado; em desenvolvimento le-se do disco.
+async function guiSource(): Promise<string> {
+  try {
+    const mod = await import("./gui.py", { with: { type: "text" } });
+    if (typeof mod.default === "string" && mod.default.includes("LauncherApp")) return mod.default;
+  } catch { /* fallback disco */ }
+  const { fileURLToPath } = await import("node:url");
+  return readFileSync(join(dirname(fileURLToPath(import.meta.url)), "gui.py"), "utf8");
 }
 
-function openBrowser(url: string) {
-  const cmd = process.platform === "win32" ? ["cmd", "/c", "start", "", url]
-    : process.platform === "darwin" ? ["open", url] : ["xdg-open", url];
-  try { spawn(cmd[0], cmd.slice(1), { detached: true, stdio: "ignore" }).unref(); } catch { /* print URL */ }
+export async function openGui(): Promise<number> {
+  mkdirSync(configDir(), { recursive: true });
+  const guiPath = join(configDir(), "gui.py");
+  writeFileSync(guiPath, await guiSource());
+  const self = process.argv[1] && !process.argv[1].endsWith(".ts")
+    ? [process.execPath]
+    : [process.execPath, process.argv[1]];
+  const env = { ...process.env, CA_LAUNCHER_ENGINE: JSON.stringify(self) };
+  for (const py of ["python3", "python", "py"]) {
+    const child = spawn(py, [guiPath], { env, stdio: "inherit" });
+    const code: number | null = await new Promise((resolve) => {
+      child.on("error", () => resolve(null));
+      child.on("close", (c) => resolve(c ?? 0));
+    });
+    if (code !== null) return code;
+  }
+  throw new Error("Python 3 + Tkinter nao encontrado para a janela nativa. " +
+    "Instala Python de python.org (inclui Tkinter) ou usa a CLI (--help).");
 }
 
-const HELP = `C_A Launcher ${VERSION} — C_A Studios (binário nativo, sem Python)
+const HELP = `C_A Launcher ${VERSION} — C_A Studios (aplicacao nativa, sem HTML)
 
 Uso:
-  ca-launcher                 abre a interface (Liquid Glass) no browser
-  ca-launcher --check         diagnóstico JSON (Java, perfis, mods, config)
-  ca-launcher --list-versions lista versões oficiais Mojang
-  ca-launcher --install <v>   instala versão oficial (piston-meta, SHA1)
+  ca-launcher                 abre a janela nativa do Launcher
+  ca-launcher --check         diagnostico JSON (Java, perfis, mods, config)
+  ca-launcher --list-versions lista versoes oficiais Mojang
+  ca-launcher --install <v>   instala versao oficial (piston-meta, SHA1)
   ca-launcher --install-fabric <v>
   ca-launcher --fps-boost <v> [--preset qualidade|equilibrado|fps-maximo]
-                              Fabric + mods de performance (Modrinth) + options otimizadas
   ca-launcher --launch <v> [--offline <nome>] [--join <servidor>] [--dry-run]
-  ca-launcher --servers       servidores guardados
-  ca-launcher --server-status [endereço]   estado (online/jogadores/versão)
-  ca-launcher --profiles      perfis instalados (incl. Fabric/Forge/NeoForge)
-  ca-launcher --ca-mods       mods exclusivos C_A
-  ca-launcher --search <texto> [--type mod|resourcepack|datapack]  pesquisa Modrinth
-  ca-launcher --host <v>      Fabric + e4mc oficial: alojar mundo singleplayer para todos
-  ca-launcher --port <n>      porta da interface local (defeito 47615)
-  ca-launcher --no-open       não abrir o browser
+  ca-launcher --launch-smart <v>  como --launch, com otimizacao por defeito
+  ca-launcher --servers / --server-status [endereco]
+  ca-launcher --profiles / --ca-mods
+  ca-launcher --search <texto> [--type mod|resourcepack|datapack] [--mc <v>]
+  ca-launcher --host <v>      Fabric + e4mc oficial
   ca-launcher --help
 
-Honesto: Java 21 é necessário para correr o Minecraft. Login Microsoft só no
-launcher oficial — este programa nunca pede a tua password.`;
+Honesto: Java 21 corre o Minecraft; Python 3 + Tkinter abre a janela
+(no C_A OS ja vem). Login Microsoft so no launcher oficial.`;
 
 export async function main(argv = process.argv.slice(2)) {
   const arg = (flag: string) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : undefined; };
@@ -1624,11 +1505,62 @@ export async function main(argv = process.argv.slice(2)) {
     const r = launchGame(cfg, arg("--launch")!, name, undefined, argv.includes("--dry-run"), arg("--join"));
     console.log(JSON.stringify(r, null, 2)); return;
   }
-  const port = Number(arg("--port") ?? 47615);
-  const server = startServer(port);
-  const url = `http://127.0.0.1:${server.port}/`;
-  console.log(`C_A Launcher ${VERSION} em ${url} (Ctrl+C para fechar)`);
-  if (!argv.includes("--no-open")) openBrowser(url);
+  if (arg("--set-config")) {
+    const patch = JSON.parse(arg("--set-config")!);
+    const next = mergeConfig({ ...cfg, ...patch });
+    saveConfig(next); console.log(JSON.stringify(state(next), null, 2)); return;
+  }
+  if (arg("--add-account")) {
+    const name = String(arg("--add-account")).trim().slice(0, 16);
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) throw new Error("nome invalido (3-16 letras/numeros/_)");
+    if (!cfg.accounts.some((a) => a.name === name)) cfg.accounts.push({ name });
+    cfg.activeAccount = name; saveConfig(cfg);
+    console.log(JSON.stringify(state(cfg), null, 2)); return;
+  }
+  if (arg("--add-server")) {
+    const i = argv.indexOf("--add-server");
+    const parsed = parseServerAddress(String(argv[i + 2] ?? ""));
+    if (!parsed) throw new Error("endereco invalido (ex.: o-meu-server.aternos.me)");
+    const name = String(argv[i + 1] ?? "").trim().slice(0, 48) || parsed.display;
+    if (!cfg.servers.some((sv) => sv.address === parsed.display)) {
+      cfg.servers.push({ name, address: parsed.display });
+    }
+    saveConfig(cfg); console.log(JSON.stringify(state(cfg), null, 2)); return;
+  }
+  if (arg("--toggle-mod")) {
+    toggleMod(instanceGameDir(cfg), String(arg("--toggle-mod")));
+    console.log(JSON.stringify(state(cfg), null, 2)); return;
+  }
+  if (arg("--install-ca-mod")) {
+    console.log(JSON.stringify({ path: installCaMod(cfg, String(arg("--install-ca-mod"))) }, null, 2));
+    return;
+  }
+  if (arg("--install-modrinth")) {
+    const i = argv.indexOf("--install-modrinth");
+    console.log(JSON.stringify(await installModrinth(cfg, String(argv[i + 1]),
+      String(argv[i + 2] || "mod"), String(argv[i + 3] || "1.21.4")), null, 2));
+    return;
+  }
+  if (arg("--launch-smart")) {
+    let version = String(arg("--launch-smart"));
+    const name = arg("--offline") ?? cfg.activeAccount;
+    let optimization: any = null;
+    if (cfg.optimizeByDefault) {
+      try {
+        optimization = await ensureOptimization(cfg, version);
+        version = optimization.profileId;
+        cfg.selectedVersion = version; saveConfig(cfg);
+      } catch (e: any) {
+        optimization = { error: String(e?.message ?? e),
+          note: "Otimizacao falhou (rede?) — a arrancar sem ela desta vez." };
+      }
+    }
+    const r = launchGame(cfg, version, name, undefined, false, arg("--join"));
+    console.log(JSON.stringify({ launched: true, version, optimization, ...r }, null, 2));
+    return;
+  }
+  // Sem argumentos (ou --gui): janela nativa. Nada de HTML/browser/servidor.
+  process.exitCode = await openGui();
 }
 
 if (import.meta.main) {

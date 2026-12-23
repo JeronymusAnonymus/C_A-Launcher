@@ -1,0 +1,475 @@
+#!/usr/bin/env python3
+"""C_A Launcher — janela nativa (Tkinter), sem HTML e sem browser.
+
+Aplicação normal de desktop: barra lateral, contas offline, versões
+oficiais Mojang, servidores, mods e Definições. O motor (downloads
+SHA1, Fabric, otimização, arranque Java) é o launcher.ts/binário,
+chamado por CLI com JSON — esta janela não serve páginas nem abre
+browser nenhum. Login Microsoft só no launcher oficial.
+"""
+import json
+import os
+import queue
+import re
+import subprocess
+import sys
+import threading
+import tkinter as tk
+import webbrowser
+from tkinter import messagebox, ttk
+
+VERSION = "2.0.0"
+BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
+    "#10131c", "#171c2b", "#1f2639", "#f2f5ff", "#9aa7c7", "#5ac8fa", "#2fbf71")
+FONT = ("Segoe UI", 10)
+FONT_SMALL = ("Segoe UI", 9)
+
+
+def engine_cmd():
+    raw = os.environ.get("CA_LAUNCHER_ENGINE", "")
+    if raw:
+        try:
+            cmd = json.loads(raw)
+            if isinstance(cmd, list) and cmd:
+                return [str(c) for c in cmd]
+        except ValueError:
+            pass
+    here = os.path.dirname(os.path.abspath(__file__))
+    for name in ("C_A-Launcher", "C_A-Launcher.exe",
+                 "C_A-Launcher-linux-x64", "C_A-Launcher-windows-x64.exe"):
+        path = os.path.join(here, name)
+        if os.path.isfile(path):
+            return [path]
+    ts = os.path.join(here, "launcher.ts")
+    if os.path.isfile(ts):
+        return ["bun", ts]
+    return ["ca-launcher"]
+
+
+class Engine:
+    def __init__(self):
+        self.cmd = engine_cmd()
+
+    def call(self, *args, timeout=1800):
+        proc = subprocess.run(self.cmd + list(args), capture_output=True,
+                              text=True, timeout=timeout)
+        out = (proc.stdout or "").strip()
+        if proc.returncode != 0:
+            raise RuntimeError((proc.stderr or out or "motor falhou").strip()[-600:])
+        try:
+            return json.loads(out) if out else {}
+        except ValueError:
+            return {"text": out}
+
+
+class LauncherApp(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("C_A Launcher — C_A Studios")
+        self.geometry("980x640")
+        self.minsize(820, 540)
+        self.configure(bg=BG)
+        self.engine = Engine()
+        self.state = {}
+        self._queue = queue.Queue()
+        self.after(80, self._drain)
+        self._style()
+        self._build()
+        self.refresh()
+
+    # ---------- aspeto: botões pequenos ----------
+    def _style(self):
+        style = ttk.Style(self)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure(".", background=BG, foreground=TEXT, font=FONT)
+        style.configure("TFrame", background=BG)
+        style.configure("Panel.TFrame", background=PANEL)
+        style.configure("Card.TFrame", background=CARD)
+        style.configure("TLabel", background=BG, foreground=TEXT)
+        style.configure("Muted.TLabel", background=BG, foreground=MUTED, font=FONT_SMALL)
+        style.configure("Title.TLabel", font=("Segoe UI", 20, "bold"))
+        style.configure("H.TLabel", font=("Segoe UI", 13, "bold"))
+        # Botões pequenos: padding curto, letra 9-10.
+        style.configure("TButton", background=CARD, foreground=TEXT,
+                        font=FONT_SMALL, padding=(8, 3), borderwidth=0)
+        style.map("TButton", background=[("active", "#2a3350")])
+        style.configure("Nav.TButton", background=PANEL, font=FONT_SMALL,
+                        padding=(8, 4), anchor="w")
+        style.map("Nav.TButton", background=[("active", CARD)])
+        style.configure("Play.TButton", background=GREEN, foreground="#06281a",
+                        font=("Segoe UI", 13, "bold"), padding=(22, 7))
+        style.map("Play.TButton", background=[("active", "#45d98a")])
+        style.configure("TEntry", fieldbackground=CARD, foreground=TEXT,
+                        insertcolor=TEXT, padding=4)
+        style.configure("TCombobox", fieldbackground=CARD, background=CARD,
+                        foreground=TEXT, padding=3, arrowcolor=TEXT)
+        style.map("TCombobox",
+                  fieldbackground=[("readonly", CARD), ("disabled", CARD)],
+                  foreground=[("readonly", TEXT)],
+                  selectbackground=[("readonly", CARD)],
+                  selectforeground=[("readonly", TEXT)])
+        self.option_add("*TCombobox*Listbox.background", CARD)
+        self.option_add("*TCombobox*Listbox.foreground", TEXT)
+        style.configure("TCheckbutton", background=BG, foreground=TEXT, font=FONT_SMALL)
+        style.configure("Treeview", background=CARD, fieldbackground=CARD,
+                        foreground=TEXT, rowheight=22, font=FONT_SMALL)
+        style.configure("Treeview.Heading", background=PANEL, foreground=MUTED,
+                        font=FONT_SMALL, padding=(6, 3))
+
+    def _build(self):
+        side = ttk.Frame(self, style="Panel.TFrame", width=168)
+        side.pack(side="left", fill="y")
+        side.pack_propagate(False)
+        ttk.Label(side, text="⛏ C_A", font=("Segoe UI", 17, "bold"),
+                  background=PANEL).pack(anchor="w", padx=14, pady=(14, 0))
+        ttk.Label(side, text="Launcher " + VERSION, style="Muted.TLabel",
+                  background=PANEL).pack(anchor="w", padx=14, pady=(0, 12))
+        self.pages = {}
+        self.body = ttk.Frame(self)
+        self.body.pack(side="right", fill="both", expand=True)
+        for key, label in (("inicio", "Início"), ("versoes", "Versões"),
+                           ("servidores", "Servidores"), ("mods", "Mods"),
+                           ("definicoes", "Definições")):
+            ttk.Button(side, text=label, style="Nav.TButton",
+                       command=lambda k=key: self.show(k)).pack(
+                           fill="x", padx=10, pady=2)
+            frame = ttk.Frame(self.body, padding=18)
+            self.pages[key] = frame
+        ttk.Label(side, text="Sem HTML.\nJanela nativa.", style="Muted.TLabel",
+                  background=PANEL).pack(side="bottom", anchor="w", padx=14, pady=12)
+        self.status = tk.StringVar(value="A carregar…")
+        ttk.Label(self.body, textvariable=self.status,
+                  style="Muted.TLabel").pack(side="bottom", anchor="w", padx=18, pady=6)
+        self._page_inicio()
+        self._page_versoes()
+        self._page_servidores()
+        self._page_mods()
+        self._page_definicoes()
+        self.show("inicio")
+
+    def show(self, key):
+        for frame in self.pages.values():
+            frame.pack_forget()
+        self.pages[key].pack(fill="both", expand=True)
+
+    # ---------- páginas ----------
+    def _page_inicio(self):
+        p = self.pages["inicio"]
+        ttk.Label(p, text="Minecraft, do teu jeito.", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(p, text="Versões oficiais Mojang, Fabric e otimização por defeito. "
+                          "Conta Microsoft só no launcher oficial — nunca pedimos a password.",
+                  style="Muted.TLabel", wraplength=640).pack(anchor="w", pady=(4, 16))
+        row = ttk.Frame(p); row.pack(anchor="w", pady=4)
+        ttk.Label(row, text="Conta offline:").pack(side="left")
+        self.account = ttk.Combobox(row, width=20, state="readonly")
+        self.account.pack(side="left", padx=8)
+        self.new_account = ttk.Entry(row, width=18)
+        self.new_account.pack(side="left")
+        ttk.Button(row, text="Adicionar", command=self.add_account).pack(side="left", padx=6)
+        row2 = ttk.Frame(p); row2.pack(anchor="w", pady=4)
+        ttk.Label(row2, text="Versão:").pack(side="left")
+        self.version = ttk.Combobox(row2, width=24, state="readonly")
+        self.version.pack(side="left", padx=8)
+        ttk.Button(row2, text="Instalar", command=lambda: self.install(False)).pack(side="left", padx=3)
+        ttk.Button(row2, text="Instalar Fabric", command=lambda: self.install(True)).pack(side="left", padx=3)
+        ttk.Button(row2, text="Otimizar", command=self.optimize).pack(side="left", padx=3)
+        self.java_label = ttk.Label(p, text="", style="Muted.TLabel")
+        self.java_label.pack(anchor="w", pady=(12, 2))
+        play = ttk.Frame(p); play.pack(anchor="w", pady=14)
+        ttk.Button(play, text="▶  JOGAR", style="Play.TButton",
+                   command=lambda: self.play()).pack(side="left")
+        ttk.Button(play, text="Login Microsoft (oficial)",
+                   command=lambda: webbrowser.open(
+                       "https://www.minecraft.net/en-us/login")).pack(side="left", padx=10)
+        ttk.Label(p, text="Offline: singleplayer, LAN e servidores offline. "
+                          "Servidores premium exigem conta que possui o jogo.",
+                  style="Muted.TLabel").pack(anchor="w")
+
+    def _page_versoes(self):
+        p = self.pages["versoes"]
+        ttk.Label(p, text="Versões oficiais", style="H.TLabel").pack(anchor="w")
+        self.versions = tk.Listbox(p, bg=CARD, fg=TEXT, font=FONT_SMALL,
+                                   selectbackground=ACCENT, height=16, borderwidth=0)
+        self.versions.pack(fill="both", expand=True, pady=10)
+        row = ttk.Frame(p); row.pack(anchor="w")
+        ttk.Button(row, text="Atualizar lista", command=self.load_versions).pack(side="left", padx=3)
+        ttk.Button(row, text="Instalar selecionada",
+                   command=lambda: self.install(False, self._selected_version())).pack(side="left", padx=3)
+        ttk.Button(row, text="Fabric na selecionada",
+                   command=lambda: self.install(True, self._selected_version())).pack(side="left", padx=3)
+
+    def _page_servidores(self):
+        p = self.pages["servidores"]
+        ttk.Label(p, text="Servidores", style="H.TLabel").pack(anchor="w")
+        self.servers = ttk.Treeview(p, columns=("nome", "endereco", "estado"),
+                                    show="headings", height=10)
+        for col, label, width in (("nome", "Nome", 240), ("endereco", "Endereço", 280),
+                                  ("estado", "Estado", 220)):
+            self.servers.heading(col, text=label)
+            self.servers.column(col, width=width)
+        self.servers.pack(fill="both", expand=True, pady=10)
+        row = ttk.Frame(p); row.pack(anchor="w")
+        self.server_name = ttk.Entry(row, width=20); self.server_name.pack(side="left", padx=3)
+        self.server_addr = ttk.Entry(row, width=28); self.server_addr.pack(side="left", padx=3)
+        ttk.Button(row, text="Adicionar servidor", command=self.add_server).pack(side="left", padx=3)
+        ttk.Button(row, text="Ver estado", command=self.server_status).pack(side="left", padx=3)
+        ttk.Button(row, text="Entrar", command=self.join_server).pack(side="left", padx=3)
+        ttk.Label(p, text="Servidor Aternos: arranca-o no painel oficial/Dawn antes de entrar.",
+                  style="Muted.TLabel").pack(anchor="w", pady=8)
+
+    def _page_mods(self):
+        p = self.pages["mods"]
+        ttk.Label(p, text="Mods instalados", style="H.TLabel").pack(anchor="w")
+        self.mods = tk.Listbox(p, bg=CARD, fg=TEXT, font=FONT_SMALL,
+                               selectbackground=ACCENT, height=12, borderwidth=0)
+        self.mods.pack(fill="both", expand=True, pady=10)
+        row = ttk.Frame(p); row.pack(anchor="w")
+        ttk.Button(row, text="Ligar/desligar selecionado",
+                   command=self.toggle_mod).pack(side="left", padx=3)
+        ttk.Button(row, text="Mods exclusivos C_A",
+                   command=self.install_ca_mods).pack(side="left", padx=3)
+        ttk.Button(row, text="Alojar mundo (e4mc)",
+                   command=self.host).pack(side="left", padx=3)
+        row2 = ttk.Frame(p); row2.pack(anchor="w", pady=8)
+        self.mod_query = ttk.Entry(row2, width=28); self.mod_query.pack(side="left", padx=3)
+        ttk.Button(row2, text="Pesquisar Modrinth", command=self.search_mods).pack(side="left", padx=3)
+        self.mod_results = tk.Listbox(p, bg=CARD, fg=TEXT, font=FONT_SMALL,
+                                      selectbackground=ACCENT, height=6, borderwidth=0)
+        self.mod_results.pack(fill="both", expand=True)
+        self._mod_hits = []
+        ttk.Button(p, text="Instalar resultado selecionado",
+                   command=self.install_modrinth).pack(anchor="w", pady=6)
+
+    def _page_definicoes(self):
+        p = self.pages["definicoes"]
+        ttk.Label(p, text="Definições", style="H.TLabel").pack(anchor="w", pady=(0, 12))
+        ttk.Label(p, text="RAM (MB):").pack(anchor="w")
+        self.ram = tk.IntVar(value=4096)
+        ttk.Scale(p, from_=1024, to=16384, variable=self.ram,
+                  orient="horizontal", length=320).pack(anchor="w")
+        self.ram_label = ttk.Label(p, text="", style="Muted.TLabel")
+        self.ram_label.pack(anchor="w")
+        self.ram.trace_add("write", lambda *_: self.ram_label.config(
+            text=str(int(self.ram.get())) + " MB"))
+        self.optimize_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(p, text="Otimização por defeito (Fabric + mods de performance)",
+                        variable=self.optimize_var).pack(anchor="w", pady=10)
+        ttk.Label(p, text="Preset de FPS:").pack(anchor="w")
+        self.preset = ttk.Combobox(p, values=["qualidade", "equilibrado", "fps-maximo"],
+                                   state="readonly", width=20)
+        self.preset.pack(anchor="w", pady=4)
+        ttk.Button(p, text="Guardar definições", command=self.save_settings).pack(
+            anchor="w", pady=12)
+        ttk.Label(p, text="Java 21 é necessário para correr o Minecraft. "
+                          "Sem garantia de FPS — depende do PC.",
+                  style="Muted.TLabel").pack(anchor="w")
+
+    # ---------- motor ----------
+    def _drain(self):
+        try:
+            while True:
+                callback = self._queue.get_nowait()
+                callback()
+        except queue.Empty:
+            pass
+        self.after(80, self._drain)
+
+    def run_async(self, label, fn, done=None):
+        self.status.set(label + "…")
+
+        def work():
+            try:
+                result = fn()
+            except Exception as error:  # mostra, nunca crasha a janela
+                self._queue.put(lambda e=error: (
+                    self.status.set("Erro"),
+                    messagebox.showerror("C_A Launcher", str(e))))
+                return
+            self._queue.put(lambda: (self.status.set(label + " ✓"),
+                                     done(result) if done else None))
+        threading.Thread(target=work, daemon=True).start()
+
+    def refresh(self):
+        def done(state):
+            self.state = state or {}
+            cfg = self.state.get("config", {})
+            accounts = [a.get("name", "") for a in cfg.get("accounts", [])]
+            self.account["values"] = accounts
+            self.account.set(cfg.get("activeAccount", accounts[0] if accounts else ""))
+            profiles = [p.get("id", "") for p in self.state.get("profiles", [])]
+            selected = cfg.get("selectedVersion", "")
+            values = profiles or ([selected] if selected else [])
+            self.version["values"] = values
+            self.version.set(selected if selected in values else (values[0] if values else ""))
+            java = self.state.get("java")
+            self.java_label.config(text=("Java: " + str(java.get("version"))) if java
+                                   else "Java não encontrado — instala Java 21 para jogar.")
+            self.ram.set(int(cfg.get("ramMb", 4096)))
+            self.optimize_var.set(bool(cfg.get("optimizeByDefault", True)))
+            self.preset.set(cfg.get("fpsPreset", "equilibrado"))
+            self.servers.delete(*self.servers.get_children())
+            for server in cfg.get("servers", []):
+                self.servers.insert("", "end", values=(server.get("name", ""),
+                                                        server.get("address", ""), ""))
+            self.mods.delete(0, "end")
+            for mod in self.state.get("mods", []):
+                name = mod.get("file") or mod.get("name") or str(mod)
+                self.mods.insert("end", ("● " if mod.get("enabled", True) else "○ ") + name)
+        self.run_async("A carregar", lambda: self.engine.call("--check"), done)
+
+    def _save(self, patch, label="A guardar"):
+        self.run_async(label, lambda: self.engine.call(
+            "--set-config", json.dumps(patch)), lambda _r: self.refresh())
+
+    def add_account(self):
+        name = self.new_account.get().strip()
+        if not re.fullmatch(r"[A-Za-z0-9_]{3,16}", name):
+            messagebox.showerror("C_A Launcher", "Nome inválido (3-16 letras/números/_).")
+            return
+        self.run_async("Conta", lambda: self.engine.call("--add-account", name),
+                       lambda _r: self.refresh())
+
+    def _selected_version(self):
+        sel = self.versions.curselection()
+        return self.versions.get(sel[0]) if sel else self.version.get()
+
+    def load_versions(self):
+        def done(data):
+            self.versions.delete(0, "end")
+            for version in data.get("versions", []):
+                self.versions.insert("end", version)
+        self.run_async("Versões Mojang",
+                       lambda: self.engine.call("--list-versions"), done)
+
+    def install(self, fabric, version=None):
+        version = (version or self.version.get()).strip()
+        if not version:
+            messagebox.showinfo("C_A Launcher", "Escolhe uma versão primeiro (separador Versões).")
+            return
+        flag = "--install-fabric" if fabric else "--install"
+        mc = re.search(r"1\.\d+(?:\.\d+)?", version)
+        target = mc.group(0) if fabric and mc else version
+        self.run_async("A instalar " + target,
+                       lambda: self.engine.call(flag, target),
+                       lambda _r: self.refresh())
+
+    def optimize(self):
+        version = self.version.get().strip()
+        mc = re.search(r"1\.\d+(?:\.\d+)?", version or "")
+        if not mc:
+            messagebox.showinfo("C_A Launcher", "Escolhe/instala uma versão primeiro.")
+            return
+        self.run_async("Otimização", lambda: self.engine.call(
+            "--fps-boost", mc.group(0)), lambda _r: self.refresh())
+
+    def play(self, join=None):
+        version = self.version.get().strip()
+        if not version:
+            messagebox.showinfo("C_A Launcher",
+                                "Instala uma versão primeiro (separador Versões).")
+            return
+        account = self.account.get().strip() or "Cao_Atrevido"
+        args = ["--launch-smart", version, "--offline", account]
+        if join:
+            args += ["--join", join]
+        self.run_async("A arrancar Minecraft",
+                       lambda: self.engine.call(*args, timeout=900))
+
+    def add_server(self):
+        addr = self.server_addr.get().strip()
+        if not addr:
+            return
+        self.run_async("Servidor", lambda: self.engine.call(
+            "--add-server", self.server_name.get().strip() or addr, addr),
+            lambda _r: self.refresh())
+
+    def _selected_server(self):
+        sel = self.servers.selection()
+        return self.servers.item(sel[0], "values") if sel else None
+
+    def server_status(self):
+        row = self._selected_server()
+        if not row:
+            return
+
+        def done(data):
+            estado = ("online · " + str(data.get("players", "?")) + " jogadores"
+                      if data.get("online") else "offline")
+            self.servers.item(self.servers.selection()[0],
+                              values=(row[0], row[1], estado))
+        self.run_async("Estado", lambda: self.engine.call(
+            "--server-status", row[1], timeout=60), done)
+
+    def join_server(self):
+        row = self._selected_server()
+        if row:
+            self.play(join=row[1])
+
+    def toggle_mod(self):
+        sel = self.mods.curselection()
+        if not sel:
+            return
+        name = self.mods.get(sel[0])[2:]
+        self.run_async("Mod", lambda: self.engine.call("--toggle-mod", name),
+                       lambda _r: self.refresh())
+
+    def install_ca_mods(self):
+        def work():
+            for mod in self.state.get("caMods", []):
+                self.engine.call("--install-ca-mod", mod["id"])
+            return {}
+        self.run_async("Mods C_A", work, lambda _r: self.refresh())
+
+    def host(self):
+        mc = re.search(r"1\.\d+(?:\.\d+)?", self.version.get() or "")
+        if not mc:
+            messagebox.showinfo("C_A Launcher", "Escolhe uma versão primeiro.")
+            return
+        self.run_async("e4mc", lambda: self.engine.call("--host", mc.group(0)),
+                       lambda _r: self.refresh())
+
+    def search_mods(self):
+        query = self.mod_query.get().strip()
+        if not query:
+            return
+        mc = re.search(r"1\.\d+(?:\.\d+)?", self.version.get() or "")
+
+        def done(data):
+            self._mod_hits = data.get("hits", data if isinstance(data, list) else [])
+            self.mod_results.delete(0, "end")
+            for hit in self._mod_hits:
+                self.mod_results.insert("end", hit.get("title", hit.get("slug", "?")))
+        self.run_async("Modrinth", lambda: self.engine.call(
+            "--search", query, "--type", "mod", "--mc", mc.group(0) if mc else ""), done)
+
+    def install_modrinth(self):
+        sel = self.mod_results.curselection()
+        if not sel or sel[0] >= len(self._mod_hits):
+            return
+        hit = self._mod_hits[sel[0]]
+        mc = re.search(r"1\.\d+(?:\.\d+)?", self.version.get() or "")
+        self.run_async("Modrinth", lambda: self.engine.call(
+            "--install-modrinth", hit.get("slug", ""), "mod",
+            mc.group(0) if mc else "1.21.4"), lambda _r: self.refresh())
+
+    def save_settings(self):
+        self._save({"ramMb": int(self.ram.get()),
+                    "optimizeByDefault": bool(self.optimize_var.get()),
+                    "fpsPreset": self.preset.get() or "equilibrado",
+                    "activeAccount": self.account.get(),
+                    "selectedVersion": self.version.get()})
+
+
+def main():
+    if "--version" in sys.argv:
+        print(VERSION)
+        return 0
+    LauncherApp().mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

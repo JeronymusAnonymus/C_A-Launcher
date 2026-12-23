@@ -2,10 +2,13 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-Um único binário nativo, **sem Python e sem dependências**: descarrega,
-clica e joga. Interface **Liquid Glass** por defeito (barra lateral
-Início / Versões / Servidores / Mods / Skins / Definições, skin grande na Home, botão
-**JOGAR** gigante) e **Otimização FPS** como funcionalidade principal.
+**Aplicação nativa normal (2.0.0), sem HTML**: janela própria de desktop
+(Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
+Mods / Definições, botão **JOGAR**) — não abre browser, não serve páginas,
+não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
+Java) continua no binário; a janela precisa de Python 3 + Tkinter (no
+C_A OS já vem; no Windows, o instalador de python.org inclui Tkinter) e
+Java 21 para correr o Minecraft. Conta Microsoft só no launcher oficial.
 
 
 ## 🎨 Criar: capas, packs, Vanilla Tweaks, Modrinth/CurseForge (1.8.0)

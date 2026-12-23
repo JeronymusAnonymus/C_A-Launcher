@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("1.8.0");
+  expect(VERSION).toBe("2.0.0");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -207,13 +207,13 @@ test("1.6.1 legacy integration fields are stripped from config", () => {
 
 test("1.7.0 host singleplayer via official e4mc with credit", async () => {
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
-  const ui = await Bun.file(new URL("./ui.ts", import.meta.url)).text();
+  const ui = await Bun.file(new URL("./gui.py", import.meta.url)).text();
   expect(src).toContain('slug: "e4mc"');
   expect(src).toContain("vgskye");
   expect(src).toContain("installHostMod");
-  expect(src).toContain("/api/host-mod");
-  expect(ui).toContain("Alojar mundo singleplayer para todos");
-  expect(ui).toContain("Abrir para LAN");
+  expect(src).toContain("--host");
+  expect(ui).toContain("Alojar mundo (e4mc)");
+  expect(ui).toContain("tkinter");
 });
 
 import { packFormat, buildPackFiles, validateCapePng, pngEncode, vtVersion,
@@ -268,5 +268,20 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("1.8.0");
+  expect(VERSION).toBe("2.0.0");
+});
+
+test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
+  const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
+  const gui = await Bun.file(new URL("./gui.py", import.meta.url)).text();
+  expect(src).not.toContain("UI_HTML");
+  expect(src).not.toContain("Bun.serve");
+  expect(src).not.toContain("47615");
+  expect(src).not.toContain("text/html");
+  expect(src).toContain("openGui");
+  expect(gui).toContain("import tkinter");
+  expect(gui).toContain("JOGAR");
+  expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
+  expect(gui).not.toContain("<html");
+  expect(VERSION).toBe("2.0.0");
 });
