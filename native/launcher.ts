@@ -12,7 +12,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync, deflateSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 
-export const VERSION = "2.1.0";
+export const VERSION = "2.2.0";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -911,12 +911,12 @@ export function quarantineIncompatibleMods(modsDir: string, mcVersion: string, j
 
 // HUD Cao_Atrevido multi-versao: um jar por versao do Minecraft, compilado
 // pela matrix do workflow (mods/cao-atrevido-hud/hud-matrix-workflow.txt) e
-// publicado na Release hud-v1.3.0. O jar 1.21.4 vai embutido no Launcher;
+// publicado na Release hud-v1.4.0. O jar 1.21.4 vai embutido no Launcher;
 // os outros descarregam da Release oficial. Sem build para a versao, o
 // datapack HUD (cao-atrevido-hud-datapack) funciona em qualquer versao.
-export const CA_HUD_VERSION = "1.3.0";
+export const CA_HUD_VERSION = "1.4.0";
 export const CA_HUD_RELEASE =
-  "https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/hud-v1.3.0";
+  "https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/hud-v1.4.0";
 export const CA_HUD_BUILDS = [
   { mc: "1.20.1", range: ">=1.20 <1.20.2" },
   { mc: "1.20.6", range: ">=1.20.5 <1.21-" },
@@ -925,6 +925,7 @@ export const CA_HUD_BUILDS = [
   { mc: "1.21.8", range: ">=1.21.5 <1.21.9" },
   { mc: "1.21.10", range: ">=1.21.9 <1.21.11" },
   { mc: "1.21.11", range: ">=1.21.11 <1.22-" },
+  { mc: "26.4", range: "~26.4" },
 ] as const;
 export function caHudBuildFor(mcVersion: string) {
   return CA_HUD_BUILDS.find((b) => versionRangeAllows(b.range, mcVersion)) ?? null;
@@ -978,7 +979,7 @@ export function toggleMod(gameDir: string, file: string): void {
 
 export const CA_MODS = [
   { id: "cao-atrevido-hud", name: "★ Cao_Atrevido Ecrã Inicial + HUD + Capa (mod in-game)", kind: "fabric-mod",
-    description: "Mod Fabric multi-versao (1.20.1-1.21.11, jar certo por versao) Cao_Atrevido: ecrã inicial C_A original dentro do jogo (F7 volta ao clássico), HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde, capa personalizada desenhada no separador Criar. Requer Fabric + Fabric API (FPS Boost instala)." },
+    description: "Mod Fabric multi-versao (1.20.1-1.21.11 e 26.4/26.4.1, jar certo por versao) Cao_Atrevido: ecrã inicial C_A com wallpaper rotativo (5 temas) dentro do jogo (F7 volta ao clássico), HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde, capa personalizada desenhada no separador Criar. Requer Fabric + Fabric API (FPS Boost instala)." },
   { id: "cao-hud-datapack", name: "★ Cao_Atrevido Coordenadas (datapack)", kind: "datapack",
     description: "Datapack Cao_Atrevido sem mods: /function cao_hud:coords mostra XYZ, boas-vindas douradas. Para vanilla/servidores." },
   { id: "ca-starter", name: "★ C_A Starter Pack", kind: "datapack",

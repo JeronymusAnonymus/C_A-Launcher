@@ -2,13 +2,19 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (2.1.0), sem HTML, Liquid Glass transparente**: janela própria de desktop
+**Aplicação nativa normal (2.2.0), sem HTML, Liquid Glass transparente**: janela própria de desktop
 (Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
 Mods / Definições, botão **JOGAR**) — não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
 Java) continua no binário; a janela precisa de Python 3 + Tkinter (no
 C_A OS já vem; no Windows, o instalador de python.org inclui Tkinter) e
 Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; se faltar, o Launcher descarrega o runtime oficial Mojang). Conta Microsoft só no launcher oficial.
+
+**2.2.0 — HUD 26.4.1 + wallpaper rotativo**: o HUD Cao_Atrevido 1.4.0 tem
+jar para **Minecraft 26.4/26.4.1** (nomes Mojang, Java 25, fonte `src26/`),
+além dos 1.20.1–1.21.11, e o ecrã inicial C_A dentro do jogo tem
+**wallpaper rotativo** — 5 temas originais (Noite Voxel, Pôr do Sol,
+Oceano, Floresta, Dourado C_A) a trocar a cada 8 segundos com fade.
 
 **2.1.0 — Modpacks Modrinth + HUD todas as versões**: em Mods, escolhe
 **Modpacks**, pesquisa no Modrinth e instala — o `.mrpack` oficial é
@@ -18,10 +24,10 @@ Início), com o loader certo do pack (Fabric/Quilt/Forge/NeoForge, versão
 exata) e sem a otimização automática mexer nos mods do pack. CLI:
 `--install-modpack <slug> [--mc <v>]` ou `--install-modpack-file x.mrpack`.
 O **HUD Cao_Atrevido** passa a ter jar por versão (1.20.1, 1.20.6, 1.21.1,
-1.21.4 embutido, 1.21.8, 1.21.10, 1.21.11; os outros descarregam da Release
-`hud-v1.3.0`, compilados pela matrix em
+1.21.4 embutido, 1.21.8, 1.21.10, 1.21.11, 26.4; os outros descarregam da Release
+`hud-v1.4.0`, compilados pela matrix em
 `mods/cao-atrevido-hud/hud-matrix-workflow.txt`); sem jar para a versão
-(ex.: 26.x), o datapack HUD funciona em qualquer versão.
+(ex.: 26.3), o datapack HUD funciona em qualquer versão.
 
 **2.0.2 — Liquid Glass transparente**: a janela nativa é vidro translúcido (90% opaco por defeito, vê-se o desktop através dela), com interruptor e controlo de transparência (70–100%) em Definições; sem compositor, cai para opaco sem crashar.
 

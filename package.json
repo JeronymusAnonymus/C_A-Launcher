@@ -1,5 +1,5 @@
 {
-  "description": "C_A Launcher — aplicacao nativa (janela Tkinter, sem HTML) Minecraft launcher by C_A Studios",
+  "description": "C_A Launcher \u2014 aplicacao nativa (janela Tkinter, sem HTML) Minecraft launcher by C_A Studios",
   "name": "ca-launcher",
   "private": true,
   "scripts": {
@@ -12,5 +12,5 @@
     "test": "bun test native/"
   },
   "type": "module",
-  "version": "2.1.0"
+  "version": "2.2.0"
 }

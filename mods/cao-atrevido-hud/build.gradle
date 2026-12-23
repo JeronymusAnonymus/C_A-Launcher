@@ -1,24 +1,41 @@
 plugins {
-    id 'fabric-loom' version '1.9.2'
+    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
     id 'java'
 }
-// Multi-versao: -Pmc_version=1.21.8 -Pyarn_version=1.21.8+build.1
-//   -Pfabric_api_version=0.136.1+1.21.8 -Pjava_version=21 -Pmc_range="~1.21.8"
+// Multi-versao:
+//  1.20/1.21 (Yarn): -Pmc_version=1.21.8 -Pyarn_version=1.21.8+build.1
+//    -Pfabric_api_version=0.136.1+1.21.8 -Pjava_version=21 -Pmc_range="~1.21.8"
+//  26.x (sem Yarn, nomes Mojang, Java 25, fonte em src26/):
+//    -Pmc_version=26.4.1 -Pyarn_version=none
+//    -Pfabric_api_version=0.170.1+26.4.1 -Ploader_version=0.20.1
+//    -Pjava_version=25 -Pmc_range="~26.4"
 def mcVersion = findProperty('mc_version') ?: '1.21.4'
 def yarnVersion = findProperty('yarn_version') ?: '1.21.4+build.8'
 def fabricApiVersion = findProperty('fabric_api_version') ?: '0.114.0+1.21.4'
 def loaderVersion = findProperty('loader_version') ?: '0.16.10'
 def javaVersion = (findProperty('java_version') ?: '21') as int
 def mcRange = findProperty('mc_range') ?: "~${mcVersion}"
-version = (findProperty('hud_version') ?: '1.3.0') + "+mc${mcVersion}"
+def mojmap = yarnVersion == 'none'
+version = (findProperty('hud_version') ?: '1.4.0') + "+mc${mcVersion}"
 group = 'pt.caostudios'
 base { archivesName = 'cao-atrevido-hud' }
 repositories { maven { url = 'https://maven.fabricmc.net/' } }
 dependencies {
     minecraft "com.mojang:minecraft:${mcVersion}"
-    mappings "net.fabricmc:yarn:${yarnVersion}:v2"
-    modImplementation "net.fabricmc:fabric-loader:${loaderVersion}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+    if (mojmap) {
+        implementation "net.fabricmc:fabric-loader:${loaderVersion}"
+        implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+    } else {
+        mappings "net.fabricmc:yarn:${yarnVersion}:v2"
+        modImplementation "net.fabricmc:fabric-loader:${loaderVersion}"
+        modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+    }
+}
+sourceSets {
+    main {
+        java.srcDirs = [mojmap ? 'src26/main/java' : 'src/main/java']
+        resources.srcDirs = ['src/main/resources']
+    }
 }
 java { toolchain { languageVersion = JavaLanguageVersion.of(javaVersion) } }
 tasks.withType(JavaCompile).configureEach { it.options.encoding = 'UTF-8' }
@@ -28,5 +45,10 @@ processResources {
     inputs.property 'java_version', javaVersion
     filesMatching('fabric.mod.json') {
         expand version: project.version, mc_range: mcRange, java_version: javaVersion
+    }
+    if (mojmap) {
+        filesMatching('cao_atrevido_hud.mixins.json') {
+            filter { it.replace('JAVA_21', 'JAVA_25').replace('MinecraftClientMixin', 'MinecraftMixin') }
+        }
     }
 }

@@ -15,7 +15,7 @@ import java.time.LocalDate;
 import java.util.Random;
 
 /**
- * Ecrã inicial C_A — desenho original C_A Studios (vidro escuro + dourado),
+ * Ecrã inicial C_A com wallpaper rotativo (5 temas, 8s, fade) — desenho original C_A Studios (vidro escuro + dourado),
  * dentro do jogo. Os botões chamam exatamente os ecrãs normais do jogo:
  * um jogador, multijogador, Realms, opções e sair.
  */
@@ -23,6 +23,15 @@ public class CaTitleScreen extends Screen {
     private static final int GOLD = 0xFFFFD166;
     private static final int WHITE = 0xFFFFFFFF;
     private static final int SOFT = 0xFFC7D8F0;
+    private static final long ROTATE_MS = 8000L;
+    private static final long FADE_MS = 900L;
+    private static final Object[][] THEMES = {
+        {"Noite Voxel", 0x08142C, 0x1B2A52, 0x123B32, 0x2E7D52, "lua"},
+        {"Pôr do Sol", 0x2B1055, 0xB84A39, 0x3A2340, 0xE08A4C, "sol"},
+        {"Oceano", 0x04263B, 0x0E6E8C, 0x0A3D4D, 0x2FB3A6, "lua"},
+        {"Floresta", 0x0B2E1F, 0x2E7D52, 0x143D26, 0x57B25E, "sol"},
+        {"Dourado C_A", 0x1A1206, 0x6B4A12, 0x2E2008, 0xFFD166, "sol"},
+    };
 
     public CaTitleScreen() {
         super(Text.literal("C_A"));
@@ -79,34 +88,69 @@ public class CaTitleScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        // céu em faixas (gradiente simples, arte original)
+
+    private static int mix(int a, int b, float t) {
+        int r = (int) (((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * t);
+        int g = (int) (((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * t);
+        int bl = (int) ((a & 255) + ((b & 255) - (a & 255)) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    }
+
+    /** Wallpaper rotativo: 5 temas originais, troca a cada 8s com fade. */
+    private void wallpaper(DrawContext ctx, long now) {
+        int idx = (int) ((now / ROTATE_MS) % THEMES.length);
+        int next = (idx + 1) % THEMES.length;
+        long inCycle = now % ROTATE_MS;
+        float fade = inCycle > ROTATE_MS - FADE_MS
+            ? (inCycle - (ROTATE_MS - FADE_MS)) / (float) FADE_MS : 0f;
+        drawTheme(ctx, idx, now, 1f);
+        if (fade > 0f) {
+            drawTheme(ctx, next, now, fade);
+            ctx.fill(0, 0, this.width, this.height, ((int) ((1f - fade) * 120) << 24));
+        }
+        String name = "Wallpaper: " + THEMES[idx][0];
+        ctx.drawTextWithShadow(this.textRenderer, name,
+            this.width - 12 - this.textRenderer.getWidth(name), this.height - 28, SOFT);
+        for (int i = 0; i < THEMES.length; i++) {
+            int dx = this.width - 12 - (THEMES.length - i) * 10;
+            ctx.fill(dx, this.height - 14, dx + 6, this.height - 8, i == idx ? GOLD : 0x88FFFFFF);
+        }
+    }
+
+    private void drawTheme(DrawContext ctx, int idx, long now, float alpha) {
+        Object[] th = THEMES[idx];
+        int top = (Integer) th[1], bottom = (Integer) th[2];
+        int block = (Integer) th[3], blockTop = (Integer) th[4];
+        int a = (int) (alpha * 255) << 24;
         for (int i = 0; i < 16; i++) {
             int y1 = this.height * i / 16;
             int y2 = this.height * (i + 1) / 16;
-            int r = 8 + i * 2, g = 14 + i * 3, b = 44 - i;
-            ctx.fill(0, y1, this.width, y2, 0xFF000000 | (r << 16) | (g << 8) | b);
+            ctx.fill(0, y1, this.width, y2, (mix(top, bottom, i / 15f) & 0x00FFFFFF) | a);
         }
-        // blocos voxel originais no horizonte
-        Random rnd = new Random(20261223L);
+        int astroX = (int) ((now / 240L + idx * 180) % Math.max(1, this.width + 120)) - 60;
+        int astroY = 46 + idx * 9;
+        int astro = "lua".equals(th[5]) ? 0xFFF4F1DE : 0xFFFFD166;
+        ctx.fill(astroX, astroY, astroX + 34, astroY + 34, (astro & 0x00FFFFFF) | a);
+        Random rnd = new Random(20261223L + idx * 977L);
         for (int i = 0; i < 42; i++) {
             int bw = 24 + rnd.nextInt(70);
             int bh = 18 + rnd.nextInt(110);
             int x = rnd.nextInt(Math.max(1, this.width));
-            ctx.fill(x, this.height - bh, x + bw, this.height, 0xCC123B32);
-            ctx.fill(x, this.height - bh, x + bw, this.height - bh + 5, 0xCC2E7D52);
+            ctx.fill(x, this.height - bh, x + bw, this.height, (block & 0x00FFFFFF) | ((int) (alpha * 204) << 24));
+            ctx.fill(x, this.height - bh, x + bw, this.height - bh + 5, (blockTop & 0x00FFFFFF) | ((int) (alpha * 204) << 24));
         }
-        // neve no Natal / estrelas no resto do ano
         boolean christmas = LocalDate.now().getMonthValue() == 12;
-        long t = System.currentTimeMillis();
-        Random stars = new Random(7L);
+        Random stars = new Random(7L + idx);
         for (int i = 0; i < 70; i++) {
             int sx = stars.nextInt(Math.max(1, this.width));
             int sy = stars.nextInt(Math.max(1, this.height * 2 / 3));
-            if (christmas) sy = (int) ((sy + t / 30 + i * 37) % Math.max(1, this.height));
-            ctx.fill(sx, sy, sx + 2, sy + 2, christmas ? 0xDDFFFFFF : 0x88FFFFFF);
+            if (christmas) sy = (int) ((sy + now / 30 + i * 37) % Math.max(1, this.height));
+            ctx.fill(sx, sy, sx + 2, sy + 2, ((int) (alpha * (christmas ? 221 : 136)) << 24) | 0xFFFFFF);
         }
+    }
 
+    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        wallpaper(ctx, System.currentTimeMillis());
         int cx = this.width / 2;
         int menuY = Math.max(96, this.height / 2 - 52);
         // barra superior
@@ -142,7 +186,7 @@ public class CaTitleScreen extends Screen {
             int rx = this.width - 214;
             panel(ctx, rx, py, this.width - 24, py + 112);
             ctx.drawTextWithShadow(this.textRenderer, "NOVO NO C_A", rx + 12, py + 10, GOLD);
-            String[] news = {"Ecrã inicial C_A", "Botões de vidro", "Perfil + skin",
+            String[] news = {"Wallpaper rotativo", "Ecrã inicial C_A", "Botões de vidro",
                 christmas ? "Neve de Natal" : "Efeitos da estação", "HUD Cao_Atrevido"};
             for (int i = 0; i < news.length; i++) {
                 ctx.drawTextWithShadow(this.textRenderer, "• " + news[i], rx + 12, py + 28 + i * 15, WHITE);

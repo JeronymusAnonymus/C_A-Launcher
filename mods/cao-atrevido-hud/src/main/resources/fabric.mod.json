@@ -3,7 +3,7 @@
   "id": "cao_atrevido_hud",
   "version": "${version}",
   "name": "Cao_Atrevido HUD",
-  "description": "Cao_Atrevido in-game: ecrã inicial C_A (F7), HUD, zoom (C), toggle sprint (V), F6 HUD, capa personalizada do C_A Launcher.",
+  "description": "Cao_Atrevido in-game: ecrã inicial C_A com wallpaper rotativo (F7), HUD, zoom (C), toggle sprint (V), F6 HUD, capa personalizada do C_A Launcher.",
   "authors": [
     "Cao_Atrevido",
     "C_A Studios"
