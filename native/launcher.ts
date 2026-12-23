@@ -12,7 +12,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync, deflateSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 
-export const VERSION = "2.0.1";
+export const VERSION = "2.0.2";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -108,6 +108,8 @@ export interface Config {
   activeInstance: string;
   servers: { name: string; address: string }[];
   optimizeByDefault: boolean;
+  glassEnabled: boolean; // Liquid Glass transparente na janela nativa
+  glassOpacity: number; // 0.70-1.00
 }
 
 export function defaultGameDir(p = process.platform, home = homedir()): string {
@@ -133,6 +135,8 @@ export function defaultConfig(): Config {
     activeInstance: "",
     servers: [{ name: "Umasimplescasa4ever (Aternos)", address: "Umasimplescasa4ever.aternos.me" }],
     optimizeByDefault: true,
+    glassEnabled: true,
+    glassOpacity: 0.9,
   };
 }
 
@@ -158,6 +162,8 @@ export function mergeConfig(raw: any): Config {
     .slice(0, 32);
   if (cfg.servers.length === 0) cfg.servers = d.servers;
   cfg.optimizeByDefault = cfg.optimizeByDefault !== false;
+  cfg.glassEnabled = cfg.glassEnabled !== false;
+  cfg.glassOpacity = Math.min(1, Math.max(0.7, Number(cfg.glassOpacity) || d.glassOpacity));
   // Legacy/secret fields from older versions never survive in config.
   for (const k of Object.keys(cfg)) if (/falix|apiKey/i.test(k)) delete (cfg as any)[k];
   return cfg;

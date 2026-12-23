@@ -2,13 +2,15 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (2.0.1), sem HTML**: janela própria de desktop
+**Aplicação nativa normal (2.0.2), sem HTML, Liquid Glass transparente**: janela própria de desktop
 (Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
 Mods / Definições, botão **JOGAR**) — não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
 Java) continua no binário; a janela precisa de Python 3 + Tkinter (no
 C_A OS já vem; no Windows, o instalador de python.org inclui Tkinter) e
 Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; se faltar, o Launcher descarrega o runtime oficial Mojang). Conta Microsoft só no launcher oficial.
+
+**2.0.2 — Liquid Glass transparente**: a janela nativa é vidro translúcido (90% opaco por defeito, vê-se o desktop através dela), com interruptor e controlo de transparência (70–100%) em Definições; sem compositor, cai para opaco sem crashar.
 
 **2.0.1 — mods incompatíveis corrigidos**: dependências Modrinth obrigatórias (cloth-config do MoreCulling/FastQuit) instaladas automaticamente, jars de outra versão (ex.: HUD 1.21 em Minecraft 26.3) desativados antes de jogar em vez de rebentar com «Incompatible mods found», e Java escolhido pela versão do jogo.
 

@@ -115,14 +115,14 @@ test("pickModrinthFile picks newest primary file with hashes (mocked Modrinth)",
   expect(PERF_MODS.map((m) => m.slug)).toContain("sodium");
 });
 
-import { CA_MODS, installCaMod, defaultConfig, VERSION } from "./launcher.ts";
+import { CA_MODS, installCaMod, defaultConfig, mergeConfig, VERSION } from "./launcher.ts";
 import { CA_HUD_JAR_B64 } from "./ca-hud-jar.ts";
 import { mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("2.0.1");
+  expect(VERSION).toBe("2.0.2");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("2.0.1");
+  expect(VERSION).toBe("2.0.2");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,15 +283,15 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("2.0.1");
+  expect(VERSION).toBe("2.0.2");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
   pickJava, javaRuntimeOsKey, quarantineIncompatibleMods } from "./launcher.ts";
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
-test("2.0.1 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("2.0.1");
+test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
+  expect(VERSION).toBe("2.0.2");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -319,7 +319,7 @@ test("2.0.1 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", 
   expect(picked?.dependencies[0].project_id).toBe("9s6osm5g");
 });
 
-test("2.0.1 quarantine desativa jar incompativel e reativa compativel", () => {
+test("2.0.1/2.0.2 quarantine desativa jar incompativel e reativa compativel", () => {
   const dir = mkdtempSync(join(tmpdir(), "ca-mods-"));
   const jar = (mc: string) => zipStore([{ name: "fabric.mod.json",
     data: Buffer.from(JSON.stringify({ id: "x", depends: { minecraft: mc, java: ">=21" } })) }]);
@@ -332,4 +332,16 @@ test("2.0.1 quarantine desativa jar incompativel e reativa compativel", () => {
   const r2 = quarantineIncompatibleMods(dir, "1.21.4", 21);
   expect(r2.enabled).toContain("hud-1.21.jar.disabled");
   expect(readdirSync(dir)).toContain("hud-1.21.jar");
+});
+
+test("2.0.2 Liquid Glass transparente por defeito, clamp 0.7-1", () => {
+  const d = defaultConfig();
+  expect(d.glassEnabled).toBe(true);
+  expect(d.glassOpacity).toBe(0.9);
+  expect(mergeConfig({ glassOpacity: 0.2 }).glassOpacity).toBe(0.7);
+  expect(mergeConfig({ glassOpacity: 5 }).glassOpacity).toBe(1);
+  expect(mergeConfig({ glassEnabled: false }).glassEnabled).toBe(false);
+  const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
+  expect(gui).toContain('attributes("-alpha"');
+  expect(gui).toContain("Liquid Glass transparente");
 });

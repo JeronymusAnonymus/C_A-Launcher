@@ -18,9 +18,11 @@ import tkinter as tk
 import webbrowser
 from tkinter import messagebox, ttk
 
-VERSION = "2.0.0"
+VERSION = "2.0.2"
+# Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
-    "#10131c", "#171c2b", "#1f2639", "#f2f5ff", "#9aa7c7", "#5ac8fa", "#2fbf71")
+    "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
+GLASS_DEFAULT_OPACITY = 0.90  # 90% opaco: ve-se atraves, texto legivel
 FONT = ("Segoe UI", 10)
 FONT_SMALL = ("Segoe UI", 9)
 
@@ -69,6 +71,9 @@ class LauncherApp(tk.Tk):
         self.geometry("980x640")
         self.minsize(820, 540)
         self.configure(bg=BG)
+        self.glass_enabled = True
+        self.glass_opacity = GLASS_DEFAULT_OPACITY
+        self._apply_glass()
         self.engine = Engine()
         self.state = {}
         self._queue = queue.Queue()
@@ -76,6 +81,18 @@ class LauncherApp(tk.Tk):
         self._style()
         self._build()
         self.refresh()
+
+    def _apply_glass(self):
+        """Liquid Glass transparente: alpha real da janela quando o
+        compositor suporta (X11/Windows/macOS); sem suporte, fica opaco
+        com os tons de vidro - nunca crasha nem fica invisivel."""
+        opacity = self.glass_opacity if self.glass_enabled else 1.0
+        opacity = min(1.0, max(0.70, float(opacity)))
+        try:
+            self.attributes("-alpha", opacity)
+        except tk.TclError:
+            pass
+        return opacity
 
     # ---------- aspeto: botões pequenos ----------
     def _style(self):
@@ -138,7 +155,7 @@ class LauncherApp(tk.Tk):
                            fill="x", padx=10, pady=2)
             frame = ttk.Frame(self.body, padding=18)
             self.pages[key] = frame
-        ttk.Label(side, text="Sem HTML.\nJanela nativa.", style="Muted.TLabel",
+        ttk.Label(side, text="Liquid Glass.\nJanela nativa, sem HTML.", style="Muted.TLabel",
                   background=PANEL).pack(side="bottom", anchor="w", padx=14, pady=12)
         self.status = tk.StringVar(value="A carregar…")
         ttk.Label(self.body, textvariable=self.status,
@@ -261,6 +278,18 @@ class LauncherApp(tk.Tk):
         self.preset = ttk.Combobox(p, values=["qualidade", "equilibrado", "fps-maximo"],
                                    state="readonly", width=20)
         self.preset.pack(anchor="w", pady=4)
+        self.glass_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(p, text="Liquid Glass transparente (vidro)",
+                        variable=self.glass_var,
+                        command=self._glass_changed).pack(anchor="w", pady=(14, 2))
+        ttk.Label(p, text="Transparência do vidro:").pack(anchor="w")
+        self.glass_scale = tk.IntVar(value=int(GLASS_DEFAULT_OPACITY * 100))
+        ttk.Scale(p, from_=70, to=100, variable=self.glass_scale,
+                  orient="horizontal", length=320,
+                  command=lambda _v: self._glass_changed()).pack(anchor="w")
+        self.glass_label = ttk.Label(p, text="", style="Muted.TLabel")
+        self.glass_label.pack(anchor="w")
+        self._glass_changed()
         ttk.Button(p, text="Guardar definições", command=self.save_settings).pack(
             anchor="w", pady=12)
         ttk.Label(p, text="Java 21 é necessário para correr o Minecraft. "
@@ -310,6 +339,13 @@ class LauncherApp(tk.Tk):
             self.ram.set(int(cfg.get("ramMb", 4096)))
             self.optimize_var.set(bool(cfg.get("optimizeByDefault", True)))
             self.preset.set(cfg.get("fpsPreset", "equilibrado"))
+            self.glass_var.set(cfg.get("glassEnabled", True) is not False)
+            try:
+                self.glass_scale.set(int(round(float(
+                    cfg.get("glassOpacity", GLASS_DEFAULT_OPACITY)) * 100)))
+            except (TypeError, ValueError):
+                self.glass_scale.set(int(GLASS_DEFAULT_OPACITY * 100))
+            self._glass_changed()
             self.servers.delete(*self.servers.get_children())
             for server in cfg.get("servers", []):
                 self.servers.insert("", "end", values=(server.get("name", ""),
@@ -455,12 +491,22 @@ class LauncherApp(tk.Tk):
             "--install-modrinth", hit.get("slug", ""), "mod",
             mc.group(0) if mc else "1.21.4"), lambda _r: self.refresh())
 
+    def _glass_changed(self):
+        self.glass_enabled = bool(self.glass_var.get())
+        self.glass_opacity = int(self.glass_scale.get()) / 100.0
+        self._apply_glass()
+        self.glass_label.config(text=(
+            "Vidro a " + str(int(self.glass_scale.get())) + "% opaco"
+            if self.glass_enabled else "Vidro desligado (janela opaca)"))
+
     def save_settings(self):
         self._save({"ramMb": int(self.ram.get()),
                     "optimizeByDefault": bool(self.optimize_var.get()),
                     "fpsPreset": self.preset.get() or "equilibrado",
                     "activeAccount": self.account.get(),
-                    "selectedVersion": self.version.get()})
+                    "selectedVersion": self.version.get(),
+                    "glassEnabled": bool(self.glass_var.get()),
+                    "glassOpacity": int(self.glass_scale.get()) / 100.0})
 
 
 def main():
