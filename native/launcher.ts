@@ -11,7 +11,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 
-export const VERSION = "1.6.0";
+export const VERSION = "1.6.1";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -106,7 +106,6 @@ export interface Config {
   instances: { name: string; version: string }[];
   activeInstance: string;
   servers: { name: string; address: string }[];
-  falixServerId: number | null; // selected Falix server; the API key is NEVER in config
 }
 
 export function defaultGameDir(p = process.platform, home = homedir()): string {
@@ -131,7 +130,6 @@ export function defaultConfig(): Config {
     instances: [],
     activeInstance: "",
     servers: [{ name: "Umasimplescasa4ever (Aternos)", address: "Umasimplescasa4ever.aternos.me" }],
-    falixServerId: null,
   };
 }
 
@@ -156,13 +154,8 @@ export function mergeConfig(raw: any): Config {
       address: parseServerAddress(sv.address)!.display }))
     .slice(0, 32);
   if (cfg.servers.length === 0) cfg.servers = d.servers;
-  // Falix: only the selected server id lives in config. An API key must
-  // never be stored here, returned by /api/state, or committed anywhere.
-  cfg.falixServerId = Number.isInteger(cfg.falixServerId) && cfg.falixServerId > 0
-    ? cfg.falixServerId : null;
-  delete (cfg as any).falixApiKey;
-  delete (cfg as any).falixKey;
-  delete (cfg as any).apiKey;
+  // Legacy/secret fields from older versions never survive in config.
+  for (const k of Object.keys(cfg)) if (/falix|apiKey/i.test(k)) delete (cfg as any)[k];
   return cfg;
 }
 
@@ -498,8 +491,8 @@ export function isAternosAddress(address: string): boolean {
  * When an Aternos server is detected, the launcher asks before doing
  * anything. It can NEVER start it directly (that would automate the
  * Aternos panel, against their terms): the honest options are the
- * official Dawn Launcher, or migrating a copy of the world to Falix,
- * whose official API does allow start/stop/restart/console buttons.
+ * official Dawn Launcher, or the official Aternos panel opened
+ * externally in the browser, clearly labelled and unaltered.
  */
 export function aternosStartPrompt(address: string) {
   if (!isAternosAddress(address)) return null;
@@ -509,12 +502,11 @@ export function aternosStartPrompt(address: string) {
     canStartDirectly: false,
     explanation: "Não posso iniciar diretamente um servidor da Aternos: " +
       "automatizar o painel deles viola os termos e pode banir a conta/mundo. " +
-      "Posso abrir o Dawn oficial (inicia ao entrar) ou ajudar-te a migrar " +
-      "uma cópia do mundo para a Falix, onde os botões Iniciar/Parar/Reiniciar " +
-      "e a consola funcionam aqui no Launcher pela API oficial.",
+      "Posso abrir o Dawn oficial (inicia ao entrar) ou o painel oficial da " +
+      "Aternos no navegador externo, sem alterações nem disfarce.",
     options: [
       { id: "dawn", label: "🌅 Abrir Dawn oficial", url: DAWN_URL },
-      { id: "falix", label: "🚀 Migrar para Falix (botões aqui)", url: FALIX_SIGNUP_URL },
+      { id: "aternos", label: "🌐 Abrir painel oficial da Aternos", url: ATERNOS_PANEL_URL },
       { id: "later", label: "Agora não", url: null },
     ],
   };
@@ -583,179 +575,6 @@ export async function fetchServerStatus(address: string): Promise<ServerStatus> 
   return normalizeServerStatus(parsed.display, await res.json());
 }
 
-
-// ---------- Falix (API oficial) ----------
-// Original C_A code against the official Falix Public API v2
-// (https://client.falixnodes.net/api/v2). The user creates their own
-// Falix account + API key; the key is stored ONLY in a local file with
-// 0600 permissions inside configDir(), never in config.json, never in
-// /api/state, never in this repository. Scopes needed: servers:read,
-// servers:power, servers:command (the "Manage servers" preset).
-
-export const FALIX_API_BASE = "https://client.falixnodes.net/api/v2";
-export const FALIX_SIGNUP_URL = "https://falixnodes.net/free-minecraft-server-hosting";
-export const FALIX_API_KEYS_URL = "https://client.falixnodes.net/tools/api-keys";
-export const FALIX_PANEL_URL = "https://client.falixnodes.net/";
-
-export class FalixError extends Error {
-  code: string; status: number; actionUrl: string | null;
-  constructor(message: string, code = "falix_error", status = 0, actionUrl: string | null = null) {
-    super(message); this.code = code; this.status = status; this.actionUrl = actionUrl;
-  }
-}
-
-const falixKeyPath = () => join(configDir(), "falix-key.txt");
-
-export function loadFalixKey(): string {
-  try { return readFileSync(falixKeyPath(), "utf8").trim(); } catch { return ""; }
-}
-
-export function saveFalixKey(key: string) {
-  const clean = String(key ?? "").trim();
-  if (!/^flx_live_[A-Za-z0-9_\-]{8,}$/.test(clean)) {
-    throw new Error("chave Falix inválida (deve começar por flx_live_)");
-  }
-  mkdirSync(configDir(), { recursive: true, mode: 0o700 });
-  writeFileSync(falixKeyPath(), clean + "\n", { mode: 0o600 });
-  try { chmodSync(falixKeyPath(), 0o600); } catch { /* Windows ACLs differ */ }
-}
-
-export function removeFalixKey() {
-  try { rmSync(falixKeyPath(), { force: true }); } catch { /* already gone */ }
-}
-
-/** Safe display form: never returns the secret itself. */
-export function maskFalixKey(key: string): string {
-  return key ? "flx_live_•••••••• (guardada neste aparelho)" : "";
-}
-
-type FetchImpl = (url: string, init?: any) => Promise<any>;
-
-/**
- * One Falix API call. Pure enough to unit-test with a mocked fetch.
- * Success payloads are wrapped in { data }; errors carry
- * { error: { code, message, action_url } } — e.g. verification_required
- * on free-plan starts, whose action_url the user must open in a browser.
- */
-export async function falixRequest(key: string, path: string,
-    opts: { method?: string; body?: any } = {}, fetchImpl: FetchImpl = fetch as any) {
-  if (!key) throw new FalixError("Sem chave Falix guardada. Cria a conta/chave na Falix e cola-a aqui.", "no_key");
-  const method = opts.method ?? "GET";
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${key}`,
-    "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}`,
-  };
-  if (opts.body !== undefined) headers["content-type"] = "application/json";
-  if (method !== "GET") {
-    headers["Idempotency-Key"] =
-      `ca-launcher-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  }
-  let res: any;
-  try {
-    res = await fetchImpl(`${FALIX_API_BASE}${path}`, {
-      method, headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-    });
-  } catch (e: any) {
-    throw new FalixError(`Falix inacessível: ${e?.message ?? e}`, "network_error");
-  }
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = payload?.error ?? {};
-    throw new FalixError(
-      String(err.message ?? `Falix respondeu ${res.status}`),
-      String(err.code ?? "falix_error"), res.status,
-      typeof err.action_url === "string" ? err.action_url : null);
-  }
-  return payload?.data ?? payload;
-}
-
-export interface FalixServer {
-  id: number; name: string; address: string; state: string;
-}
-
-/** Normalize one server object from GET /servers (fields are additive). */
-export function normalizeFalixServer(raw: any): FalixServer | null {
-  const id = Number(raw?.id);
-  if (!Number.isInteger(id) || id <= 0) return null;
-  const alloc = raw?.primary_allocation ?? raw?.allocation ?? {};
-  const host = String(raw?.hostname ?? raw?.domain ?? raw?.address ?? alloc?.ip ?? alloc?.host ?? "");
-  const port = Number(raw?.port ?? alloc?.port ?? 0);
-  return {
-    id,
-    name: String(raw?.name ?? `Servidor ${id}`).slice(0, 80),
-    address: host ? (port && port !== 25565 ? `${host}:${port}` : host) : "",
-    state: String(raw?.status?.state ?? raw?.state ?? "").slice(0, 32),
-  };
-}
-
-export function normalizeFalixStatus(raw: any) {
-  const state = String(raw?.state ?? raw?.status?.state ?? "offline").slice(0, 32);
-  return {
-    state,
-    online: state === "running" || state === "online",
-    nodeReady: raw?.node_ready !== false,
-    cpu: typeof raw?.cpu === "number" ? raw.cpu : null,
-    memoryMb: typeof raw?.memory === "number" ? Math.round(raw.memory / 1048576) : null,
-    uptimeSec: typeof raw?.uptime === "number" ? raw.uptime : null,
-  };
-}
-
-export function normalizeFalixLog(raw: any): string[] {
-  const lines = Array.isArray(raw?.lines) ? raw.lines : Array.isArray(raw) ? raw : [];
-  return lines.map((l: any) => String(l?.line ?? l ?? "").slice(0, 500)).slice(-40);
-}
-
-export const FALIX_SIGNALS = ["start", "stop", "restart"] as const;
-
-export async function falixMe(key: string, fetchImpl?: FetchImpl) {
-  const data = await falixRequest(key, "/me", {}, fetchImpl);
-  return {
-    username: String(data?.account?.username ?? ""),
-    scopes: Array.isArray(data?.key?.scopes) ? data.key.scopes.map(String) : [],
-  };
-}
-
-export async function falixServers(key: string, fetchImpl?: FetchImpl): Promise<FalixServer[]> {
-  const data = await falixRequest(key, "/servers?limit=100&include=status", {}, fetchImpl);
-  const list = Array.isArray(data) ? data : data?.servers ?? [];
-  return list.map(normalizeFalixServer).filter(Boolean) as FalixServer[];
-}
-
-export async function falixPower(key: string, serverId: number, signal: string, fetchImpl?: FetchImpl) {
-  if (!(FALIX_SIGNALS as readonly string[]).includes(signal)) {
-    throw new Error("sinal inválido (start, stop ou restart)");
-  }
-  return falixRequest(key, `/servers/${serverId}/power`,
-    { method: "POST", body: { signal } }, fetchImpl);
-}
-
-export async function falixCommand(key: string, serverId: number, command: string, fetchImpl?: FetchImpl) {
-  const cmd = String(command ?? "").trim().replace(/^\//, "").slice(0, 512);
-  if (!cmd || /[\r\n]/.test(cmd)) throw new Error("comando inválido (uma linha, sem / inicial)");
-  return falixRequest(key, `/servers/${serverId}/commands`,
-    { method: "POST", body: { command: cmd } }, fetchImpl);
-}
-
-export async function falixStatus(key: string, serverId: number, fetchImpl?: FetchImpl) {
-  return normalizeFalixStatus(
-    await falixRequest(key, `/servers/${serverId}/status`, {}, fetchImpl));
-}
-
-export async function falixLog(key: string, serverId: number, fetchImpl?: FetchImpl) {
-  return normalizeFalixLog(
-    await falixRequest(key, `/servers/${serverId}/console/log?lines=40`, {}, fetchImpl));
-}
-
-/** Local-only Falix state for the UI. Never contains the key itself. */
-export function falixLocalState(cfg: Config) {
-  const key = loadFalixKey();
-  return {
-    hasKey: !!key, maskedKey: maskFalixKey(key),
-    serverId: cfg.falixServerId,
-    signupUrl: FALIX_SIGNUP_URL, apiKeysUrl: FALIX_API_KEYS_URL, panelUrl: FALIX_PANEL_URL,
-  };
-}
 
 // ---------- launch ----------
 
@@ -1127,7 +946,6 @@ function state(cfg: Config) {
     presets: FPS_PRESETS,
     worlds: listWorlds(cfg.gameDir),
     dawnUrl: DAWN_URL, aternosPanelUrl: ATERNOS_PANEL_URL, dawnHelpUrl: DAWN_HELP_URL,
-    falix: falixLocalState(cfg),
     aternosPrompts: cfg.servers.map((sv) => aternosStartPrompt(sv.address)).filter(Boolean),
     job: { ...job },
   };
@@ -1151,19 +969,6 @@ export function startServer(port = 47615) {
         if (path === "/api/state") return json(state(cfg));
         if (path === "/api/server-status") {
           return json(await fetchServerStatus(url.searchParams.get("address") ?? cfg.servers[0]?.address ?? ""));
-        }
-        if (path === "/api/falix") return json(falixLocalState(cfg));
-        if (path === "/api/falix/servers") {
-          return json({ servers: await falixServers(loadFalixKey()) });
-        }
-        if (path === "/api/falix/status") {
-          if (!cfg.falixServerId) throw new Error("escolhe primeiro um servidor Falix");
-          const key = loadFalixKey();
-          const [status, log] = await Promise.all([
-            falixStatus(key, cfg.falixServerId),
-            falixLog(key, cfg.falixServerId).catch(() => [] as string[]),
-          ]);
-          return json({ status, log });
         }
         if (path === "/api/versions") {
           const m = await fetchManifest();
@@ -1227,39 +1032,11 @@ export function startServer(port = 47615) {
             return json({ path: installCaMod(cfg, String(body.id), body.world || undefined) });
           case "/api/options/restore":
             return json({ restored: restoreOptions(instanceGameDir(cfg)) });
-          case "/api/falix/key": {
-            // Validate against the official API before saving locally.
-            const key = String(body.key ?? "").trim();
-            const me = await falixMe(key);
-            saveFalixKey(key);
-            return json({ saved: true, username: me.username, scopes: me.scopes,
-              falix: falixLocalState(cfg) });
-          }
-          case "/api/falix/key/remove":
-            removeFalixKey(); return json({ removed: true, falix: falixLocalState(cfg) });
-          case "/api/falix/select": {
-            const id = Number(body.serverId);
-            if (!Number.isInteger(id) || id <= 0) throw new Error("servidor Falix inválido");
-            cfg.falixServerId = id; saveConfig(cfg);
-            return json({ falix: falixLocalState(cfg) });
-          }
-          case "/api/falix/power": {
-            if (!cfg.falixServerId) throw new Error("escolhe primeiro um servidor Falix");
-            const r = await falixPower(loadFalixKey(), cfg.falixServerId, String(body.signal ?? ""));
-            return json({ accepted: true, signal: String(body.signal), result: r ?? null });
-          }
-          case "/api/falix/command": {
-            if (!cfg.falixServerId) throw new Error("escolhe primeiro um servidor Falix");
-            await falixCommand(loadFalixKey(), cfg.falixServerId, String(body.command ?? ""));
-            return json({ sent: true });
-          }
           default:
             return json({ error: "not found" }, 404);
         }
       } catch (e: any) {
-        return json({ error: String(e?.message ?? e),
-          code: e?.code ?? null, actionUrl: e?.actionUrl ?? null },
-          e instanceof FalixError && e.status ? e.status : 400);
+        return json({ error: String(e?.message ?? e) }, 400);
       }
     },
   });
@@ -1285,9 +1062,6 @@ Uso:
   ca-launcher --launch <v> [--offline <nome>] [--join <servidor>] [--dry-run]
   ca-launcher --servers       servidores guardados
   ca-launcher --server-status [endereço]   estado (online/jogadores/versão)
-  ca-launcher --falix-status   estado do servidor Falix escolhido
-  ca-launcher --falix-power start|stop|restart
-  ca-launcher --falix-command "<comando>"   comando na consola Falix
   ca-launcher --profiles      perfis instalados (incl. Fabric/Forge/NeoForge)
   ca-launcher --ca-mods       mods exclusivos C_A
   ca-launcher --port <n>      porta da interface local (defeito 47615)
@@ -1320,20 +1094,6 @@ export async function main(argv = process.argv.slice(2)) {
   if (argv.includes("--server-status")) {
     const addr = arg("--server-status") ?? cfg.servers[0]?.address ?? "";
     console.log(JSON.stringify(await fetchServerStatus(addr), null, 2)); return;
-  }
-  if (argv.includes("--falix-status")) {
-    if (!cfg.falixServerId) throw new Error("escolhe primeiro um servidor Falix na interface");
-    console.log(JSON.stringify(await falixStatus(loadFalixKey(), cfg.falixServerId), null, 2)); return;
-  }
-  if (arg("--falix-power")) {
-    if (!cfg.falixServerId) throw new Error("escolhe primeiro um servidor Falix na interface");
-    await falixPower(loadFalixKey(), cfg.falixServerId, arg("--falix-power")!);
-    console.log("Sinal enviado para a Falix."); return;
-  }
-  if (arg("--falix-command")) {
-    if (!cfg.falixServerId) throw new Error("escolhe primeiro um servidor Falix na interface");
-    await falixCommand(loadFalixKey(), cfg.falixServerId, arg("--falix-command")!);
-    console.log("Comando enviado para a consola Falix."); return;
   }
   if (arg("--launch")) {
     const name = arg("--offline") ?? cfg.activeAccount;

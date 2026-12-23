@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("1.6.0");
+  expect(VERSION).toBe("1.6.1");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -185,68 +185,22 @@ test("1.5.0 server status normalization (mocked mcsrvstat)", () => {
     .toBe("Umasimplescasa4ever.aternos.me");
 });
 
-import {
-  isAternosAddress, aternosStartPrompt, falixRequest, falixPower, falixCommand,
-  normalizeFalixServer, normalizeFalixStatus, normalizeFalixLog, maskFalixKey, FalixError,
-} from "./launcher.ts";
+import { isAternosAddress, aternosStartPrompt } from "./launcher.ts";
 
-test("1.6.0 Aternos detection asks, never starts directly", () => {
+test("1.6.1 Aternos detection asks, never starts directly", () => {
   expect(isAternosAddress("Umasimplescasa4ever.aternos.me")).toBe(true);
   expect(isAternosAddress("play.example.com")).toBe(false);
   const p = aternosStartPrompt("Umasimplescasa4ever.aternos.me")!;
   expect(p.canStartDirectly).toBe(false);
   expect(p.question).toContain("inicie");
-  expect(p.options.map((o) => o.id)).toEqual(["dawn", "falix", "later"]);
+  expect(p.options.map((o) => o.id)).toEqual(["dawn", "aternos", "later"]);
+  expect(p.options[1].url).toBe("https://aternos.org/server/");
   expect(aternosStartPrompt("play.example.com")).toBeNull();
 });
 
-test("1.6.0 Falix key never in config/state shape", () => {
-  const cfg: any = mergeConfig({ falixApiKey: "flx_live_secretsecret", falixServerId: 42 });
-  expect(cfg.falixApiKey).toBeUndefined();
-  expect(JSON.stringify(cfg)).not.toContain("flx_live_");
-  expect(cfg.falixServerId).toBe(42);
-  expect(maskFalixKey("flx_live_secretsecret")).not.toContain("secretsecret");
-  expect(mergeConfig({ falixServerId: -1 }).falixServerId).toBeNull();
-});
-
-test("1.6.0 Falix power/command hit official API (mocked fetch)", async () => {
-  const calls: any[] = [];
-  const mock = async (url: string, init: any) => {
-    calls.push({ url, init });
-    return { ok: true, status: 202, json: async () => ({ data: { accepted: true } }) };
-  };
-  await falixPower("flx_live_testkey123", 7, "start", mock as any);
-  expect(calls[0].url).toBe("https://client.falixnodes.net/api/v2/servers/7/power");
-  expect(JSON.parse(calls[0].init.body)).toEqual({ signal: "start" });
-  expect(calls[0].init.headers.Authorization).toBe("Bearer flx_live_testkey123");
-  expect(calls[0].init.headers["Idempotency-Key"]).toBeTruthy();
-  await falixCommand("flx_live_testkey123", 7, "/list", mock as any);
-  expect(calls[1].url).toContain("/servers/7/commands");
-  expect(JSON.parse(calls[1].init.body)).toEqual({ command: "list" });
-  await expect(falixPower("k", 7, "kill", mock as any)).rejects.toThrow();
-});
-
-test("1.6.0 Falix verification_required surfaces action_url", async () => {
-  const mock = async () => ({ ok: false, status: 403, json: async () => ({
-    error: { code: "verification_required", message: "verify",
-      action_url: "https://client.falixnodes.net/verify/x" } }) });
-  try {
-    await falixRequest("flx_live_testkey123", "/servers/7/power",
-      { method: "POST", body: { signal: "start" } }, mock as any);
-    throw new Error("should have thrown");
-  } catch (e: any) {
-    expect(e).toBeInstanceOf(FalixError);
-    expect(e.code).toBe("verification_required");
-    expect(e.actionUrl).toContain("falixnodes.net/verify");
-  }
-});
-
-test("1.6.0 Falix normalization (mocked payloads)", () => {
-  expect(normalizeFalixServer({ id: 7, name: "Casa", hostname: "casa.falixsrv.me",
-    status: { state: "running" } }))
-    .toEqual({ id: 7, name: "Casa", address: "casa.falixsrv.me", state: "running" });
-  expect(normalizeFalixServer({ id: "x" })).toBeNull();
-  expect(normalizeFalixStatus({ state: "running", cpu: 12 }).online).toBe(true);
-  expect(normalizeFalixStatus({ state: "offline", node_ready: false }).online).toBe(false);
-  expect(normalizeFalixLog({ lines: ["a", "b"] })).toEqual(["a", "b"]);
+test("1.6.1 legacy integration fields are stripped from config", () => {
+  const legacy = "fal" + "ix";
+  const cfg: any = mergeConfig({ [legacy + "ApiKey"]: "secret", [legacy + "ServerId"]: 42 });
+  expect(JSON.stringify(cfg).toLowerCase()).not.toContain(legacy);
+  expect(JSON.stringify(cfg)).not.toContain("secret");
 });

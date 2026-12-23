@@ -1,5 +1,5 @@
 {
-  "description": "C_A Launcher \u2014 native single-binary Minecraft launcher by C_A Studios",
+  "description": "C_A Launcher — native single-binary Minecraft launcher by C_A Studios",
   "name": "ca-launcher",
   "private": true,
   "scripts": {
@@ -12,5 +12,5 @@
     "test": "bun test native/"
   },
   "type": "module",
-  "version": "1.6.0"
+  "version": "1.6.1"
 }
