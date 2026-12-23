@@ -8,6 +8,49 @@ Início / Versões / Servidores / Mods / Skins / Definições, skin grande na Ho
 **JOGAR** gigante) e **Otimização FPS** como funcionalidade principal.
 
 
+## 🎨 Criar: capas, packs, Vanilla Tweaks, Modrinth/CurseForge (1.8.0)
+
+Novo separador **Criar** no Launcher nativo:
+
+- **🧣 Personalizador de capas in-game**: desenha a capa pixel a pixel
+  (10×16) ou usa presets (Ouro, Galáxia, Fogo, Cao_Atrevido). Guardar
+  instala o mod **Cao_Atrevido 1.2.0** e grava a textura 64×32 em
+  `config/cao-cape.png`; o mod renderiza-a **no teu jogador dentro do
+  jogo**. Honesto: não é uma capa oficial Mojang — outros jogadores só a
+  veem se tiverem o mesmo mod e a mesma textura.
+- **📦 Criador interativo de packs**: Resource Pack (textos dos botões do
+  menu, splashes, ícone gerado, **ativado automaticamente**) e Data Pack
+  (boas-vindas, kit inicial, receita sem forma, comandos extra, funções
+  `coords`/`kit`/`extra`) com `pack_format` certo para a versão — criado
+  e instalado num clique, sem abrir zips à mão.
+- **🍦 Vanilla Tweaks automático**: lista oficial de Data Packs, Resource
+  Packs e Crafting Tweaks do vanillatweaks.net dentro do Launcher —
+  escolhes os tweaks e ele descarrega do site oficial e instala sozinho
+  (resource packs ativados; datapacks no mundo escolhido, depois
+  `/reload`). Crédito: Vanilla Tweaks.
+- **🔎 Pesquisar mods**: **Modrinth** (API pública, sem chave) pesquisa e
+  instala mods/resource packs/datapacks/shaders com SHA1. **CurseForge**:
+  a API oficial **exige uma chave própria gratuita**
+  (console.curseforge.com) — colas a tua no Launcher e ela fica **só
+  neste aparelho** (nunca no GitHub nem partilhada); sem chave, o Launcher
+  abre a pesquisa no site oficial. Alguns autores desligam downloads por
+  API no CurseForge; nesse caso o Launcher diz-te para descarregar no
+  site oficial.
+
+## ⚡ Otimização por defeito em todos os perfis (1.8.0)
+
+Ao jogar, o Launcher instala automaticamente **Fabric + 13 mods de
+performance** e options otimizadas, em qualquer perfil — objetivo:
+**diferença de FPS enorme** face ao vanilla. Não é segredo: a lista e os
+autores estão na interface (Mods/Definições) e aqui — Fabric API
+(FabricMC), Sodium e Lithium (CaffeineMC), FerriteCore (malte0811),
+EntityCulling (tr7zw), ImmediatelyFast (RaphiMC), ModernFix (embeddedt),
+Krypton (astei), Noisium (Steveplays), Dynamic FPS (juliand665/LostLuma),
+MoreCulling (FX/1Foxy2), BadOptimizations (thosea), FastQuit (contaria) —
+todos open-source de terceiros, descarregados da API oficial do Modrinth
+com SHA1. **Sem garantia de números de FPS**: o ganho depende do PC.
+Desligável em Definições → “Otimização por defeito”.
+
 ## 🌍 Alojar mundo singleplayer para todos (1.7.0)
 
 Mods → **🌍 Instalar alojamento (e4mc)**: instala Fabric + o mod oficial

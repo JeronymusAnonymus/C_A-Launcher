@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "cao_atrevido_hud",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "Cao_Atrevido HUD",
-  "description": "Cao_Atrevido in-game: ecrã inicial C_A original (F7 clássico), HUD FPS/coordenadas/keystrokes, zoom (C), toggle sprint (V), F6 mostra/esconde.",
+  "description": "Cao_Atrevido in-game: ecrã inicial C_A (F7), HUD, zoom (C), toggle sprint (V), F6 HUD, capa personalizada do C_A Launcher.",
   "authors": [
     "Cao_Atrevido",
     "C_A Studios"

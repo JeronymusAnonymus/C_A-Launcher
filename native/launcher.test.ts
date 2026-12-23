@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("1.7.0");
+  expect(VERSION).toBe("1.8.0");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -214,4 +214,59 @@ test("1.7.0 host singleplayer via official e4mc with credit", async () => {
   expect(src).toContain("/api/host-mod");
   expect(ui).toContain("Alojar mundo singleplayer para todos");
   expect(ui).toContain("Abrir para LAN");
+});
+
+import { packFormat, buildPackFiles, validateCapePng, pngEncode, vtVersion,
+  flattenVtCategories, modrinthFacets, normalizeModrinthHit, mcVersionOf,
+  curseForgeKeyState, PERF_MODS as PERF2 } from "./launcher.ts";
+
+test("1.8.0 pack creator builds valid RP/DP files", () => {
+  expect(packFormat("1.21.4", "resourcepack")).toBe(46);
+  expect(packFormat("1.21.4", "datapack")).toBe(61);
+  const rp = buildPackFiles({ kind: "resourcepack", name: "O Meu Pack", mcVersion: "1.21.4",
+    menu: { singleplayer: "Jogar!" }, splashes: ["C_A!"] });
+  const names = rp.map((f) => f.name);
+  expect(names).toContain("pack.mcmeta"); expect(names).toContain("pack.png");
+  expect(names).toContain("assets/minecraft/texts/splashes.txt");
+  const dp = buildPackFiles({ kind: "datapack", name: "Kit Inicial", mcVersion: "1.21.4",
+    welcome: "Olá", kit: ["diamond_sword"], recipe: { ingredients: ["dirt", "stick"], result: "diamond", count: 2 } });
+  expect(dp.map((f) => f.name)).toContain("data/kit_inicial/function/kit.mcfunction");
+  expect(dp.map((f) => f.name)).toContain("data/kit_inicial/recipe/criado.json");
+});
+
+test("1.8.0 cape PNG validation 64x32", () => {
+  const png = pngEncode(64, 32, Buffer.alloc(64 * 32 * 4, 200));
+  expect(validateCapePng(png)).toEqual({ width: 64, height: 32 });
+  expect(() => validateCapePng(Buffer.from("not png"))).toThrow();
+  expect(() => validateCapePng(pngEncode(10, 10, Buffer.alloc(400)))).toThrow();
+});
+
+test("1.8.0 Vanilla Tweaks flatten + version", () => {
+  expect(vtVersion("1.21.4")).toBe("1.21");
+  const flat = flattenVtCategories({ categories: [{ category: "Survival",
+    packs: [{ name: "multiplayer sleep", display: "Multiplayer Sleep", description: "<b>1</b> dorme" }],
+    categories: [{ category: "GUI", packs: [{ name: "DarkUI", display: "Dark UI" }] }] }] });
+  expect(flat[0].packs[0].name).toBe("multiplayer sleep");
+  expect(flat[0].packs[0].description).toBe("1 dorme");
+  expect(flat[1].packs[0].category).toBe("GUI");
+});
+
+test("1.8.0 Modrinth facets/hit + CurseForge needs own key", () => {
+  expect(JSON.parse(modrinthFacets("mod", "1.21.4", "fabric")))
+    .toEqual([["project_type:mod"], ["versions:1.21.4"], ["categories:fabric"]]);
+  const hit = normalizeModrinthHit({ slug: "sodium", title: "Sodium", project_type: "mod", downloads: 5 });
+  expect(hit.url).toBe("https://modrinth.com/mod/sodium");
+  expect(curseForgeKeyState().note).toContain("console.curseforge.com");
+});
+
+test("1.8.0 optimization default all profiles, credits, no guarantee", async () => {
+  expect(defaultConfig().optimizeByDefault).toBe(true);
+  expect(mergeConfig({ optimizeByDefault: false }).optimizeByDefault).toBe(false);
+  expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
+  expect(PERF2.length).toBeGreaterThanOrEqual(12);
+  expect(PERF2.every((m) => m.author && m.slug)).toBe(true);
+  const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
+  expect(src).toContain("ensureOptimization");
+  expect(src).toContain("Sem garantia de FPS");
+  expect(VERSION).toBe("1.8.0");
 });

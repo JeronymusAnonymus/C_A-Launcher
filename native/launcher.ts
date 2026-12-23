@@ -8,10 +8,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rename
 import { homedir, platform as osPlatform, arch as osArch, totalmem } from "node:os";
 import { join, dirname, delimiter } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import { inflateRawSync } from "node:zlib";
+import { inflateRawSync, deflateSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 
-export const VERSION = "1.7.0";
+export const VERSION = "1.8.0";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -106,6 +106,7 @@ export interface Config {
   instances: { name: string; version: string }[];
   activeInstance: string;
   servers: { name: string; address: string }[];
+  optimizeByDefault: boolean;
 }
 
 export function defaultGameDir(p = process.platform, home = homedir()): string {
@@ -130,6 +131,7 @@ export function defaultConfig(): Config {
     instances: [],
     activeInstance: "",
     servers: [{ name: "Umasimplescasa4ever (Aternos)", address: "Umasimplescasa4ever.aternos.me" }],
+    optimizeByDefault: true,
   };
 }
 
@@ -154,6 +156,7 @@ export function mergeConfig(raw: any): Config {
       address: parseServerAddress(sv.address)!.display }))
     .slice(0, 32);
   if (cfg.servers.length === 0) cfg.servers = d.servers;
+  cfg.optimizeByDefault = cfg.optimizeByDefault !== false;
   // Legacy/secret fields from older versions never survive in config.
   for (const k of Object.keys(cfg)) if (/falix|apiKey/i.test(k)) delete (cfg as any)[k];
   return cfg;
@@ -702,8 +705,8 @@ export function toggleMod(gameDir: string, file: string): void {
 }
 
 export const CA_MODS = [
-  { id: "cao-atrevido-hud", name: "★ Cao_Atrevido Ecrã Inicial + HUD (mod in-game)", kind: "fabric-mod",
-    description: "Mod Fabric 1.21.4 Cao_Atrevido: ecrã inicial C_A original dentro do jogo (F7 volta ao clássico), HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde. Requer Fabric + Fabric API (FPS Boost instala)." },
+  { id: "cao-atrevido-hud", name: "★ Cao_Atrevido Ecrã Inicial + HUD + Capa (mod in-game)", kind: "fabric-mod",
+    description: "Mod Fabric 1.21.4 Cao_Atrevido: ecrã inicial C_A original dentro do jogo (F7 volta ao clássico), HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde, capa personalizada desenhada no separador Criar. Requer Fabric + Fabric API (FPS Boost instala)." },
   { id: "cao-hud-datapack", name: "★ Cao_Atrevido Coordenadas (datapack)", kind: "datapack",
     description: "Datapack Cao_Atrevido sem mods: /function cao_hud:coords mostra XYZ, boas-vindas douradas. Para vanilla/servidores." },
   { id: "ca-starter", name: "★ C_A Starter Pack", kind: "datapack",
@@ -786,12 +789,19 @@ export function listWorlds(gameDir: string): string[] {
 // ModernFix (embeddedt). No FPS number is guaranteed: the gain depends on the PC.
 
 export const PERF_MODS = [
+  { slug: "fabric-api", name: "Fabric API", author: "FabricMC", what: "Biblioteca base dos mods Fabric (necessária)" },
   { slug: "sodium", name: "Sodium", author: "CaffeineMC", what: "Motor de renderização muito mais rápido" },
   { slug: "lithium", name: "Lithium", author: "CaffeineMC", what: "Otimiza a lógica do jogo (tick, física, IA)" },
   { slug: "ferrite-core", name: "FerriteCore", author: "malte0811", what: "Reduz uso de memória RAM" },
   { slug: "entityculling", name: "EntityCulling", author: "tr7zw", what: "Não desenha entidades escondidas atrás de paredes" },
   { slug: "immediatelyfast", name: "ImmediatelyFast", author: "RaphiMC", what: "Renderização de texto/UI mais rápida" },
   { slug: "modernfix", name: "ModernFix", author: "embeddedt", what: "Arranque mais rápido e menos memória" },
+  { slug: "krypton", name: "Krypton", author: "astei", what: "Rede/pacotes mais leves (menos lag de rede)" },
+  { slug: "noisium", name: "Noisium", author: "Steveplays", what: "Geração de mundo mais rápida" },
+  { slug: "dynamic-fps", name: "Dynamic FPS", author: "juliand665 / LostLuma", what: "Poupa CPU/GPU quando o jogo está em segundo plano" },
+  { slug: "moreculling", name: "MoreCulling", author: "FX / 1Foxy2", what: "Não desenha faces de blocos escondidas" },
+  { slug: "badoptimizations", name: "BadOptimizations", author: "thosea", what: "Micro-otimizações variadas de renderização" },
+  { slug: "fastquit", name: "FastQuit", author: "contaria", what: "Sair de mundos/servidores muito mais rápido" },
 ];
 
 // Singleplayer hosting: official e4mc mod (by vgskye, MIT) downloaded from
@@ -960,6 +970,426 @@ export async function installHostMod(cfg: Config, mcVersion: string) {
   finally { job.running = false; job.finished = true; }
 }
 
+
+// ---------- Criar: capas, packs, Vanilla Tweaks, Modrinth/CurseForge ----------
+// Original C_A Studios code. Third-party content is downloaded from the
+// official Vanilla Tweaks / Modrinth / CurseForge services, never bundled.
+
+export function packFormat(mcVersion: string, kind: "resourcepack" | "datapack"): number {
+  const m = String(mcVersion).match(/1\.(\d+)(?:\.(\d+))?/);
+  const minor = m ? Number(m[1]) : 21, patch = m?.[2] ? Number(m[2]) : 0;
+  if (kind === "resourcepack") {
+    if (minor >= 21 && patch >= 4) return 46;
+    if (minor >= 21) return 34;
+    if (minor === 20 && patch >= 5) return 32;
+    if (minor === 20) return 15;
+    return 9;
+  }
+  if (minor >= 21 && patch >= 4) return 61;
+  if (minor >= 21) return 48;
+  if (minor === 20 && patch >= 5) return 41;
+  if (minor === 20) return 15;
+  return 10;
+}
+
+export function safePackName(raw: string): string {
+  const n = String(raw ?? "").trim().replace(/[^\w\- ]/g, "").replace(/\s+/g, "-").slice(0, 48);
+  if (!n) throw new Error("dá um nome ao pack");
+  return n;
+}
+
+/** Minimal PNG encoder (RGBA) for pack.png icons generated in the launcher. */
+export function pngEncode(width: number, height: number, rgba: Buffer): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; ihdr[9] = 6;
+  const raw = Buffer.alloc(height * (1 + width * 4));
+  for (let y = 0; y < height; y++) {
+    raw[y * (1 + width * 4)] = 0;
+    rgba.copy(raw, y * (1 + width * 4) + 1, y * width * 4, (y + 1) * width * 4);
+  }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+export function packIconPng(color = "#2fbf71", accent = "#ffd166"): Buffer {
+  const S = 64, rgba = Buffer.alloc(S * S * 4);
+  const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [r, g, b] = hex(/^#[0-9a-f]{6}$/i.test(color) ? color : "#2fbf71");
+  const [ar, ag, ab] = hex(/^#[0-9a-f]{6}$/i.test(accent) ? accent : "#ffd166");
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = (y * S + x) * 4, border = x < 4 || y < 4 || x >= S - 4 || y >= S - 4;
+    const star = Math.abs(x - 32) + Math.abs(y - 32) < 14;
+    const c = star ? [ar, ag, ab] : border ? [ar, ag, ab] : [r, g, b];
+    rgba[i] = c[0]; rgba[i + 1] = c[1]; rgba[i + 2] = c[2]; rgba[i + 3] = 255;
+  }
+  return pngEncode(S, S, rgba);
+}
+
+export function enableResourcePack(gameDir: string, fileName: string): void {
+  mkdirSync(gameDir, { recursive: true });
+  const path = join(gameDir, "options.txt");
+  let text = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const entry = `file/${fileName}`;
+  const m = text.match(/^resourcePacks:\[(.*)\]$/m);
+  let list: string[] = [];
+  if (m) { try { list = JSON.parse(`[${m[1]}]`); } catch { list = []; } }
+  if (!list.includes("vanilla")) list.unshift("vanilla");
+  if (!list.includes(entry)) list.push(entry);
+  const line = `resourcePacks:${JSON.stringify(list)}`;
+  text = m ? text.replace(/^resourcePacks:\[.*\]$/m, line) : text + (text.endsWith("\n") || !text ? "" : "\n") + line + "\n";
+  writeFileSync(path, text);
+}
+
+export interface PackSpec {
+  kind: "resourcepack" | "datapack"; name: string; description?: string;
+  mcVersion?: string; world?: string; color?: string;
+  menu?: { singleplayer?: string; multiplayer?: string; options?: string; quit?: string };
+  splashes?: string[]; welcome?: string; kit?: string[];
+  recipe?: { ingredients: string[]; result: string; count?: number };
+  commands?: string[];
+}
+
+export function buildPackFiles(spec: PackSpec): { name: string; data: Buffer }[] {
+  const name = safePackName(spec.name);
+  const ns = name.toLowerCase().replace(/-/g, "_").slice(0, 32);
+  const mc = spec.mcVersion || "1.21.4";
+  const files = [
+    { name: "pack.mcmeta", data: Buffer.from(JSON.stringify({ pack: {
+      pack_format: packFormat(mc, spec.kind),
+      description: String(spec.description || `${name} — criado no C_A Launcher`).slice(0, 120) } }, null, 2)) },
+    { name: "pack.png", data: packIconPng(spec.color) },
+  ];
+  if (spec.kind === "resourcepack") {
+    const lang: Record<string, string> = {};
+    const menu = spec.menu ?? {};
+    if (menu.singleplayer) lang["menu.singleplayer"] = menu.singleplayer.slice(0, 48);
+    if (menu.multiplayer) lang["menu.multiplayer"] = menu.multiplayer.slice(0, 48);
+    if (menu.options) lang["menu.options"] = menu.options.slice(0, 48);
+    if (menu.quit) lang["menu.quit"] = menu.quit.slice(0, 48);
+    lang["menu.title"] = name;
+    files.push({ name: "assets/minecraft/lang/pt_pt.json", data: Buffer.from(JSON.stringify(lang, null, 2)) });
+    files.push({ name: "assets/minecraft/lang/en_us.json", data: Buffer.from(JSON.stringify(lang, null, 2)) });
+    const splashes = (spec.splashes ?? []).map((x) => String(x).trim().slice(0, 80)).filter(Boolean).slice(0, 30);
+    if (splashes.length) files.push({ name: "assets/minecraft/texts/splashes.txt",
+      data: Buffer.from(splashes.join("\n") + "\n") });
+  } else {
+    const welcome = String(spec.welcome || `Bem-vindo ao ${name}!`).replace(/["\\]/g, "").slice(0, 120);
+    files.push({ name: `data/${ns}/function/welcome.mcfunction`, data: Buffer.from(
+      `tellraw @a {"text":"★ ${welcome}","color":"gold"}\n`) });
+    files.push({ name: "data/minecraft/tags/function/load.json", data: Buffer.from(
+      JSON.stringify({ values: [`${ns}:welcome`] }, null, 2)) });
+    files.push({ name: `data/${ns}/function/coords.mcfunction`, data: Buffer.from(
+      'tellraw @s [{"text":"★ XYZ: ","color":"gold"},{"nbt":"Pos","entity":"@s"}]\n') });
+    const kit = (spec.kit ?? []).map((x) => String(x).trim().toLowerCase())
+      .filter((x) => /^[a-z0-9_]+(:[a-z0-9_/]+)?$/.test(x)).slice(0, 16);
+    if (kit.length) files.push({ name: `data/${ns}/function/kit.mcfunction`, data: Buffer.from(
+      kit.map((item) => `give @s ${item.includes(":") ? item : "minecraft:" + item}`).join("\n") + "\n") });
+    const cmds = (spec.commands ?? []).map((x) => String(x).trim().replace(/^\//, ""))
+      .filter((x) => x && !/[;\n\r]/.test(x)).slice(0, 40);
+    if (cmds.length) files.push({ name: `data/${ns}/function/extra.mcfunction`,
+      data: Buffer.from(cmds.join("\n") + "\n") });
+    if (spec.recipe?.result && spec.recipe.ingredients?.length) {
+      const id = (x: string) => { const v = String(x).trim().toLowerCase();
+        if (!/^[a-z0-9_]+(:[a-z0-9_/]+)?$/.test(v)) throw new Error(`item inválido: ${x}`);
+        return v.includes(":") ? v : `minecraft:${v}`; };
+      files.push({ name: `data/${ns}/recipe/criado.json`, data: Buffer.from(JSON.stringify({
+        type: "minecraft:crafting_shapeless",
+        ingredients: spec.recipe.ingredients.slice(0, 9).map((x) => ({ item: id(x) })),
+        result: { id: id(spec.recipe.result), count: Math.min(64, Math.max(1, spec.recipe.count ?? 1)) },
+      }, null, 2)) });
+    }
+  }
+  return files;
+}
+
+export function createPack(cfg: Config, spec: PackSpec): { path: string; enabled: string } {
+  const name = safePackName(spec.name);
+  const zip = zipStore(buildPackFiles(spec));
+  const gameDir = instanceGameDir(cfg);
+  let dest: string, enabled: string;
+  if (spec.kind === "resourcepack") {
+    dest = join(gameDir, "resourcepacks", `${name}.zip`);
+    mkdirSync(dirname(dest), { recursive: true }); writeFileSync(dest, zip);
+    enableResourcePack(gameDir, `${name}.zip`);
+    enabled = "Resource pack ativado automaticamente (options.txt). No jogo: Opções → Resource Packs para confirmar.";
+  } else {
+    if (!spec.world) throw new Error("escolhe um mundo para o datapack");
+    const world = spec.world.split(/[\\/]/).pop()!;
+    dest = join(gameDir, "saves", world, "datapacks", `${name}.zip`);
+    mkdirSync(dirname(dest), { recursive: true }); writeFileSync(dest, zip);
+    enabled = `Datapack no mundo ${world}: entra no mundo e faz /reload (ou /datapack list).`;
+  }
+  return { path: dest, enabled };
+}
+
+// --- Capas (cape) in-game: textura 64x32 desenhada no Launcher, o mod
+// Cao_Atrevido renderiza-a no jogador (só tu a vês no teu cliente;
+// outros jogadores só a veem se tiverem o mesmo mod+textura). ---
+export function validateCapePng(buf: Buffer): { width: number; height: number } {
+  if (buf.length < 33 || buf.length > 512 * 1024) throw new Error("capa PNG inválida (tamanho)");
+  if (buf.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") throw new Error("capa tem de ser PNG");
+  const width = buf.readUInt32BE(16), height = buf.readUInt32BE(20);
+  if (![[64, 32], [128, 64], [256, 128]].includes([width, height].join() as any) &&
+      !(width === height * 2 && width >= 64 && width <= 256)) {
+    throw new Error(`capa tem de ser 64x32 (ou múltiplo), não ${width}x${height}`);
+  }
+  return { width, height };
+}
+
+export function capePaths(cfg: Config) {
+  const dir = join(instanceGameDir(cfg), "config");
+  return { dir, png: join(dir, "cao-cape.png"), json: join(dir, "cao-cape.json") };
+}
+
+export function saveCape(cfg: Config, pngBase64: string): { path: string; modPath: string } {
+  const buf = Buffer.from(String(pngBase64).replace(/^data:image\/png;base64,/, ""), "base64");
+  validateCapePng(buf);
+  const { dir, png, json } = capePaths(cfg);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(png, buf);
+  writeFileSync(json, JSON.stringify({ enabled: true, account: cfg.activeAccount }, null, 2));
+  const modPath = installCaMod(cfg, "cao-atrevido-hud");
+  return { path: png, modPath };
+}
+
+export function capeState(cfg: Config) {
+  const { png, json } = capePaths(cfg);
+  let enabled = false;
+  try { enabled = JSON.parse(readFileSync(json, "utf8")).enabled === true; } catch { /* none */ }
+  return { exists: existsSync(png), enabled: enabled && existsSync(png),
+    note: "A capa aparece in-game no teu jogador (mod Cao_Atrevido). Outros só a veem se tiverem o mesmo mod e textura — não é uma capa oficial Mojang." };
+}
+
+export function removeCape(cfg: Config): boolean {
+  const { png, json } = capePaths(cfg);
+  let removed = false;
+  for (const f of [png, json]) if (existsSync(f)) { rmSync(f); removed = true; }
+  return removed;
+}
+
+// --- Vanilla Tweaks (vanillatweaks.net): picker + download automáticos ---
+export const VT_TYPES = {
+  datapacks: { file: "dpcategories", endpoint: "zipdatapacks", label: "Data Packs" },
+  resourcepacks: { file: "rpcategories", endpoint: "zipresourcepacks", label: "Resource Packs" },
+  craftingtweaks: { file: "ctcategories", endpoint: "zipcraftingtweaks", label: "Crafting Tweaks" },
+} as const;
+export type VtType = keyof typeof VT_TYPES;
+
+export function vtVersion(mcVersion: string): string {
+  const m = String(mcVersion).match(/1\.(\d+)/);
+  if (!m) throw new Error(`versão Minecraft inválida: ${mcVersion}`);
+  return `1.${m[1]}`;
+}
+
+export function flattenVtCategories(data: any): { category: string; packs: any[] }[] {
+  const out: { category: string; packs: any[] }[] = [];
+  const walk = (cats: any[], prefix: string) => {
+    for (const c of cats ?? []) {
+      const cat = prefix ? `${prefix}` : String(c.category ?? "");
+      const packs = (c.packs ?? []).map((p: any) => ({
+        name: String(p.name), display: String(p.display ?? p.name),
+        description: String(p.description ?? "").replace(/<[^>]+>/g, "").slice(0, 240),
+        category: String(c.category ?? cat), version: String(p.version ?? ""),
+      }));
+      if (packs.length) out.push({ category: String(c.category ?? cat), packs });
+      walk(c.categories ?? [], cat);
+    }
+  };
+  walk(data?.categories ?? [], "");
+  return out;
+}
+
+export async function fetchVtCategories(type: VtType, mcVersion: string) {
+  const v = vtVersion(mcVersion);
+  const res = await fetch(`https://vanillatweaks.net/assets/resources/json/${v}/${VT_TYPES[type].file}.json`,
+    { headers: { "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` } });
+  if (!res.ok) throw new Error(`Vanilla Tweaks sem lista para ${v} (${res.status}) — escolhe outra versão`);
+  return { version: v, type, categories: flattenVtCategories(await res.json()) };
+}
+
+/** packs: { Categoria: ["nome", ...] } — nomes internos do Vanilla Tweaks. */
+export async function installVanillaTweaks(cfg: Config, type: VtType, mcVersion: string,
+    packs: Record<string, string[]>, world?: string) {
+  const clean: Record<string, string[]> = {};
+  let count = 0;
+  for (const [cat, names] of Object.entries(packs ?? {})) {
+    const list = (names ?? []).map(String).filter(Boolean).slice(0, 200);
+    if (list.length) { clean[cat] = list; count += list.length; }
+  }
+  if (!count) throw new Error("escolhe pelo menos um tweak");
+  const v = vtVersion(mcVersion);
+  const body = new URLSearchParams({ packs: JSON.stringify(clean), version: v });
+  const res = await fetch(`https://vanillatweaks.net/assets/server/${VT_TYPES[type].endpoint}.php`, {
+    method: "POST", body, headers: { "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` } });
+  if (!res.ok) throw new Error(`Vanilla Tweaks recusou (${res.status})`);
+  const answer = await res.json().catch(() => null);
+  if (!answer?.link) throw new Error("Vanilla Tweaks não devolveu link de download");
+  const link = String(answer.link).replace(/\\\//g, "/");
+  const dl = await fetch(`https://vanillatweaks.net${link.startsWith("/") ? link : "/" + link}`,
+    { headers: { "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` } });
+  if (!dl.ok) throw new Error(`download Vanilla Tweaks falhou (${dl.status})`);
+  const zip = Buffer.from(await dl.arrayBuffer());
+  const fileName = link.split("/").pop() || "VanillaTweaks.zip";
+  const gameDir = instanceGameDir(cfg);
+  const installed: string[] = [];
+  if (type === "resourcepacks") {
+    const dest = join(gameDir, "resourcepacks", fileName);
+    mkdirSync(dirname(dest), { recursive: true }); writeFileSync(dest, zip);
+    enableResourcePack(gameDir, fileName);
+    installed.push(dest);
+  } else {
+    if (!world) throw new Error("escolhe um mundo para os datapacks Vanilla Tweaks");
+    const safeWorld = world.split(/[\\/]/).pop()!;
+    const dir = join(gameDir, "saves", safeWorld, "datapacks");
+    mkdirSync(dir, { recursive: true });
+    // Datapack bundle is UNZIP_ME: inner zips are the real datapacks.
+    let inner: { name: string; data: Buffer }[] = [];
+    try { inner = unzipEntries(zip).filter((e) => e.name.toLowerCase().endsWith(".zip")); } catch { inner = []; }
+    if (inner.length) {
+      for (const e of inner) {
+        const dest = join(dir, e.name.split("/").pop()!);
+        writeFileSync(dest, e.data); installed.push(dest);
+      }
+    } else {
+      const dest = join(dir, fileName); writeFileSync(dest, zip); installed.push(dest);
+    }
+  }
+  return { count, files: installed, fileName,
+    note: type === "resourcepacks" ? "Ativado automaticamente em options.txt."
+      : "Entra no mundo e faz /reload para ativar." };
+}
+
+// --- Modrinth: pesquisar + instalar (API pública, sem chave) ---
+export function modrinthFacets(type: string, mcVersion?: string, loader?: string): string {
+  const facets: string[][] = [];
+  if (["mod", "resourcepack", "datapack", "shader", "modpack"].includes(type)) facets.push([`project_type:${type}`]);
+  if (mcVersion) facets.push([`versions:${mcVersion}`]);
+  if (loader && type === "mod") facets.push([`categories:${loader}`]);
+  return JSON.stringify(facets);
+}
+
+export function normalizeModrinthHit(h: any) {
+  return { slug: String(h.slug), title: String(h.title), description: String(h.description ?? "").slice(0, 200),
+    type: String(h.project_type), downloads: Number(h.downloads ?? 0),
+    icon: h.icon_url ?? null, url: `https://modrinth.com/${h.project_type}/${h.slug}` };
+}
+
+export async function searchModrinth(query: string, type = "mod", mcVersion = "", loader = "fabric") {
+  const q = new URLSearchParams({ query: String(query).slice(0, 80), limit: "24",
+    facets: modrinthFacets(type, mcVersion || undefined, loader || undefined) });
+  const res = await fetch(`https://api.modrinth.com/v2/search?${q}`,
+    { headers: { "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` } });
+  if (!res.ok) throw new Error(`Modrinth indisponível (${res.status})`);
+  const data = await res.json();
+  return { hits: (data.hits ?? []).map(normalizeModrinthHit), total: data.total_hits ?? 0 };
+}
+
+export async function installModrinth(cfg: Config, slug: string, type: string,
+    mcVersion: string, world?: string) {
+  const loaders = type === "mod" ? ["fabric"] : type === "datapack" ? ["datapack"] :
+    type === "resourcepack" ? ["minecraft"] : type === "shader" ? ["iris", "optifine"] : [];
+  const q = new URLSearchParams({ game_versions: JSON.stringify([mcVersion]) });
+  if (loaders.length) q.set("loaders", JSON.stringify(loaders));
+  const res = await fetch(`https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version?${q}`,
+    { headers: { "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` } });
+  if (!res.ok) throw new Error(`Modrinth indisponível (${res.status})`);
+  const file = pickModrinthFile(await res.json());
+  if (!file) throw new Error(`sem versão compatível com ${mcVersion}`);
+  const gameDir = instanceGameDir(cfg);
+  let dest: string;
+  if (type === "mod") dest = join(gameDir, "mods", file.filename);
+  else if (type === "resourcepack") dest = join(gameDir, "resourcepacks", file.filename);
+  else if (type === "shader") dest = join(gameDir, "shaderpacks", file.filename);
+  else if (type === "datapack") {
+    if (!world) throw new Error("escolhe um mundo para o datapack");
+    dest = join(gameDir, "saves", world.split(/[\\/]/).pop()!, "datapacks", file.filename);
+  } else throw new Error(`tipo não instalável aqui: ${type} (abre no Modrinth)`);
+  mkdirSync(dirname(dest), { recursive: true });
+  await download(file.url, dest, file.sha1);
+  if (type === "resourcepack") enableResourcePack(gameDir, file.filename);
+  return { path: dest, file: file.filename, versionNumber: file.versionNumber };
+}
+
+// --- CurseForge: API oficial exige chave própria (console.curseforge.com).
+// A chave fica só local (600), nunca no repo/config/partilha. Sem chave,
+// só link para pesquisar no site oficial. ---
+export const CURSEFORGE_CONSOLE_URL = "https://console.curseforge.com/";
+const curseKeyPath = () => join(configDir(), "curseforge-key.txt");
+export function curseForgeKeyState() {
+  return { hasKey: existsSync(curseKeyPath()),
+    note: "A API do CurseForge exige uma chave própria gratuita (console.curseforge.com). Cola-a aqui: fica só neste aparelho, nunca é partilhada nem vai para o GitHub. Sem chave, usa o botão para pesquisar no site oficial." };
+}
+export function saveCurseForgeKey(key: string): void {
+  const k = String(key ?? "").trim();
+  if (k.length < 10 || k.length > 200 || /\s/.test(k)) throw new Error("chave CurseForge inválida");
+  mkdirSync(configDir(), { recursive: true });
+  writeFileSync(curseKeyPath(), k, { mode: 0o600 });
+  try { chmodSync(curseKeyPath(), 0o600); } catch { /* windows */ }
+}
+function readCurseForgeKey(): string {
+  try { return readFileSync(curseKeyPath(), "utf8").trim(); } catch { return ""; }
+}
+
+export async function searchCurseForge(query: string, mcVersion = "") {
+  const key = readCurseForgeKey();
+  if (!key) return { needsKey: true, hits: [], consoleUrl: CURSEFORGE_CONSOLE_URL,
+    websiteSearch: `https://www.curseforge.com/minecraft/search?search=${encodeURIComponent(query)}`,
+    note: curseForgeKeyState().note };
+  const q = new URLSearchParams({ gameId: "432", searchFilter: String(query).slice(0, 80),
+    pageSize: "24", sortField: "2", sortOrder: "desc" });
+  if (mcVersion) q.set("gameVersion", mcVersion);
+  const res = await fetch(`https://api.curseforge.com/v1/mods/search?${q}`,
+    { headers: { "x-api-key": key, "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` } });
+  if (res.status === 401 || res.status === 403) throw new Error("chave CurseForge recusada — verifica em console.curseforge.com");
+  if (!res.ok) throw new Error(`CurseForge indisponível (${res.status})`);
+  const data = await res.json();
+  return { needsKey: false, hits: (data.data ?? []).map((m: any) => ({
+    id: m.id, slug: String(m.slug), title: String(m.name),
+    description: String(m.summary ?? "").slice(0, 200), downloads: Number(m.downloadCount ?? 0),
+    icon: m.logo?.thumbnailUrl ?? null, url: m.links?.websiteUrl ?? `https://www.curseforge.com/minecraft/mc-mods/${m.slug}`,
+  })) };
+}
+
+export async function installCurseForge(cfg: Config, modId: number, mcVersion: string) {
+  const key = readCurseForgeKey();
+  if (!key) throw new Error("precisas da tua chave CurseForge (grátis em console.curseforge.com)");
+  const q = new URLSearchParams({ gameVersion: mcVersion, modLoaderType: "4", pageSize: "10" });
+  const res = await fetch(`https://api.curseforge.com/v1/mods/${Number(modId)}/files?${q}`,
+    { headers: { "x-api-key": key, "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` } });
+  if (!res.ok) throw new Error(`CurseForge indisponível (${res.status})`);
+  const files = (await res.json()).data ?? [];
+  const file = files.find((f: any) => f.downloadUrl) ?? files[0];
+  if (!file) throw new Error(`sem ficheiro Fabric para ${mcVersion}`);
+  if (!file.downloadUrl) throw new Error("o autor desligou downloads por API — descarrega no site oficial do CurseForge");
+  const dest = join(instanceGameDir(cfg), "mods", String(file.fileName).split(/[\\/]/).pop()!);
+  mkdirSync(dirname(dest), { recursive: true });
+  await download(file.downloadUrl, dest);
+  return { path: dest, file: file.fileName };
+}
+
+// --- Otimização por defeito em todos os perfis ---
+// Objetivo: diferença de FPS enorme face ao vanilla. Sem garantia de
+// números: depende do PC. Mods de terceiros open-source via Modrinth,
+// créditos em PERF_MODS/UI/README. Desligável nas Definições.
+export function mcVersionOf(profileId: string): string {
+  const m = String(profileId).match(/1\.\d+(?:\.\d+)?/);
+  return m ? m[0] : profileId;
+}
+
+export async function ensureOptimization(cfg: Config, profileId: string) {
+  const mc = mcVersionOf(profileId);
+  const result = await installFpsBoost(cfg, mc, cfg.fpsPreset);
+  return { ...result, mcVersion: mc,
+    note: "Otimização ativa por defeito: Fabric + mods de performance (créditos nos Mods). Sem garantia de FPS — depende do PC. Desliga em Definições se preferires vanilla puro." };
+}
+
 // ---------- local UI server + CLI ----------
 
 import { UI_HTML } from "./ui.ts";
@@ -976,6 +1406,9 @@ function state(cfg: Config) {
     caMods: CA_MODS,
     perfMods: PERF_MODS,
     hostMod: HOST_MOD,
+    cape: capeState(cfg),
+    curseForge: curseForgeKeyState(),
+    vtTypes: VT_TYPES,
     presets: FPS_PRESETS,
     worlds: listWorlds(cfg.gameDir),
     dawnUrl: DAWN_URL, aternosPanelUrl: ATERNOS_PANEL_URL, dawnHelpUrl: DAWN_HELP_URL,
@@ -1006,6 +1439,21 @@ export function startServer(port = 47615) {
         if (path === "/api/versions") {
           const m = await fetchManifest();
           return json({ latest: m.latest, versions: m.versions.slice(0, 200) });
+        }
+
+        if (path === "/api/vt/categories") {
+          return json(await fetchVtCategories(
+            (url.searchParams.get("type") ?? "datapacks") as VtType,
+            url.searchParams.get("version") ?? "1.21.4"));
+        }
+        if (path === "/api/modrinth/search") {
+          return json(await searchModrinth(url.searchParams.get("q") ?? "",
+            url.searchParams.get("type") ?? "mod", url.searchParams.get("version") ?? "",
+            url.searchParams.get("loader") ?? "fabric"));
+        }
+        if (path === "/api/curseforge/search") {
+          return json(await searchCurseForge(url.searchParams.get("q") ?? "",
+            url.searchParams.get("version") ?? ""));
         }
         if (req.method !== "POST") return json({ error: "not found" }, 404);
         const body = await req.json().catch(() => ({}));
@@ -1056,12 +1504,24 @@ export function startServer(port = 47615) {
             return json({ ...state(cfg), aternosPrompt: aternosStartPrompt(parsed.display) });
           }
           case "/api/launch": {
-            const version = String(body.version || cfg.selectedVersion);
+            let version = String(body.version || cfg.selectedVersion);
             if (!version) throw new Error("nenhuma versão selecionada");
             const server = body.server ? String(body.server) : undefined;
             if (server && !parseServerAddress(server)) throw new Error("endereço de servidor inválido");
+            let optimization: any = null;
+            if (cfg.optimizeByDefault) {
+              try {
+                optimization = await ensureOptimization(cfg, version);
+                version = optimization.profileId;
+                cfg.selectedVersion = version; saveConfig(cfg);
+              } catch (e: any) {
+                optimization = { error: String(e?.message ?? e),
+                  note: "Otimização falhou (rede?) — a arrancar sem ela desta vez." };
+              }
+            }
             const r = launchGame(cfg, version, cfg.activeAccount, undefined, false, server);
-            return json({ launched: true, pid: (r as any).pid, logPath: (r as any).logPath, server: server ?? null });
+            return json({ launched: true, pid: (r as any).pid, logPath: (r as any).logPath,
+              server: server ?? null, version, optimization });
           }
           case "/api/mods/toggle":
             toggleMod(instanceGameDir(cfg), String(body.file)); return json(state(cfg));
@@ -1069,6 +1529,23 @@ export function startServer(port = 47615) {
             return json({ path: installCaMod(cfg, String(body.id), body.world || undefined) });
           case "/api/options/restore":
             return json({ restored: restoreOptions(instanceGameDir(cfg)) });
+
+          case "/api/cape/save":
+            return json({ ...saveCape(cfg, String(body.png ?? "")), cape: capeState(cfg) });
+          case "/api/cape/remove":
+            return json({ removed: removeCape(cfg), cape: capeState(cfg) });
+          case "/api/packs/create":
+            return json(createPack(cfg, body as PackSpec));
+          case "/api/vt/install":
+            return json(await installVanillaTweaks(cfg, body.type as VtType,
+              String(body.version || "1.21.4"), body.packs ?? {}, body.world || undefined));
+          case "/api/modrinth/install":
+            return json(await installModrinth(cfg, String(body.slug), String(body.type || "mod"),
+              String(body.version || "1.21.4"), body.world || undefined));
+          case "/api/curseforge/key":
+            saveCurseForgeKey(String(body.key ?? "")); return json(curseForgeKeyState());
+          case "/api/curseforge/install":
+            return json(await installCurseForge(cfg, Number(body.id), String(body.version || "1.21.4")));
           default:
             return json({ error: "not found" }, 404);
         }
@@ -1101,6 +1578,7 @@ Uso:
   ca-launcher --server-status [endereço]   estado (online/jogadores/versão)
   ca-launcher --profiles      perfis instalados (incl. Fabric/Forge/NeoForge)
   ca-launcher --ca-mods       mods exclusivos C_A
+  ca-launcher --search <texto> [--type mod|resourcepack|datapack]  pesquisa Modrinth
   ca-launcher --host <v>      Fabric + e4mc oficial: alojar mundo singleplayer para todos
   ca-launcher --port <n>      porta da interface local (defeito 47615)
   ca-launcher --no-open       não abrir o browser
@@ -1124,6 +1602,10 @@ export async function main(argv = process.argv.slice(2)) {
   }
   if (arg("--install")) { await installVersion(cfg, arg("--install")!); console.log(job.label); return; }
   if (arg("--install-fabric")) { console.log(await installFabric(cfg, arg("--install-fabric")!)); return; }
+  if (arg("--search")) {
+    console.log(JSON.stringify(await searchModrinth(arg("--search")!, arg("--type") ?? "mod", arg("--mc") ?? ""), null, 2));
+    return;
+  }
   if (arg("--host")) {
     const r = await installHostMod(cfg, arg("--host")!);
     console.log(JSON.stringify(r, null, 2)); return;
