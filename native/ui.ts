@@ -167,6 +167,12 @@ input[type=range]{width:280px;accent-color:#2fbf71}
  <div class="glass card row"><input type="search" id="modSearch" placeholder="🔎 Procurar mods (ex.: hud, sodium, cao)" oninput="filterMods()" style="flex:1"></div>
  <div class="glass card"><h3>★ Cao_Atrevido Ecrã Inicial + HUD — teclas in-game</h3>
  <p>O jogo abre no <b>ecrã inicial C_A</b> (vidro + dourado, perfil/skin, botões normais do jogo). <b>F7</b> = ecrã clássico/C_A · <b>C</b> manter = zoom · <b>V</b> = toggle sprint · <b>F6</b> = mostrar/esconder HUD · HUD mostra FPS, XYZ, direção, bioma, CPS e keystrokes WASD+rato.</p></div>
+ <h2>🌍 Alojar mundo singleplayer para todos</h2>
+ <div class="glass card"><h3>e4mc oficial — o teu mundo aberto a todos</h3>
+ <p>Instala Fabric + <b>e4mc</b> (mod oficial de vgskye, MIT, via Modrinth). Depois: <b>JOGAR → abre o teu mundo → Esc → Abrir para LAN → Iniciar mundo LAN</b> e copia o <b>domínio público</b> que aparece no chat. Amigos entram em <b>Multijogador → Ligação direta</b>, sem mods e sem port-forward.</p>
+ <p class="muted">Só funciona enquanto estiveres no mundo. Quem tiver o domínio pode tentar entrar — partilha só com quem queres. Se o mundo tiver outros mods, os amigos precisam dos mesmos.</p>
+ <div class="row"><label class="f">Versão Minecraft<select id="hostSel"></select></label>
+ <button class="btn" onclick="installHost()">🌍 Instalar alojamento (e4mc)</button></div></div>
  <h2>Mods de performance</h2>
  <div class="grid" id="perfMods"></div>
  <h2>★ Mods exclusivos C_A</h2>
@@ -316,7 +322,8 @@ async function load(){
  pollJob();
 }
 async function loadManifest(){try{const m=await api('/api/versions');
- $('manifestSel').innerHTML=m.versions.filter(v=>v.type==='release').slice(0,60)
+ $('hostSel').innerHTML=m.versions.filter(v=>v.type==='release').slice(0,60).map(v=>'<option>'+esc(v.id)+'</option>').join('');
+  $('manifestSel').innerHTML=m.versions.filter(v=>v.type==='release').slice(0,60)
   .map(v=>'<option>'+esc(v.id)+'</option>').join('')}catch(e){}}
 function pollJob(){const j=S&&S.job;if(!j)return;
  const show=j.running||j.error;$('progress').style.display=show?'block':'none';
@@ -341,6 +348,9 @@ function fpsBoost(){const v=($('manifestSel').value)||'';
 function play(){const v=$('versionSel').value;if(!v){alert('Instala primeiro uma versão (separador Versões).');return}
  act(async()=>{await api('/api/config',{selectedVersion:v,fpsPreset:$('presetSel').value});
   await api('/api/launch',{version:v});alert('A arrancar o Minecraft… 🎮')})}
+function installHost(){const v=($('hostSel').value)||'';
+ act(async()=>{const r=await api('/api/host-mod',{version:v});
+  alert('Alojamento pronto ('+r.file+').\n'+r.steps.join('\n'))})}
 function filterMods(){const q=($('modSearch').value||'').toLowerCase();
  document.querySelectorAll('#perfMods .card,#caMods .card,#modList .row').forEach(el=>{
   el.style.display=el.textContent.toLowerCase().includes(q)?'':'none'})}

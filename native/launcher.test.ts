@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("1.6.1");
+  expect(VERSION).toBe("1.7.0");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -203,4 +203,15 @@ test("1.6.1 legacy integration fields are stripped from config", () => {
   const cfg: any = mergeConfig({ [legacy + "ApiKey"]: "secret", [legacy + "ServerId"]: 42 });
   expect(JSON.stringify(cfg).toLowerCase()).not.toContain(legacy);
   expect(JSON.stringify(cfg)).not.toContain("secret");
+});
+
+test("1.7.0 host singleplayer via official e4mc with credit", async () => {
+  const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
+  const ui = await Bun.file(new URL("./ui.ts", import.meta.url)).text();
+  expect(src).toContain('slug: "e4mc"');
+  expect(src).toContain("vgskye");
+  expect(src).toContain("installHostMod");
+  expect(src).toContain("/api/host-mod");
+  expect(ui).toContain("Alojar mundo singleplayer para todos");
+  expect(ui).toContain("Abrir para LAN");
 });

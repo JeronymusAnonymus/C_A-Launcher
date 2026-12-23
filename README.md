@@ -8,6 +8,23 @@ Início / Versões / Servidores / Mods / Skins / Definições, skin grande na Ho
 **JOGAR** gigante) e **Otimização FPS** como funcionalidade principal.
 
 
+## 🌍 Alojar mundo singleplayer para todos (1.7.0)
+
+Mods → **🌍 Instalar alojamento (e4mc)**: instala Fabric + o mod oficial
+**e4mc** (por vgskye, MIT — https://modrinth.com/mod/e4mc), descarregado da
+API oficial do Modrinth com verificação SHA1; não é redistribuído pelo C_A.
+Depois: **JOGAR → abre o teu mundo singleplayer → Esc → Abrir para LAN →
+Iniciar mundo LAN** e copia o **domínio público** que aparece no chat.
+Amigos entram em **Multijogador → Ligação direta** com esse domínio, sem
+mods e sem abrir portas no router. Só o anfitrião instala o e4mc.
+CLI: `ca-launcher --host 1.21.4`.
+
+Honesto: o domínio só funciona enquanto estiveres no mundo com LAN aberta;
+quem tiver o domínio pode tentar entrar (sem whitelist/senha do e4mc),
+por isso partilha só com quem queres. Se o mundo tiver outros mods, os
+amigos precisam dos mesmos mods. Conta offline só entra se o mundo/servidor
+aceitar offline.
+
 ## 🌐 Aternos sem Falix (1.6.1)
 
 A integração Falix foi **removida**. Para o servidor da Aternos, o Launcher

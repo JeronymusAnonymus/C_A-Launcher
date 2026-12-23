@@ -11,7 +11,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 
-export const VERSION = "1.6.1";
+export const VERSION = "1.7.0";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -794,6 +794,16 @@ export const PERF_MODS = [
   { slug: "modernfix", name: "ModernFix", author: "embeddedt", what: "Arranque mais rápido e menos memória" },
 ];
 
+// Singleplayer hosting: official e4mc mod (by vgskye, MIT) downloaded from
+// Modrinth with SHA1, never bundled/redistributed by C_A. Only the host
+// installs it; friends join vanilla via the public domain shown in chat
+// after Open to LAN. Anyone with the domain can try to join while hosting.
+export const HOST_MOD = {
+  slug: "e4mc", name: "e4mc — alojar mundo singleplayer", author: "vgskye",
+  license: "MIT", projectUrl: "https://modrinth.com/mod/e4mc",
+  what: "Abre o teu mundo singleplayer a todos: Esc → Abrir para LAN → aparece um domínio público no chat para partilhar. Sem port-forward. Só o anfitrião instala; amigos entram vanilla. O endereço só funciona enquanto estiveres no mundo, e quem tiver o domínio pode tentar entrar — partilha só com quem queres.",
+};
+
 export const FPS_PRESETS: Record<string, any> = {
   "qualidade": {
     label: "Qualidade", jvm: "balanced",
@@ -928,6 +938,28 @@ export async function installFpsBoost(cfg: Config, mcVersion: string, preset = c
   }
 }
 
+/** Install official e4mc (Fabric) for hosting singleplayer worlds. */
+export async function installHostMod(cfg: Config, mcVersion: string) {
+  job.kind = "host-mod"; job.label = `Alojamento singleplayer (e4mc) para ${mcVersion}`;
+  job.done = 0; job.total = 2; job.error = ""; job.finished = false; job.running = true;
+  try {
+    const profileId = await installFabric(cfg, mcVersion);
+    job.kind = "host-mod"; job.running = true; job.finished = false; job.total = 2; job.done = 1;
+    const file = await resolvePerfMod(HOST_MOD.slug, mcVersion);
+    if (!file) throw new Error(`e4mc sem versão Fabric compatível com ${mcVersion}`);
+    const modsDir = join(instanceGameDir(cfg), "mods");
+    mkdirSync(modsDir, { recursive: true });
+    const dest = join(modsDir, file.filename);
+    await download(file.url, dest, file.sha1);
+    job.done = 2; job.label = "Alojamento pronto: abre o mundo → Esc → Abrir para LAN";
+    cfg.selectedVersion = profileId; saveConfig(cfg);
+    return { profileId, file: file.filename, versionNumber: file.versionNumber, path: dest,
+      credit: `e4mc por ${HOST_MOD.author} (${HOST_MOD.license}) via Modrinth`,
+      steps: ["JOGAR com o perfil Fabric", "Abre o teu mundo singleplayer", "Esc → Abrir para LAN → Iniciar mundo LAN", "Copia o domínio público do chat e manda aos amigos", "Amigos: Multijogador → Ligação direta → colar domínio"] };
+  } catch (e: any) { job.error = String(e?.message ?? e); throw e; }
+  finally { job.running = false; job.finished = true; }
+}
+
 // ---------- local UI server + CLI ----------
 
 import { UI_HTML } from "./ui.ts";
@@ -943,6 +975,7 @@ function state(cfg: Config) {
     mods: listMods(instanceGameDir(cfg)),
     caMods: CA_MODS,
     perfMods: PERF_MODS,
+    hostMod: HOST_MOD,
     presets: FPS_PRESETS,
     worlds: listWorlds(cfg.gameDir),
     dawnUrl: DAWN_URL, aternosPanelUrl: ATERNOS_PANEL_URL, dawnHelpUrl: DAWN_HELP_URL,
@@ -1008,6 +1041,10 @@ export function startServer(port = 47615) {
             const result = await installFpsBoost(cfg, version, body.preset ?? cfg.fpsPreset);
             return json(result);
           }
+          case "/api/host-mod": {
+            const version = String(body.version || (await fetchManifest()).latest.release);
+            return json(await installHostMod(cfg, version));
+          }
           case "/api/servers": {
             const parsed = parseServerAddress(String(body.address ?? ""));
             if (!parsed) throw new Error("endereço inválido (ex.: o-meu-server.aternos.me)");
@@ -1064,6 +1101,7 @@ Uso:
   ca-launcher --server-status [endereço]   estado (online/jogadores/versão)
   ca-launcher --profiles      perfis instalados (incl. Fabric/Forge/NeoForge)
   ca-launcher --ca-mods       mods exclusivos C_A
+  ca-launcher --host <v>      Fabric + e4mc oficial: alojar mundo singleplayer para todos
   ca-launcher --port <n>      porta da interface local (defeito 47615)
   ca-launcher --no-open       não abrir o browser
   ca-launcher --help
@@ -1086,6 +1124,10 @@ export async function main(argv = process.argv.slice(2)) {
   }
   if (arg("--install")) { await installVersion(cfg, arg("--install")!); console.log(job.label); return; }
   if (arg("--install-fabric")) { console.log(await installFabric(cfg, arg("--install-fabric")!)); return; }
+  if (arg("--host")) {
+    const r = await installHostMod(cfg, arg("--host")!);
+    console.log(JSON.stringify(r, null, 2)); return;
+  }
   if (arg("--fps-boost")) {
     const r = await installFpsBoost(cfg, arg("--fps-boost")!, arg("--preset") ?? cfg.fpsPreset);
     console.log(JSON.stringify(r, null, 2)); return;
