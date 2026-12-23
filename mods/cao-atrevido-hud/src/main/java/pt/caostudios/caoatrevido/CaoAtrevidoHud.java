@@ -4,6 +4,10 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.gui.widget.ButtonWidget;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -23,7 +27,9 @@ public class CaoAtrevidoHud implements ClientModInitializer {
     public static boolean hudVisible = true;
     public static boolean toggleSprint = false;
     public static volatile boolean zooming = false;
-    private static KeyBinding zoomKey, sprintKey, hudKey;
+    public static boolean titleEnabled = true;
+    public static boolean bypassTitleOnce = false;
+    private static KeyBinding zoomKey, sprintKey, hudKey, titleKey;
     private static final Deque<Long> clicks = new ArrayDeque<>();
     private static boolean wasAttackPressed = false;
 
@@ -36,6 +42,18 @@ public class CaoAtrevidoHud implements ClientModInitializer {
             "key.cao_atrevido_hud.toggle_sprint", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V, "Cao_Atrevido"));
         hudKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.cao_atrevido_hud.toggle_hud", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F6, "Cao_Atrevido"));
+        titleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+            "key.cao_atrevido_hud.title_screen", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F7, "Cao_Atrevido"));
+
+        // botão para voltar ao ecrã C_A a partir do ecrã clássico
+        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+            if (screen instanceof TitleScreen) {
+                Screens.getButtons(screen).add(ButtonWidget.builder(
+                    Text.literal("★ Ecrã C_A (F7)"),
+                    b -> client.setScreen(new CaTitleScreen()))
+                    .dimensions(10, scaledHeight - 32, 132, 22).build());
+            }
+        });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             zooming = zoomKey.isPressed();
@@ -46,6 +64,10 @@ public class CaoAtrevidoHud implements ClientModInitializer {
                     Text.literal("§6[Cao_Atrevido] §fToggle Sprint: " + (toggleSprint ? "§aON" : "§cOFF")), true);
             }
             while (hudKey.wasPressed()) { hudVisible = !hudVisible; saveConfig(); }
+            while (titleKey.wasPressed()) {
+                if (client.currentScreen instanceof CaTitleScreen) openClassicTitle(client);
+                else if (client.currentScreen instanceof TitleScreen) client.setScreen(new CaTitleScreen());
+            }
             if (client.player != null && toggleSprint
                     && client.options.forwardKey.isPressed() && !client.player.isSneaking()) {
                 client.player.setSprinting(true);
@@ -62,6 +84,11 @@ public class CaoAtrevidoHud implements ClientModInitializer {
             if (!hudVisible || client.player == null || client.options.hudHidden) return;
             renderHud(ctx, client);
         });
+    }
+
+    public static void openClassicTitle(MinecraftClient client) {
+        bypassTitleOnce = true;
+        client.setScreen(new TitleScreen());
     }
 
     private void renderHud(DrawContext ctx, MinecraftClient client) {
@@ -113,13 +140,15 @@ public class CaoAtrevidoHud implements ClientModInitializer {
             String s = Files.readString(configPath());
             hudVisible = !s.contains("\"hudVisible\": false");
             toggleSprint = s.contains("\"toggleSprint\": true");
+            titleEnabled = !s.contains("\"titleEnabled\": false");
         } catch (IOException ignored) { }
     }
     private static void saveConfig() {
         try {
             Files.createDirectories(configPath().getParent());
             Files.writeString(configPath(),
-                "{\"hudVisible\": " + hudVisible + ", \"toggleSprint\": " + toggleSprint + "}\n");
+                "{\"hudVisible\": " + hudVisible + ", \"toggleSprint\": " + toggleSprint
+                    + ", \"titleEnabled\": " + titleEnabled + "}\n");
         } catch (IOException ignored) { }
     }
 }

@@ -11,7 +11,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 
-export const VERSION = "1.2.0";
+export const VERSION = "1.4.0";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -573,8 +573,8 @@ export function toggleMod(gameDir: string, file: string): void {
 }
 
 export const CA_MODS = [
-  { id: "cao-atrevido-hud", name: "★ Cao_Atrevido HUD (mod in-game)", kind: "fabric-mod",
-    description: "Mod Fabric 1.21.4 Cao_Atrevido: HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde. Requer Fabric + Fabric API (FPS Boost instala)." },
+  { id: "cao-atrevido-hud", name: "★ Cao_Atrevido Ecrã Inicial + HUD (mod in-game)", kind: "fabric-mod",
+    description: "Mod Fabric 1.21.4 Cao_Atrevido: ecrã inicial C_A original dentro do jogo (F7 volta ao clássico), HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde. Requer Fabric + Fabric API (FPS Boost instala)." },
   { id: "cao-hud-datapack", name: "★ Cao_Atrevido Coordenadas (datapack)", kind: "datapack",
     description: "Datapack Cao_Atrevido sem mods: /function cao_hud:coords mostra XYZ, boas-vindas douradas. Para vanilla/servidores." },
   { id: "ca-starter", name: "★ C_A Starter Pack", kind: "datapack",

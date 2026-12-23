@@ -127,9 +127,8 @@ input[type=range]{width:280px;accent-color:#2fbf71}
 
 <section class="page" id="page-mods">
  <div class="glass card row"><input type="search" id="modSearch" placeholder="🔎 Procurar mods (ex.: hud, sodium, cao)" oninput="filterMods()" style="flex:1"></div>
- <div class="glass card"><h3>★ Cao_Atrevido HUD — teclas in-game</h3>
- <p><b>C</b> manter = zoom · <b>V</b> = toggle sprint · <b>F6</b> = mostrar/esconder HUD ·
- HUD mostra FPS, XYZ, direção, bioma, CPS e keystrokes WASD+rato.</p></div>
+ <div class="glass card"><h3>★ Cao_Atrevido Ecrã Inicial + HUD — teclas in-game</h3>
+ <p>O jogo abre no <b>ecrã inicial C_A</b> (vidro + dourado, perfil/skin, botões normais do jogo). <b>F7</b> = ecrã clássico/C_A · <b>C</b> manter = zoom · <b>V</b> = toggle sprint · <b>F6</b> = mostrar/esconder HUD · HUD mostra FPS, XYZ, direção, bioma, CPS e keystrokes WASD+rato.</p></div>
  <h2>Mods de performance</h2>
  <div class="grid" id="perfMods"></div>
  <h2>★ Mods exclusivos C_A</h2>

@@ -122,3 +122,13 @@ Minecraft é marca da Mojang AB.
 ## Efeitos de festividades (1.3.0)
 
 Neve no Natal, fogo de artifício no Ano Novo, corações nos Namorados, ovos na Páscoa, balões nos Santos Populares, sol no verão, folhas no outono, abóboras no Halloween, confetes no Carnaval e flores na primavera — automático pela data, desligável ou forçável em Definições (web e app nativa). Respeita `prefers-reduced-motion`.
+
+## Ecrã inicial C_A dentro do jogo (1.4.0)
+
+O mod Cao_Atrevido (Fabric 1.21.4, v1.1.0) troca o ecrã inicial clássico por um
+ecrã original C_A Studios: vidro escuro + dourado, logótipo C_A, cartão de
+perfil com a skin da conta, cartão de novidades e neve em dezembro. Os botões
+são os normais do jogo — um jogador, multijogador, Realms, opções e sair — e
+**F7** alterna entre o ecrã C_A e o clássico (também há botão nos dois ecrãs).
+Instala em Mods → ★ Cao_Atrevido Ecrã Inicial + HUD (requer Fabric + Fabric API;
+o FPS Boost instala). Arte e código originais C_A Studios.
