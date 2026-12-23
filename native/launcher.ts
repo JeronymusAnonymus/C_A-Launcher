@@ -11,7 +11,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 
-export const VERSION = "1.4.0";
+export const VERSION = "1.5.0";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -105,6 +105,7 @@ export interface Config {
   fpsPreset: string; // qualidade | equilibrado | fps-maximo
   instances: { name: string; version: string }[];
   activeInstance: string;
+  servers: { name: string; address: string }[];
 }
 
 export function defaultGameDir(p = process.platform, home = homedir()): string {
@@ -128,6 +129,7 @@ export function defaultConfig(): Config {
     fpsPreset: "equilibrado",
     instances: [],
     activeInstance: "",
+    servers: [{ name: "Umasimplescasa4ever (Aternos)", address: "Umasimplescasa4ever.aternos.me" }],
   };
 }
 
@@ -145,6 +147,13 @@ export function mergeConfig(raw: any): Config {
   if (!["off", "balanced", "performance"].includes(cfg.performance)) cfg.performance = "balanced";
   if (!["qualidade", "equilibrado", "fps-maximo"].includes(cfg.fpsPreset)) cfg.fpsPreset = "equilibrado";
   if (!Array.isArray(cfg.instances)) cfg.instances = [];
+  if (!Array.isArray(cfg.servers)) cfg.servers = d.servers;
+  cfg.servers = cfg.servers
+    .filter((sv: any) => sv && typeof sv.address === "string" && parseServerAddress(sv.address))
+    .map((sv: any) => ({ name: String(sv.name || sv.address).trim().slice(0, 48),
+      address: parseServerAddress(sv.address)!.display }))
+    .slice(0, 32);
+  if (cfg.servers.length === 0) cfg.servers = d.servers;
   return cfg;
 }
 
@@ -448,9 +457,94 @@ export async function installFabric(cfg: Config, mcVersion: string): Promise<str
   }
 }
 
+
+// ---------- servidores (estado + entrada direta) ----------
+// Original C_A code. Server status is read through the public Minecraft
+// server-list protocol (via the public mcsrvstat.us API, cached ~5 min).
+// This never logs in to, clicks, or automates any hosting panel: starting
+// an Aternos server automatically is only possible through Aternos' own
+// official Dawn Launcher (link in the UI), per their terms.
+
+export const DAWN_URL = "https://dawn.gg/aternos";
+export const ATERNOS_PANEL_URL = "https://aternos.org/server/";
+export const DAWN_HELP_URL = "https://support.aternos.org/en/1053-start-your-server-automatically-with-dawn-launcher";
+
+/** Parse "host" or "host:port". Returns null for anything unsafe/invalid. */
+export function parseServerAddress(raw: string): { host: string; port: number; display: string } | null {
+  const text = String(raw ?? "").trim().toLowerCase();
+  const m = text.match(/^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)(?::(\d{1,5}))?$/);
+  if (!m) return null;
+  const port = m[2] ? Number(m[2]) : 25565;
+  if (port < 1 || port > 65535) return null;
+  return { host: m[1], port, display: port === 25565 ? m[1] : `${m[1]}:${port}` };
+}
+
+/**
+ * Direct-join arguments for the game client.
+ * Minecraft >= 1.20: --quickPlayMultiplayer "host:port"
+ * Older versions:    --server host --port port
+ * (Fabric/Forge profile ids embed the game version, e.g. ...-1.21.4.)
+ */
+export function joinServerArgs(versionId: string, address: string): string[] {
+  const parsed = parseServerAddress(address);
+  if (!parsed) throw new Error(`endereço de servidor inválido: ${address}`);
+  const vm = String(versionId).match(/1\.(\d+)(?:\.(\d+))?/);
+  const minor = vm ? Number(vm[1]) : 99;
+  if (minor >= 20) return ["--quickPlayMultiplayer", `${parsed.host}:${parsed.port}`];
+  return ["--server", parsed.host, "--port", String(parsed.port)];
+}
+
+export interface ServerStatus {
+  address: string; online: boolean; playersOnline: number | null;
+  playersMax: number | null; playerNames: string[]; version: string;
+  motd: string; note: string;
+}
+
+/** Normalize a mcsrvstat.us v3 payload (pure, unit-tested). */
+export function normalizeServerStatus(address: string, data: any): ServerStatus {
+  const parsed = parseServerAddress(address);
+  const display = parsed ? parsed.display : String(address);
+  let online = data?.online === true;
+  const motdRaw = data?.motd?.clean ?? data?.motd?.raw ?? [];
+  const motd = (Array.isArray(motdRaw) ? motdRaw.join(" ") : String(motdRaw ?? ""))
+    .replace(/§[0-9a-fk-or]/gi, "").trim().slice(0, 160);
+  const names = Array.isArray(data?.players?.list)
+    ? data.players.list.map((p: any) => String(p?.name ?? p ?? "")).filter(Boolean).slice(0, 32) : [];
+  // Aternos answers with an "offline" placeholder server when stopped:
+  // that is NOT the real server online.
+  if (online && (/offline/i.test(String(data?.version ?? "")) ||
+      /this server is offline|server is offline|servidor.*offline/i.test(motd))) {
+    online = false;
+  }
+  let note = "Estado lido pelo protocolo público do Minecraft (cache de ~5 min).";
+  if (!online && display.endsWith(".aternos.me")) {
+    note = "Offline ou a arrancar. Para iniciar automaticamente usa o Dawn Launcher oficial da Aternos; o C_A Launcher não automatiza o painel da Aternos.";
+  } else if (online && /aternos/i.test(motd) && /offline|starting|queue|fila/i.test(motd)) {
+    note = "A Aternos respondeu, mas o servidor pode ainda estar a arrancar/na fila — confirma no Dawn/painel oficial.";
+  }
+  return {
+    address: display, online,
+    playersOnline: typeof data?.players?.online === "number" ? data.players.online : null,
+    playersMax: typeof data?.players?.max === "number" ? data.players.max : null,
+    playerNames: names,
+    version: String(data?.version ?? "").slice(0, 64),
+    motd, note,
+  };
+}
+
+export async function fetchServerStatus(address: string): Promise<ServerStatus> {
+  const parsed = parseServerAddress(address);
+  if (!parsed) throw new Error(`endereço de servidor inválido: ${address}`);
+  const res = await fetch(`https://api.mcsrvstat.us/3/${encodeURIComponent(parsed.display)}`, {
+    headers: { "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` },
+  });
+  if (!res.ok) throw new Error(`estado do servidor indisponível (${res.status})`);
+  return normalizeServerStatus(parsed.display, await res.json());
+}
+
 // ---------- launch ----------
 
-export function buildLaunchCommand(cfg: Config, versionId: string, accountName: string, instanceName?: string) {
+export function buildLaunchCommand(cfg: Config, versionId: string, accountName: string, instanceName?: string, serverAddress?: string) {
   const gameDir = instanceGameDir(cfg, instanceName);
   const baseDir = cfg.gameDir; // versions/libraries/assets live in the main dir
   const profile = loadProfile(baseDir, versionId);
@@ -532,15 +626,16 @@ export function buildLaunchCommand(cfg: Config, versionId: string, accountName: 
     gameArgs = expandArgs(profile.minecraftArguments.split(/\s+/), vars);
   } else gameArgs = [];
   if (!gameArgs.includes("--width")) gameArgs.push("--width", String(cfg.width), "--height", String(cfg.height));
+  if (serverAddress) gameArgs.push(...joinServerArgs(versionId, serverAddress));
 
   return { jvmArgs, mainClass: profile.mainClass as string, gameArgs, gameDir, vars };
 }
 
-export function launchGame(cfg: Config, versionId: string, accountName: string, instanceName?: string, dryRun = false) {
+export function launchGame(cfg: Config, versionId: string, accountName: string, instanceName?: string, dryRun = false, serverAddress?: string) {
   const java = findJava(cfg);
   if (!java) throw new Error("Java não encontrado. Instala Java 21 (Temurin/Adoptium) ou define o caminho nas Definições.");
   try { applyOptionsProfile(instanceGameDir(cfg, instanceName), cfg.fpsPreset); } catch { /* non-fatal */ }
-  const cmd = buildLaunchCommand(cfg, versionId, accountName, instanceName);
+  const cmd = buildLaunchCommand(cfg, versionId, accountName, instanceName, serverAddress);
   const argv = [...cmd.jvmArgs, cmd.mainClass, ...cmd.gameArgs];
   if (dryRun) return { java: java.path, argv, gameDir: cmd.gameDir };
   mkdirSync(configDir(), { recursive: true });
@@ -816,6 +911,7 @@ function state(cfg: Config) {
     perfMods: PERF_MODS,
     presets: FPS_PRESETS,
     worlds: listWorlds(cfg.gameDir),
+    dawnUrl: DAWN_URL, aternosPanelUrl: ATERNOS_PANEL_URL, dawnHelpUrl: DAWN_HELP_URL,
     job: { ...job },
   };
 }
@@ -836,6 +932,9 @@ export function startServer(port = 47615) {
           return new Response(UI_HTML, { headers: { "content-type": "text/html; charset=utf-8" } });
         }
         if (path === "/api/state") return json(state(cfg));
+        if (path === "/api/server-status") {
+          return json(await fetchServerStatus(url.searchParams.get("address") ?? cfg.servers[0]?.address ?? ""));
+        }
         if (path === "/api/versions") {
           const m = await fetchManifest();
           return json({ latest: m.latest, versions: m.versions.slice(0, 200) });
@@ -874,11 +973,22 @@ export function startServer(port = 47615) {
             const result = await installFpsBoost(cfg, version, body.preset ?? cfg.fpsPreset);
             return json(result);
           }
+          case "/api/servers": {
+            const parsed = parseServerAddress(String(body.address ?? ""));
+            if (!parsed) throw new Error("endereço inválido (ex.: o-meu-server.aternos.me)");
+            const name = String(body.name ?? "").trim().slice(0, 48) || parsed.display;
+            if (!cfg.servers.some((sv) => sv.address === parsed.display)) {
+              cfg.servers.push({ name, address: parsed.display });
+            }
+            saveConfig(cfg); return json(state(cfg));
+          }
           case "/api/launch": {
             const version = String(body.version || cfg.selectedVersion);
             if (!version) throw new Error("nenhuma versão selecionada");
-            const r = launchGame(cfg, version, cfg.activeAccount);
-            return json({ launched: true, pid: (r as any).pid, logPath: (r as any).logPath });
+            const server = body.server ? String(body.server) : undefined;
+            if (server && !parseServerAddress(server)) throw new Error("endereço de servidor inválido");
+            const r = launchGame(cfg, version, cfg.activeAccount, undefined, false, server);
+            return json({ launched: true, pid: (r as any).pid, logPath: (r as any).logPath, server: server ?? null });
           }
           case "/api/mods/toggle":
             toggleMod(instanceGameDir(cfg), String(body.file)); return json(state(cfg));
@@ -913,7 +1023,9 @@ Uso:
   ca-launcher --install-fabric <v>
   ca-launcher --fps-boost <v> [--preset qualidade|equilibrado|fps-maximo]
                               Fabric + mods de performance (Modrinth) + options otimizadas
-  ca-launcher --launch <v> [--offline <nome>] [--dry-run]
+  ca-launcher --launch <v> [--offline <nome>] [--join <servidor>] [--dry-run]
+  ca-launcher --servers       servidores guardados
+  ca-launcher --server-status [endereço]   estado (online/jogadores/versão)
   ca-launcher --profiles      perfis instalados (incl. Fabric/Forge/NeoForge)
   ca-launcher --ca-mods       mods exclusivos C_A
   ca-launcher --port <n>      porta da interface local (defeito 47615)
@@ -942,9 +1054,14 @@ export async function main(argv = process.argv.slice(2)) {
     const r = await installFpsBoost(cfg, arg("--fps-boost")!, arg("--preset") ?? cfg.fpsPreset);
     console.log(JSON.stringify(r, null, 2)); return;
   }
+  if (argv.includes("--servers")) { console.log(JSON.stringify(cfg.servers, null, 2)); return; }
+  if (argv.includes("--server-status")) {
+    const addr = arg("--server-status") ?? cfg.servers[0]?.address ?? "";
+    console.log(JSON.stringify(await fetchServerStatus(addr), null, 2)); return;
+  }
   if (arg("--launch")) {
     const name = arg("--offline") ?? cfg.activeAccount;
-    const r = launchGame(cfg, arg("--launch")!, name, undefined, argv.includes("--dry-run"));
+    const r = launchGame(cfg, arg("--launch")!, name, undefined, argv.includes("--dry-run"), arg("--join"));
     console.log(JSON.stringify(r, null, 2)); return;
   }
   const port = Number(arg("--port") ?? 47615);

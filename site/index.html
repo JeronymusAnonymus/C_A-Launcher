@@ -36,6 +36,24 @@
 <p><a class="btn alt" href="https://github.com/JeronymusAnonymus/C_A-Launcher/releases" target="_blank" rel="noopener">Descarregar C_A Launcher nativo ↗</a></p></article>
 </section>
 
+
+<section class="glass" style="margin-top:16px"><h2>🖥️ O nosso servidor (Aternos)</h2>
+<p><strong id="srv-addr-label">Umasimplescasa4ever.aternos.me</strong></p>
+<p id="srv-status" class="mut">A verificar estado…</p>
+<div class="grid"><div><label for="srv-addr">Endereço do servidor</label>
+<input id="srv-addr" placeholder="Umasimplescasa4ever.aternos.me" autocomplete="off">
+<p><button class="btn" id="srv-save">Guardar e verificar</button>
+<button class="btn alt" id="srv-copy">Copiar endereço</button></p></div>
+<div><p>🌅 <strong>Iniciar sem abrir o painel:</strong> usa o <strong>Dawn Launcher</strong>,
+o launcher oficial da Aternos — entrar no servidor pelo Dawn inicia-o automaticamente
+(se o dono ativar essa opção e te der permissão, ex.: whitelist/OP).</p>
+<p><a class="btn" href="https://dawn.gg/aternos" target="_blank" rel="noopener">Dawn oficial ↗</a>
+<a class="btn alt" href="https://support.aternos.org/en/1053-start-your-server-automatically-with-dawn-launcher" target="_blank" rel="noopener">Guia oficial ↗</a>
+<a class="btn alt" href="https://aternos.org/server/" target="_blank" rel="noopener">Painel Aternos ↗</a></p></div></div>
+<small>Estado lido pelo protocolo público do Minecraft (cache de ~5 min). Esta página
+<strong>não</strong> faz login nem automatiza o painel da Aternos — isso viola os termos
+deles. No C_A Launcher nativo, “Servidores → Entrar direto” abre o jogo já a ligar a
+este endereço (só entra se o servidor já estiver online).</small></section>
 <section class="glass" style="margin-top:16px"><h2>Limites, sem rodeios</h2><ul>
 <li><strong>Direitos de autor:</strong> não podemos alojar/distribuir o cliente, texturas ou sons do Minecraft. Por isso não há aqui nenhum cliente “pronto a jogar” nosso.</li>
 <li><strong>Autenticação:</strong> servidores premium exigem login oficial Microsoft/Mojang. Nunca metas a tua password Microsoft nesta página.</li>
@@ -84,4 +102,33 @@ nameEl.value=localStorage.getItem('ca-name')||'';show(nameEl.value);
 document.getElementById('save').onclick=()=>{const n=nameEl.value.trim().replace(/[^A-Za-z0-9_]/g,'').slice(0,16);
  nameEl.value=n;localStorage.setItem('ca-name',n);show(n);};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-</script><script src="assets/festas.js"></script></body></html>
+</script>
+<script>
+(function(){
+ var DEFAULT='Umasimplescasa4ever.aternos.me';
+ var addrEl=document.getElementById('srv-addr'),label=document.getElementById('srv-addr-label'),
+     status=document.getElementById('srv-status');
+ function clean(a){a=String(a||'').trim().toLowerCase();
+  return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\d{1,5})?$/.test(a)?a:'';}
+ function show(a){label.textContent=a;status.textContent='A verificar estado…';
+  fetch('https://api.mcsrvstat.us/3/'+encodeURIComponent(a))
+   .then(function(r){return r.json()})
+   .then(function(d){
+    var motd=d&&d.motd&&d.motd.clean?d.motd.clean.join(' '):'';
+    var placeholder=d&&(/offline/i.test(d.version||'')||/server is offline/i.test(motd));
+    if(d&&d.online&&!placeholder){var pl=d.players||{};
+     status.textContent='🟢 Online'+(pl.online!=null?(' · '+pl.online+'/'+pl.max+' jogadores'):'')+
+      (d.version?(' · '+d.version):'');}
+    else status.textContent='🔴 Offline ou a arrancar — inicia-o no Dawn oficial (botão acima).';})
+   .catch(function(){status.textContent='⚠ Estado indisponível agora.';});}
+ var saved=clean(localStorage.getItem('ca-server')||'')||DEFAULT;
+ addrEl.value=saved;show(saved);
+ document.getElementById('srv-save').onclick=function(){var a=clean(addrEl.value);
+  if(!a){status.textContent='⚠ Endereço inválido (ex.: o-meu.aternos.me).';return;}
+  addrEl.value=a;localStorage.setItem('ca-server',a);show(a);};
+ document.getElementById('srv-copy').onclick=function(){var a=clean(addrEl.value)||DEFAULT;
+  if(navigator.clipboard)navigator.clipboard.writeText(a);
+  status.textContent='Endereço copiado: '+a;};
+})();
+</script>
+<script src="assets/festas.js"></script></body></html>

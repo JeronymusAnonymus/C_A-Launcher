@@ -4,8 +4,30 @@
 
 Um único binário nativo, **sem Python e sem dependências**: descarrega,
 clica e joga. Interface **Liquid Glass** por defeito (barra lateral
-Início / Versões / Mods / Skins / Definições, skin grande na Home, botão
+Início / Versões / Servidores / Mods / Skins / Definições, skin grande na Home, botão
 **JOGAR** gigante) e **Otimização FPS** como funcionalidade principal.
+
+
+## 🖥️ Servidores (1.5.0) — estado, entrada direta e Dawn oficial
+
+- Separador **Servidores**: servidores guardados (vem já
+  `Umasimplescasa4ever.aternos.me`), estado real (online/offline, jogadores,
+  versão, MOTD) lido pelo **protocolo público** do Minecraft via
+  api.mcsrvstat.us (cache de ~5 min), copiar endereço e adicionar servidores.
+- **▶ Entrar direto**: abre o Minecraft já a ligar a esse servidor
+  (`--quickPlayMultiplayer` no 1.20+, `--server/--port` nas versões antigas;
+  CLI: `--launch <v> --join <endereço>`, `--server-status [endereço]`).
+  Só entra se o servidor já estiver online.
+- **Iniciar automaticamente (Aternos)**: quem faz isso é o **Dawn Launcher**,
+  o launcher oficial da Aternos — entrar no servidor pelo Dawn inicia-o
+  (dono ativa a opção e escolhe quem pode, ex.: whitelist/OP). O separador
+  Servidores e a web app têm os links oficiais:
+  https://dawn.gg/aternos ·
+  https://support.aternos.org/en/1053-start-your-server-automatically-with-dawn-launcher
+- Honesto: o C_A Launcher **não** faz login nem automatiza o painel da
+  Aternos (viola os termos deles e arrisca banir a conta/mundo), e nenhum
+  código do Dawn foi copiado — a integração é só links oficiais + estado
+  público + entrada direta no jogo.
 
 ## ⚡ Otimização / FPS Boost
 

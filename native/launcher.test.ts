@@ -121,8 +121,8 @@ import { mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-test("1.4.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("1.4.0");
+test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
+  expect(VERSION).toBe("1.5.0");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -134,4 +134,53 @@ test("1.4.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
   const dest = installCaMod(cfg, "cao-atrevido-hud");
   expect(existsSync(dest)).toBe(true);
   expect(readFileSync(dest).equals(jar)).toBe(true);
+});
+
+
+import { parseServerAddress, joinServerArgs, normalizeServerStatus } from "./launcher.ts";
+
+test("1.5.0 server address parsing rejects unsafe input", () => {
+  expect(parseServerAddress("Umasimplescasa4ever.aternos.me")?.display)
+    .toBe("umasimplescasa4ever.aternos.me");
+  expect(parseServerAddress("play.example.com:25566")?.port).toBe(25566);
+  expect(parseServerAddress("play.example.com:25565")?.display).toBe("play.example.com");
+  expect(parseServerAddress("localhost")).toBeNull();
+  expect(parseServerAddress("a b.com; rm -rf")).toBeNull();
+  expect(parseServerAddress("example.com:99999")).toBeNull();
+  expect(parseServerAddress("https://example.com")).toBeNull();
+});
+
+test("1.5.0 direct-join args: quickPlay >=1.20, legacy before", () => {
+  expect(joinServerArgs("1.21.4", "umasimplescasa4ever.aternos.me"))
+    .toEqual(["--quickPlayMultiplayer", "umasimplescasa4ever.aternos.me:25565"]);
+  expect(joinServerArgs("fabric-loader-0.16.9-1.21.4", "play.example.com:25566"))
+    .toEqual(["--quickPlayMultiplayer", "play.example.com:25566"]);
+  expect(joinServerArgs("1.16.5", "play.example.com"))
+    .toEqual(["--server", "play.example.com", "--port", "25565"]);
+  expect(() => joinServerArgs("1.21.4", "bad address")).toThrow();
+});
+
+test("1.5.0 server status normalization (mocked mcsrvstat)", () => {
+  const on = normalizeServerStatus("umasimplescasa4ever.aternos.me", {
+    online: true, version: "1.21.4",
+    players: { online: 2, max: 20, list: [{ name: "Cao_Atrevido" }, { name: "Amigo" }] },
+    motd: { clean: ["§aCasa", "do Miguel"] },
+  });
+  expect(on.online).toBe(true);
+  expect(on.playersOnline).toBe(2);
+  expect(on.playerNames).toEqual(["Cao_Atrevido", "Amigo"]);
+  expect(on.motd).toBe("Casa do Miguel");
+  const placeholder = normalizeServerStatus("umasimplescasa4ever.aternos.me", {
+    online: true, version: "● Offline",
+    players: { online: 0, max: 20 },
+    motd: { clean: ["This server is offline."] },
+  });
+  expect(placeholder.online).toBe(false);
+  const off = normalizeServerStatus("umasimplescasa4ever.aternos.me", { online: false });
+  expect(off.online).toBe(false);
+  expect(off.note).toContain("Dawn");
+  // default config ships Miguel's Aternos server entry
+  expect(defaultConfig().servers[0].address).toBe("Umasimplescasa4ever.aternos.me");
+  expect(mergeConfig({ servers: [{ name: "X", address: "bad address" }] }).servers[0].address)
+    .toBe("Umasimplescasa4ever.aternos.me");
 });

@@ -63,6 +63,7 @@ input[type=range]{width:280px;accent-color:#2fbf71}
  <div class="logo">C_A</div>
  <button data-page="home" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8v10h-6v-6H9v6H3z"/></svg>Início</button>
  <button data-page="versions"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>Versões</button>
+ <button data-page="servers"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><circle cx="7" cy="7.5" r="1" fill="currentColor"/><circle cx="7" cy="16.5" r="1" fill="currentColor"/></svg>Servidores</button>
  <button data-page="mods"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>Mods</button>
  <button data-page="skins"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Skins</button>
  <button data-page="settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"/></svg>Definições</button>
@@ -123,6 +124,42 @@ input[type=range]{width:280px;accent-color:#2fbf71}
   (piston-meta), com verificação SHA1 de cada ficheiro.</p>
  </div>
  <h2>Instaladas</h2><div class="grid" id="installed"></div>
+</section>
+
+
+<section class="page" id="page-servers">
+ <h2>Servidores</h2>
+ <div class="grid" id="serverList"></div>
+ <div class="glass card">
+  <h3>Adicionar servidor</h3>
+  <div class="row" style="margin-top:10px">
+   <input type="text" id="srvName" placeholder="Nome (ex.: O nosso server)">
+   <input type="text" id="srvAddr" placeholder="endereço (ex.: o-meu.aternos.me)" style="flex:1;min-width:220px">
+   <button class="btn" onclick="addServer()">Adicionar</button>
+  </div>
+ </div>
+ <div class="glass card">
+  <h3>🌅 Iniciar o servidor da Aternos automaticamente — Dawn oficial</h3>
+  <p>Quem inicia o servidor da Aternos sem abrir o painel é o <b>Dawn Launcher</b>,
+  o launcher oficial da Aternos. O C_A Launcher <b>não</b> faz login nem clica no painel
+  da Aternos (isso viola os termos deles e pode banir a conta/mundo).</p>
+  <p style="margin-top:8px"><b>Como ativar (dono do servidor, uma vez):</b></p>
+  <p>1. Instala o Dawn oficial e entra com a tua conta Aternos.<br>
+  2. Nas opções do servidor no Dawn/Aternos, ativa <b>iniciar automaticamente ao entrar</b>
+  e escolhe quem pode fazê-lo (ex.: só whitelist/OPs).<br>
+  3. Depois, entrar no servidor pelo Dawn inicia-o sozinho, sem painel.</p>
+  <p style="margin-top:8px"><b>No C_A Launcher:</b> “Entrar direto” abre o Minecraft já a ligar
+  a esse servidor — mas só entra se ele já estiver online (iniciado pelo Dawn ou pelo painel).
+  Conta offline só entra se o servidor aceitar contas offline; servidores premium pedem
+  a conta Microsoft no launcher oficial.</p>
+  <div class="row" style="margin-top:12px">
+   <a class="btn" href="https://dawn.gg/aternos" target="_blank" rel="noopener">🌅 Abrir Dawn oficial ↗</a>
+   <a class="btn" href="https://support.aternos.org/en/1053-start-your-server-automatically-with-dawn-launcher" target="_blank" rel="noopener">Guia oficial Dawn ↗</a>
+   <a class="btn" href="https://aternos.org/server/" target="_blank" rel="noopener">Painel Aternos ↗</a>
+  </div>
+  <p class="muted" style="margin-top:10px">Estado mostrado pelo protocolo público do Minecraft
+  (cache de ~5 min): pode demorar a refletir um arranque/paragem.</p>
+ </div>
 </section>
 
 <section class="page" id="page-mods">
@@ -257,6 +294,13 @@ async function load(){
  $('accounts').innerHTML=c.accounts.map(a=>'<div class="glass card" style="text-align:center">'+
    '<canvas width="80" height="160" data-skin="'+esc(a.name)+'" style="height:150px;image-rendering:pixelated"></canvas><h3>'+esc(a.name)+'</h3>'+
    '<button class="btn" onclick="pickAccount(\\''+esc(a.name)+'\\')">'+(a.name===c.activeAccount?'Ativa ✓':'Usar')+'</button></div>').join('');
+ $('serverList').innerHTML=(c.servers||[]).map((sv,i)=>'<div class="glass card"><h3>'+esc(sv.name)+'</h3>'+
+   '<p class="muted">'+esc(sv.address)+'</p><p id="srvStatus'+i+'" style="margin:8px 0">A verificar estado…</p>'+
+   '<div class="row"><button class="btn" onclick="joinServer(\''+esc(sv.address)+'\')">▶ Entrar direto</button>'+
+   '<button class="btn" onclick="refreshServer('+i+',\''+esc(sv.address)+'\')">↻ Estado</button>'+
+   '<button class="btn" onclick="copyAddr(\''+esc(sv.address)+'\')">Copiar endereço</button></div></div>').join('')
+   ||'<p class="muted">Sem servidores guardados.</p>';
+ (c.servers||[]).forEach((sv,i)=>refreshServer(i,sv.address));
  $('presets').innerHTML=Object.entries(S.presets).map(([k,p])=>'<button class="glass preset '+(c.fpsPreset===k?'on':'')+
    '" onclick="setPreset(\\''+k+'\\')"><b>'+esc(p.label)+'</b><br><span class="muted">render '+
    p.options.renderDistance+' · '+(p.options.enableVsync?'vsync on':'vsync off')+'</span></button>').join('');
@@ -301,6 +345,21 @@ function installCa(id){act(async()=>{const r=await api('/api/ca-mods/install',{i
  alert('Instalado em '+r.path)})}
 function restoreOptions(){act(async()=>{const r=await api('/api/options/restore',{});
  alert(r.restored?'options.txt original restaurado.':'Sem backup para restaurar.')})}
+async function refreshServer(i,addr){const el=$('srvStatus'+i);if(!el)return;
+ try{const st=await api('/api/server-status?address='+encodeURIComponent(addr));
+  el.innerHTML=st.online?('🟢 <b>Online</b>'+(st.playersOnline!=null?(' · '+st.playersOnline+'/'+st.playersMax+' jogadores'):'')+
+   (st.version?(' · '+esc(st.version)):'')+(st.motd?('<br><span class="muted">'+esc(st.motd)+'</span>'):'')+
+   (st.playerNames&&st.playerNames.length?('<br><span class="muted">👥 '+esc(st.playerNames.join(', '))+'</span>'):''))
+   :('🔴 <b>Offline / a arrancar</b><br><span class="muted">'+esc(st.note)+'</span>');
+ }catch(e){el.textContent='⚠ Estado indisponível: '+e.message}}
+function addServer(){const a=$('srvAddr').value.trim();if(!a)return;
+ act(async()=>{await api('/api/servers',{name:$('srvName').value.trim(),address:a})})}
+function copyAddr(a){if(navigator.clipboard)navigator.clipboard.writeText(a);alert('Endereço copiado: '+a)}
+function joinServer(addr){const v=$('versionSel').value;
+ if(!v){alert('Instala primeiro uma versão (separador Versões).');return}
+ act(async()=>{await api('/api/config',{selectedVersion:v,fpsPreset:$('presetSel').value});
+  await api('/api/launch',{version:v,server:addr});
+  alert('A arrancar o Minecraft e a entrar em '+addr+' 🎮\nSe o servidor estiver offline, inicia-o primeiro no Dawn oficial.')})}
 function msLogin(){window.open('https://www.minecraft.net/pt-pt/login','_blank');
  alert('O login Microsoft faz-se apenas no launcher oficial. Este launcher nunca pede a tua password.')}
 function saveSettings(){act(async()=>{await api('/api/config',{ramMb:+$('ram').value,
