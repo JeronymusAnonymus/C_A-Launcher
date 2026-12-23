@@ -24,7 +24,7 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;min-width:0}
 header{display:flex;align-items:center;gap:14px;padding:12px 18px}
 header img{width:44px;height:44px;border-radius:12px;image-rendering:pixelated;background:#222a}
 header .sp{flex:1}
-select,input[type=text],input[type=number]{background:rgba(10,14,30,.55);color:#fff;
+select,input[type=text],input[type=number],input[type=password]{background:rgba(10,14,30,.55);color:#fff;
  border:1px solid rgba(255,255,255,.3);border-radius:12px;padding:9px 12px}
 .btn{background:linear-gradient(160deg,rgba(255,255,255,.25),rgba(255,255,255,.08));color:#fff;
  border:1px solid rgba(255,255,255,.35);border-radius:14px;padding:10px 16px;cursor:pointer;font-weight:600}
@@ -138,6 +138,49 @@ input[type=range]{width:280px;accent-color:#2fbf71}
    <button class="btn" onclick="addServer()">Adicionar</button>
   </div>
  </div>
+ <div class="glass card" id="aternosPrompt" style="display:none;border-color:#ffd43b"></div>
+ <div class="glass card" id="falixCard">
+  <h3>🚀 Falix — Iniciar / Parar / Reiniciar / Consola aqui no Launcher</h3>
+  <p>A Falix tem <b>API pública oficial</b> e plano gratuito, por isso aqui os botões
+  funcionam mesmo dentro do C_A Launcher — sem automatizar o site de ninguém.</p>
+  <p style="margin-top:8px"><b>Uma vez, por ti:</b> 1. Cria a tua conta e servidor grátis na Falix.
+  2. Cria uma chave API (preset <b>Manage servers</b>: <code>servers:read</code>,
+  <code>servers:power</code>, <code>servers:command</code>). 3. Cola a chave abaixo.</p>
+  <p class="muted" style="margin-top:6px">🔒 A chave fica <b>só neste aparelho</b>
+  (ficheiro local protegido), nunca no GitHub nem na web app. Nunca a partilhes.</p>
+  <div class="row" style="margin-top:10px">
+   <a class="btn" href="https://falixnodes.net/free-minecraft-server-hosting" target="_blank" rel="noopener">Criar conta Falix grátis ↗</a>
+   <a class="btn" href="https://client.falixnodes.net/tools/api-keys" target="_blank" rel="noopener">Criar chave API ↗</a>
+   <a class="btn" href="https://client.falixnodes.net/" target="_blank" rel="noopener">Painel Falix ↗</a>
+  </div>
+  <div class="row" style="margin-top:12px">
+   <input type="password" id="falixKey" placeholder="flx_live_… (a tua chave, só local)" style="flex:1;min-width:240px" autocomplete="off">
+   <button class="btn" onclick="saveFalixKey()">Guardar chave neste aparelho</button>
+   <button class="btn" onclick="removeFalixKey()">Apagar chave</button>
+  </div>
+  <p id="falixKeyState" class="muted" style="margin-top:8px"></p>
+  <div class="row" style="margin-top:10px">
+   <label class="f">Servidor Falix<select id="falixServerSel"></select></label>
+   <button class="btn" onclick="loadFalixServers()">↻ Listar os meus servidores</button>
+  </div>
+  <p id="falixStatus" style="margin:12px 0">Estado: —</p>
+  <div class="row">
+   <button class="btn" onclick="falixPower('start')">▶ Iniciar</button>
+   <button class="btn" onclick="falixPower('stop')">■ Parar</button>
+   <button class="btn" onclick="falixPower('restart')">↻ Reiniciar</button>
+   <button class="btn" onclick="refreshFalix()">↻ Estado + consola</button>
+  </div>
+  <pre id="falixLog" style="margin-top:12px;background:rgba(5,8,18,.72);border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:12px;min-height:110px;max-height:240px;overflow:auto;white-space:pre-wrap;font-size:13px">Consola Falix: guarda a chave e escolhe o servidor.</pre>
+  <div class="row" style="margin-top:10px">
+   <input type="text" id="falixCmd" placeholder="comando da consola (ex.: list, say olá, time set day)" style="flex:1;min-width:240px"
+    onkeydown="if(event.key==='Enter')sendFalixCmd()">
+   <button class="btn" onclick="sendFalixCmd()">Enviar comando</button>
+  </div>
+  <p class="muted" style="margin-top:8px">Nota honesta: ao iniciar um servidor <b>gratuito</b>,
+  a Falix pode pedir uma verificação rápida no browser — o Launcher mostra o link oficial
+  e depois carregas outra vez em ▶ Iniciar. O mundo da Aternos pode ser descarregado
+  e copiado para a Falix; mantém a Aternos como backup até testares.</p>
+ </div>
  <div class="glass card">
   <h3>🌅 Iniciar o servidor da Aternos automaticamente — Dawn oficial</h3>
   <p>Quem inicia o servidor da Aternos sem abrir o painel é o <b>Dawn Launcher</b>,
@@ -226,7 +269,7 @@ input[type=range]{width:280px;accent-color:#2fbf71}
 let S=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(path,body){const r=await fetch(path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+async function api(path,body){const r=await fetch(path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});const j=await r.json();if(!r.ok){const e=new Error(j.error||r.status);e.code=j.code;e.actionUrl=j.actionUrl;throw e}return j}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
  document.querySelectorAll('section.page').forEach(p=>p.classList.toggle('on',p.id==='page-'+b.dataset.page))});
@@ -298,9 +341,13 @@ async function load(){
    '<p class="muted">'+esc(sv.address)+'</p><p id="srvStatus'+i+'" style="margin:8px 0">A verificar estado…</p>'+
    '<div class="row"><button class="btn" onclick="joinServer(\''+esc(sv.address)+'\')">▶ Entrar direto</button>'+
    '<button class="btn" onclick="refreshServer('+i+',\''+esc(sv.address)+'\')">↻ Estado</button>'+
-   '<button class="btn" onclick="copyAddr(\''+esc(sv.address)+'\')">Copiar endereço</button></div></div>').join('')
+   '<button class="btn" onclick="copyAddr(\''+esc(sv.address)+'\')">Copiar endereço</button></div>'+
+   (sv.address.endsWith('.aternos.me')?'<p style="margin-top:10px">❓ <b>Posso iniciar?</b> Diretamente não — automatizar a Aternos viola os termos. '+
+    '<button class="btn" onclick="showAternosPrompt(\''+esc(sv.address)+'\')">Ver opções (Dawn / Falix)</button></p>':'')+
+   '</div>').join('')
    ||'<p class="muted">Sem servidores guardados.</p>';
  (c.servers||[]).forEach((sv,i)=>refreshServer(i,sv.address));
+ renderFalixState();
  $('presets').innerHTML=Object.entries(S.presets).map(([k,p])=>'<button class="glass preset '+(c.fpsPreset===k?'on':'')+
    '" onclick="setPreset(\\''+k+'\\')"><b>'+esc(p.label)+'</b><br><span class="muted">render '+
    p.options.renderDistance+' · '+(p.options.enableVsync?'vsync on':'vsync off')+'</span></button>').join('');
@@ -353,7 +400,53 @@ async function refreshServer(i,addr){const el=$('srvStatus'+i);if(!el)return;
    :('🔴 <b>Offline / a arrancar</b><br><span class="muted">'+esc(st.note)+'</span>');
  }catch(e){el.textContent='⚠ Estado indisponível: '+e.message}}
 function addServer(){const a=$('srvAddr').value.trim();if(!a)return;
- act(async()=>{await api('/api/servers',{name:$('srvName').value.trim(),address:a})})}
+ act(async()=>{const r=await api('/api/servers',{name:$('srvName').value.trim(),address:a});
+  if(r.aternosPrompt)showAternosPrompt(r.aternosPrompt.address,r.aternosPrompt)})}
+function showAternosPrompt(addr,prompt){
+ const p=prompt||(S.aternosPrompts||[]).find(x=>x.address===addr);
+ const el=$('aternosPrompt');if(!p||!el)return;
+ el.style.display='block';
+ el.innerHTML='<h3>❓ '+esc(p.question)+'</h3><p style="margin:8px 0">'+esc(p.explanation)+'</p>'+
+  '<div class="row">'+p.options.map(o=>o.id==='dawn'
+   ?'<a class="btn" href="'+esc(o.url)+'" target="_blank" rel="noopener">'+esc(o.label)+' ↗</a>'
+   :o.id==='falix'
+   ?'<button class="btn" onclick="document.getElementById(\'falixCard\').scrollIntoView({behavior:\'smooth\'})">'+esc(o.label)+'</button>'
+   :'<button class="btn" onclick="document.getElementById(\'aternosPrompt\').style.display=\'none\'">'+esc(o.label)+'</button>').join('')+'</div>';
+ el.scrollIntoView({behavior:'smooth'});}
+function renderFalixState(){const f=S.falix||{};
+ $('falixKeyState').textContent=f.hasKey?('🔒 Chave guardada: '+f.maskedKey):'Sem chave guardada ainda.';
+ if(f.hasKey)loadFalixServers(true);}
+async function loadFalixServers(quiet){try{const r=await api('/api/falix/servers');
+  const sel=$('falixServerSel');
+  sel.innerHTML=r.servers.map(sv=>'<option value="'+sv.id+'"'+(S.falix&&S.falix.serverId===sv.id?' selected':'')+'>'+
+   esc(sv.name)+(sv.address?' · '+esc(sv.address):'')+(sv.state?' · '+esc(sv.state):'')+'</option>').join('')
+   ||'<option value="">(sem servidores na conta)</option>';
+  sel.onchange=async()=>{await api('/api/falix/select',{serverId:+sel.value});S=await api('/api/state');refreshFalix()};
+  if(sel.value&&!(S.falix&&S.falix.serverId)){await api('/api/falix/select',{serverId:+sel.value});S=await api('/api/state')}
+  if(sel.value)refreshFalix();
+ }catch(e){if(!quiet)alert(e.message)}}
+function saveFalixKey(){const k=$('falixKey').value.trim();if(!k)return;
+ act(async()=>{const r=await api('/api/falix/key',{key:k});$('falixKey').value='';
+  alert('Chave guardada só neste aparelho ✓'+(r.username?' Conta: '+r.username:''))})}
+function removeFalixKey(){act(async()=>{await api('/api/falix/key/remove',{});alert('Chave apagada deste aparelho.')})}
+async function refreshFalix(){const el=$('falixStatus');if(!el)return;
+ try{const r=await api('/api/falix/status');const st=r.status;
+  el.innerHTML=(st.online?'🟢 <b>Online</b>':'🔴 <b>'+esc(st.state)+'</b>')+
+   (st.cpu!=null?' · CPU '+st.cpu+'%':'')+(st.memoryMb!=null?' · RAM '+st.memoryMb+' MB':'');
+  $('falixLog').textContent=(r.log&&r.log.length)?r.log.join('\n'):'(sem linhas de consola ainda)';
+  $('falixLog').scrollTop=$('falixLog').scrollHeight;
+ }catch(e){el.textContent='⚠ '+e.message}}
+async function falixPower(signal){try{await api('/api/falix/power',{signal});
+  $('falixStatus').textContent='Sinal enviado: '+signal+' — a atualizar estado…';
+  setTimeout(refreshFalix,2500);setTimeout(refreshFalix,7000);
+ }catch(e){if(e.code==='verification_required'&&e.actionUrl){
+   $('falixStatus').innerHTML='⚠ A Falix pede uma verificação rápida (plano gratuito): '+
+    '<a class="btn" href="'+esc(e.actionUrl)+'" target="_blank" rel="noopener">Abrir verificação oficial ↗</a> '+
+    'Depois volta e carrega outra vez em ▶ Iniciar.';}
+  else alert(e.message)}}
+async function sendFalixCmd(){const c=$('falixCmd').value.trim();if(!c)return;
+ try{await api('/api/falix/command',{command:c});$('falixCmd').value='';
+  setTimeout(refreshFalix,1200);}catch(e){alert(e.message)}}
 function copyAddr(a){if(navigator.clipboard)navigator.clipboard.writeText(a);alert('Endereço copiado: '+a)}
 function joinServer(addr){const v=$('versionSel').value;
  if(!v){alert('Instala primeiro uma versão (separador Versões).');return}

@@ -8,6 +8,30 @@ Início / Versões / Servidores / Mods / Skins / Definições, skin grande na Ho
 **JOGAR** gigante) e **Otimização FPS** como funcionalidade principal.
 
 
+## 🚀 Falix (1.6.0) — Iniciar / Parar / Reiniciar / Consola no Launcher
+
+A **Falix** tem **API pública oficial** (v2) e plano gratuito, por isso estes
+botões funcionam mesmo dentro do C_A Launcher, sem automatizar o site de ninguém:
+
+- **Tu crias** a conta/servidor grátis em https://falixnodes.net/free-minecraft-server-hosting
+  e uma chave API em https://client.falixnodes.net/tools/api-keys
+  (preset **Manage servers**: `servers:read`, `servers:power`, `servers:command`).
+- Cola a chave em **Servidores → Falix**. Ela fica **só neste aparelho**
+  (ficheiro local `falix-key.txt`, permissões 600), nunca no repositório,
+  nunca na web app, nunca no `config.json`. Nunca a partilhes.
+- Escolhe o servidor da tua conta e usa **▶ Iniciar / ■ Parar / ↻ Reiniciar**,
+  estado ao vivo, consola (log) e envio de comandos (`list`, `say olá`, …).
+  CLI: `--falix-status`, `--falix-power start|stop|restart`,
+  `--falix-command "<comando>"`.
+- Honesto: ao iniciar um servidor **gratuito**, a Falix pode responder
+  `verification_required` e pedir uma verificação rápida no browser —
+  o Launcher mostra o link oficial e depois carregas outra vez em ▶ Iniciar.
+  Não contornamos essa verificação.
+- **Deteção Aternos**: ao adicionar/detetar um servidor `*.aternos.me`, o
+  Launcher pergunta *"Queres que eu o inicie?"* e explica que diretamente não
+  pode (automatizar a Aternos viola os termos) — opções: **Dawn oficial** ou
+  **migrar uma cópia do mundo para a Falix** (mantém a Aternos como backup).
+
 ## 🖥️ Servidores (1.5.0) — estado, entrada direta e Dawn oficial
 
 - Separador **Servidores**: servidores guardados (vem já
