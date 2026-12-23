@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("2.0.2");
+  expect(VERSION).toBe("2.1.0");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("2.0.2");
+  expect(VERSION).toBe("2.1.0");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("2.0.2");
+  expect(VERSION).toBe("2.1.0");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("2.0.2");
+  expect(VERSION).toBe("2.1.0");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -344,4 +344,86 @@ test("2.0.2 Liquid Glass transparente por defeito, clamp 0.7-1", () => {
   const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
   expect(gui).toContain('attributes("-alpha"');
   expect(gui).toContain("Liquid Glass transparente");
+});
+
+import { isSafePackPath, parseMrpackIndex, mrpackClientFiles, mrpackLoader,
+  modpackInstanceName, forgeInstallerUrl, installMrpackBuffer } from "./launcher.ts";
+import { readFileSync as readFs, existsSync as existsFs } from "node:fs";
+import { join as joinPath } from "node:path";
+
+function mrpackFixture() {
+  const index = {
+    formatVersion: 1, game: "minecraft", versionId: "1.0.0", name: "Pack Teste",
+    files: [
+      { path: "mods/sodium.jar", hashes: { sha1: "a".repeat(40) },
+        env: { client: "required", server: "required" },
+        downloads: ["https://cdn.modrinth.com/sodium.jar"], fileSize: 3 },
+      { path: "mods/server-only.jar", hashes: { sha1: "b".repeat(40) },
+        env: { client: "unsupported", server: "required" },
+        downloads: ["https://cdn.modrinth.com/server.jar"], fileSize: 3 },
+    ],
+    dependencies: { minecraft: "1.21.4", "fabric-loader": "0.16.9" },
+  };
+  return zipStore([
+    { name: "modrinth.index.json", data: Buffer.from(JSON.stringify(index)) },
+    { name: "overrides/config/pack.toml", data: Buffer.from("a=1\n") },
+    { name: "client-overrides/config/pack.toml", data: Buffer.from("a=2\n") },
+    { name: "server-overrides/config/server.toml", data: Buffer.from("s=1\n") },
+    { name: "overrides/../evil.txt", data: Buffer.from("evil") },
+  ]);
+}
+
+test("2.1.0 modpack .mrpack: parse, env cliente, loader, caminhos seguros", () => {
+  const idx = parseMrpackIndex(mrpackFixture());
+  expect(idx.name).toBe("Pack Teste");
+  expect(mrpackClientFiles(idx).map((f: any) => f.path)).toEqual(["mods/sodium.jar"]);
+  expect(mrpackLoader(idx)).toEqual({ loader: "fabric", version: "0.16.9", minecraft: "1.21.4" });
+  expect(mrpackLoader({ dependencies: { minecraft: "1.20.1", forge: "47.2.0" } }).loader).toBe("forge");
+  expect(mrpackLoader({ dependencies: { minecraft: "1.21.1", neoforge: "21.1.0" } }).loader).toBe("neoforge");
+  expect(isSafePackPath("mods/a.jar")).toBe(true);
+  expect(isSafePackPath("../evil")).toBe(false);
+  expect(isSafePackPath("/etc/passwd")).toBe(false);
+  expect(isSafePackPath("C:\\evil")).toBe(false);
+  expect(forgeInstallerUrl("forge", "1.20.1", "47.2.0")).toContain("forge-1.20.1-47.2.0-installer.jar");
+  expect(forgeInstallerUrl("neoforge", "1.21.1", "21.1.0")).toContain("neoforge-21.1.0-installer.jar");
+  expect(modpackInstanceName("Pack", ["Pack"], "outro", [])).toBe("Pack 2");
+  expect(modpackInstanceName("Pack Novo", ["Pack"], "pack",
+    [{ name: "Pack", version: "x", modpack: "pack" }])).toBe("Pack");
+});
+
+test("2.1.0 modpack instala em instancia propria com overrides (sem rede)", async () => {
+  const cfg = defaultConfig();
+  const base = mkdtempSync(joinPath(process.env.TMPDIR || "/tmp", "ca-modpack-"));
+  const r = await installMrpackBuffer(cfg, mrpackFixture(), "pack-teste", {
+    baseDir: base,
+    installProfile: async () => "fabric-loader-0.16.9-1.21.4",
+    fetchFile: async (_urls: string[], dest: string) => {
+      mkdirSync(joinPath(dest, ".."), { recursive: true });
+      writeFileSync(dest, "jar");
+    },
+  });
+  expect(r.instance).toBe("Pack Teste");
+  expect(r.files).toBe(1); // server-only fora
+  expect(cfg.activeInstance).toBe("Pack Teste");
+  expect(cfg.selectedVersion).toBe("fabric-loader-0.16.9-1.21.4");
+  expect(cfg.instances[0].modpack).toBe("pack-teste");
+  const dir = joinPath(base, "Pack Teste");
+  expect(existsFs(joinPath(dir, "mods/sodium.jar"))).toBe(true);
+  expect(readFs(joinPath(dir, "config/pack.toml"), "utf8")).toBe("a=2\n"); // client ganha
+  expect(existsFs(joinPath(dir, "config/server.toml"))).toBe(false);
+  expect(existsFs(joinPath(base, "evil.txt"))).toBe(false);
+  expect(existsFs(joinPath(dir, "ca-modpack.json"))).toBe(true);
+});
+
+import { caHudBuildFor, caHudCompatible, caHudJarName, CA_HUD_BUILDS } from "./launcher.ts";
+test("2.1.0 HUD todas as versoes: jar certo por versao", () => {
+  expect(caHudBuildFor("1.20.1")?.mc).toBe("1.20.1");
+  expect(caHudBuildFor("1.21.1")?.mc).toBe("1.21.1");
+  expect(caHudBuildFor("1.21.4")?.mc).toBe("1.21.4");
+  expect(caHudBuildFor("1.21.7")?.mc).toBe("1.21.8");
+  expect(caHudBuildFor("1.21.10")?.mc).toBe("1.21.10");
+  expect(caHudBuildFor("1.21.11")?.mc).toBe("1.21.11");
+  expect(caHudCompatible("26.3")).toBe(false); // sem jar 26.x: datapack HUD
+  expect(caHudJarName("1.21.8")).toBe("cao-atrevido-hud-1.3.0+mc1.21.8.jar");
+  expect(CA_HUD_BUILDS.length).toBe(7);
 });

@@ -12,7 +12,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync, deflateSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 
-export const VERSION = "2.0.2";
+export const VERSION = "2.1.0";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -104,7 +104,7 @@ export interface Config {
   jvmArgs: string;
   performance: string; // off | balanced | performance
   fpsPreset: string; // qualidade | equilibrado | fps-maximo
-  instances: { name: string; version: string }[];
+  instances: { name: string; version: string; modpack?: string; modpackVersion?: string }[];
   activeInstance: string;
   servers: { name: string; address: string }[];
   optimizeByDefault: boolean;
@@ -154,6 +154,14 @@ export function mergeConfig(raw: any): Config {
   if (!["off", "balanced", "performance"].includes(cfg.performance)) cfg.performance = "balanced";
   if (!["qualidade", "equilibrado", "fps-maximo"].includes(cfg.fpsPreset)) cfg.fpsPreset = "equilibrado";
   if (!Array.isArray(cfg.instances)) cfg.instances = [];
+  cfg.instances = cfg.instances
+    .filter((i: any) => i && typeof i.name === "string" && i.name.trim() && typeof i.version === "string")
+    .map((i: any) => ({ name: i.name.trim().slice(0, 64), version: String(i.version),
+      ...(i.modpack ? { modpack: String(i.modpack).slice(0, 80) } : {}),
+      ...(i.modpackVersion ? { modpackVersion: String(i.modpackVersion).slice(0, 40) } : {}) }))
+    .slice(0, 64);
+  if (cfg.activeInstance && !cfg.instances.some((i: any) => i.name === cfg.activeInstance))
+    cfg.activeInstance = "";
   if (!Array.isArray(cfg.servers)) cfg.servers = d.servers;
   cfg.servers = cfg.servers
     .filter((sv: any) => sv && typeof sv.address === "string" && parseServerAddress(sv.address))
@@ -515,7 +523,7 @@ export async function installVersion(cfg: Config, versionId: string): Promise<vo
   }
 }
 
-export async function installFabric(cfg: Config, mcVersion: string): Promise<string> {
+export async function installFabric(cfg: Config, mcVersion: string, exactLoader?: string): Promise<string> {
   job.kind = "fabric"; job.label = `A instalar Fabric para ${mcVersion}`;
   job.done = 0; job.total = 2; job.error = ""; job.finished = false; job.running = true;
   try {
@@ -527,8 +535,12 @@ export async function installFabric(cfg: Config, mcVersion: string): Promise<str
     const loadersRes = await fetch(`${FABRIC_META}/versions/loader/${mcVersion}`);
     if (!loadersRes.ok) throw new Error("Fabric não disponível para esta versão");
     const loaders = await loadersRes.json();
-    const loader = loaders.find((l: any) => l.loader?.stable) ?? loaders[0];
-    if (!loader) throw new Error("nenhum Fabric Loader encontrado");
+    const loader = exactLoader
+      ? loaders.find((l: any) => l.loader?.version === exactLoader)
+      : loaders.find((l: any) => l.loader?.stable) ?? loaders[0];
+    if (!loader) throw new Error(exactLoader
+      ? `Fabric Loader ${exactLoader} nao disponivel para ${mcVersion}`
+      : "nenhum Fabric Loader encontrado");
     const loaderVersion = loader.loader.version;
     const profileId = `fabric-loader-${loaderVersion}-${mcVersion}`;
     const profRes = await fetch(`${FABRIC_META}/versions/loader/${mcVersion}/${loaderVersion}/profile/json`);
@@ -556,6 +568,69 @@ export async function installFabric(cfg: Config, mcVersion: string): Promise<str
   }
 }
 
+
+
+export const QUILT_META = "https://meta.quiltmc.org/v3";
+export async function installQuilt(cfg: Config, mcVersion: string, exactLoader?: string): Promise<string> {
+  if (!existsSync(join(cfg.gameDir, "versions", mcVersion, `${mcVersion}.json`)))
+    await installVersion(cfg, mcVersion);
+  const loadersRes = await fetch(`${QUILT_META}/versions/loader/${mcVersion}`);
+  if (!loadersRes.ok) throw new Error("Quilt nao disponivel para esta versao");
+  const loaders = await loadersRes.json();
+  const loader = exactLoader
+    ? loaders.find((l: any) => l.loader?.version === exactLoader)
+    : loaders[0];
+  if (!loader) throw new Error(`Quilt Loader ${exactLoader ?? ""} nao disponivel para ${mcVersion}`);
+  const loaderVersion = loader.loader.version;
+  const profileId = `quilt-loader-${loaderVersion}-${mcVersion}`;
+  const profRes = await fetch(`${QUILT_META}/versions/loader/${mcVersion}/${loaderVersion}/profile/json`);
+  if (!profRes.ok) throw new Error(`perfil Quilt indisponivel (${profRes.status})`);
+  const profile = await profRes.json();
+  const dir = join(cfg.gameDir, "versions", profileId);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `${profileId}.json`), JSON.stringify(profile, null, 2));
+  for (const lib of profile.libraries ?? []) {
+    if (!lib.url || !lib.name) continue;
+    const rel = mavenPath(lib.name);
+    await download(`${lib.url.replace(/\/?$/, "/")}${rel.split("\\").join("/")}`,
+      join(cfg.gameDir, "libraries", rel));
+  }
+  return profileId;
+}
+
+/** Official Forge/NeoForge installer URL (pure, testable). */
+export function forgeInstallerUrl(loader: string, mcVersion: string, loaderVersion: string): string {
+  if (loader === "neoforge")
+    return `https://maven.neoforged.net/releases/net/neoforged/neoforge/${loaderVersion}/neoforge-${loaderVersion}-installer.jar`;
+  return `https://maven.minecraftforge.net/net/minecraftforge/forge/${mcVersion}-${loaderVersion}/forge-${mcVersion}-${loaderVersion}-installer.jar`;
+}
+
+export async function installForgeLike(cfg: Config, loader: string,
+    mcVersion: string, loaderVersion: string): Promise<string> {
+  // Reuse an already-installed matching profile when present.
+  const existing = installedProfiles(cfg.gameDir).find((pr) =>
+    pr.id.toLowerCase().includes(loader) && pr.id.includes(loaderVersion));
+  if (existing) return existing.id;
+  if (!existsSync(join(cfg.gameDir, "versions", mcVersion, `${mcVersion}.json`)))
+    await installVersion(cfg, mcVersion);
+  const java = await ensureJava(cfg, loadProfile(cfg.gameDir, mcVersion));
+  const installer = join(configDir(), "cache", `${loader}-${mcVersion}-${loaderVersion}-installer.jar`);
+  await download(forgeInstallerUrl(loader, mcVersion, loaderVersion), installer);
+  mkdirSync(cfg.gameDir, { recursive: true });
+  const profilesPath = join(cfg.gameDir, "launcher_profiles.json");
+  if (!existsSync(profilesPath))
+    writeFileSync(profilesPath, JSON.stringify({ profiles: {}, settings: {}, version: 3 }, null, 2));
+  const r = spawnSync(java.path, ["-jar", installer, "--installClient", cfg.gameDir],
+    { encoding: "utf8", timeout: 900000 });
+  const created = installedProfiles(cfg.gameDir).find((pr) =>
+    pr.id.toLowerCase().includes(loader) && pr.id.includes(loaderVersion))
+    ?? installedProfiles(cfg.gameDir).find((pr) =>
+      pr.id.toLowerCase().includes(loader) && pr.id.includes(mcVersion));
+  if (!created) throw new Error(
+    `instalador oficial ${loader} nao criou perfil (codigo ${r.status}). ` +
+    String(r.stderr || r.stdout || "").slice(-400));
+  return created.id;
+}
 
 // ---------- servidores (estado + entrada direta) ----------
 // Original C_A code. Server status is read through the public Minecraft
@@ -834,9 +909,32 @@ export function quarantineIncompatibleMods(modsDir: string, mcVersion: string, j
   return { disabled, enabled };
 }
 
-export const CA_HUD_MC_RANGE = ">=1.21.4 <1.22-";
+// HUD Cao_Atrevido multi-versao: um jar por versao do Minecraft, compilado
+// pela matrix do workflow (mods/cao-atrevido-hud/hud-matrix-workflow.txt) e
+// publicado na Release hud-v1.3.0. O jar 1.21.4 vai embutido no Launcher;
+// os outros descarregam da Release oficial. Sem build para a versao, o
+// datapack HUD (cao-atrevido-hud-datapack) funciona em qualquer versao.
+export const CA_HUD_VERSION = "1.3.0";
+export const CA_HUD_RELEASE =
+  "https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/hud-v1.3.0";
+export const CA_HUD_BUILDS = [
+  { mc: "1.20.1", range: ">=1.20 <1.20.2" },
+  { mc: "1.20.6", range: ">=1.20.5 <1.21-" },
+  { mc: "1.21.1", range: ">=1.21 <1.21.2" },
+  { mc: "1.21.4", range: ">=1.21.2 <1.21.5", embedded: true },
+  { mc: "1.21.8", range: ">=1.21.5 <1.21.9" },
+  { mc: "1.21.10", range: ">=1.21.9 <1.21.11" },
+  { mc: "1.21.11", range: ">=1.21.11 <1.22-" },
+] as const;
+export function caHudBuildFor(mcVersion: string) {
+  return CA_HUD_BUILDS.find((b) => versionRangeAllows(b.range, mcVersion)) ?? null;
+}
+export const CA_HUD_MC_RANGE = CA_HUD_BUILDS.map((b) => b.range).join(" || ");
 export function caHudCompatible(mcVersion: string): boolean {
-  return versionRangeAllows(CA_HUD_MC_RANGE, mcVersion);
+  return caHudBuildFor(mcVersion) !== null;
+}
+export function caHudJarName(mc: string): string {
+  return `cao-atrevido-hud-${CA_HUD_VERSION}+mc${mc}.jar`;
 }
 
 export async function launchGame(cfg: Config, versionId: string, accountName: string, instanceName?: string, dryRun = false, serverAddress?: string) {
@@ -880,7 +978,7 @@ export function toggleMod(gameDir: string, file: string): void {
 
 export const CA_MODS = [
   { id: "cao-atrevido-hud", name: "★ Cao_Atrevido Ecrã Inicial + HUD + Capa (mod in-game)", kind: "fabric-mod",
-    description: "Mod Fabric 1.21.4 Cao_Atrevido: ecrã inicial C_A original dentro do jogo (F7 volta ao clássico), HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde, capa personalizada desenhada no separador Criar. Requer Fabric + Fabric API (FPS Boost instala)." },
+    description: "Mod Fabric multi-versao (1.20.1-1.21.11, jar certo por versao) Cao_Atrevido: ecrã inicial C_A original dentro do jogo (F7 volta ao clássico), HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde, capa personalizada desenhada no separador Criar. Requer Fabric + Fabric API (FPS Boost instala)." },
   { id: "cao-hud-datapack", name: "★ Cao_Atrevido Coordenadas (datapack)", kind: "datapack",
     description: "Datapack Cao_Atrevido sem mods: /function cao_hud:coords mostra XYZ, boas-vindas douradas. Para vanilla/servidores." },
   { id: "ca-starter", name: "★ C_A Starter Pack", kind: "datapack",
@@ -930,9 +1028,13 @@ export function installCaMod(cfg: Config, id: string, world?: string): string {
   const gameDir = instanceGameDir(cfg);
   if (mod.kind === "fabric-mod") {
     const mc = mcVersionOf(cfg.selectedVersion || "1.21.4");
-    if (!caHudCompatible(mc)) throw new Error(
-      `O mod Cao_Atrevido HUD e para Minecraft 1.21.4-1.21.x, nao ${mc}. ` +
+    const build = caHudBuildFor(mc);
+    if (!build) throw new Error(
+      `Sem jar HUD para Minecraft ${mc} (builds: ${CA_HUD_BUILDS.map((b) => b.mc).join(", ")}). ` +
+      "Usa o datapack HUD, que funciona em qualquer versao, ou escolhe uma versao com build. " +
       "Nao foi instalado para nao rebentar o arranque (Incompatible mods).");
+    if (!("embedded" in build && build.embedded)) throw new Error(
+      `HUD para ${mc} descarrega da Release (usa --install-ca-hud).`);
     const dest = join(gameDir, "mods", CA_HUD_JAR_NAME);
     mkdirSync(dirname(dest), { recursive: true });
     writeFileSync(dest, Buffer.from(CA_HUD_JAR_B64, "base64"));
@@ -950,6 +1052,35 @@ export function installCaMod(cfg: Config, id: string, world?: string): string {
   mkdirSync(dirname(dest), { recursive: true });
   writeFileSync(dest, zip);
   return dest;
+}
+
+/** HUD para a versao selecionada: jar embutido (1.21.4) ou Release oficial. */
+export async function installCaHud(cfg: Config) {
+  const mc = mcVersionOf(cfg.selectedVersion || "1.21.4");
+  const build = caHudBuildFor(mc);
+  if (!build) throw new Error(
+    `Sem jar HUD para Minecraft ${mc} (builds: ${CA_HUD_BUILDS.map((b) => b.mc).join(", ")}). ` +
+    "O datapack HUD funciona em qualquer versao.");
+  const modsDir = join(instanceGameDir(cfg), "mods");
+  mkdirSync(modsDir, { recursive: true });
+  // Remove jars HUD de outras versoes para nao rebentar o arranque.
+  for (const f of readdirSync(modsDir))
+    if (/^cao-atrevido-hud-.*\.jar(\.disabled)?$/.test(f))
+      rmSync(join(modsDir, f), { force: true });
+  if ("embedded" in build && build.embedded) {
+    const dest = join(modsDir, CA_HUD_JAR_NAME);
+    writeFileSync(dest, Buffer.from(CA_HUD_JAR_B64, "base64"));
+    return { path: dest, mc, build: build.mc, source: "embutido" };
+  }
+  const file = caHudJarName(build.mc);
+  const dest = join(modsDir, file);
+  try {
+    await download(`${CA_HUD_RELEASE}/${file}`, dest);
+  } catch (e: any) {
+    throw new Error(`HUD ${build.mc} ainda nao esta na Release hud-v${CA_HUD_VERSION} ` +
+      `(workflow hud-matrix por correr?): ${e?.message ?? e}`);
+  }
+  return { path: dest, mc, build: build.mc, source: "release" };
 }
 
 export function listWorlds(gameDir: string): string[] {
@@ -1494,6 +1625,7 @@ export async function searchModrinth(query: string, type = "mod", mcVersion = ""
 
 export async function installModrinth(cfg: Config, slug: string, type: string,
     mcVersion: string, world?: string) {
+  if (type === "modpack") return installModpack(cfg, slug, mcVersion);
   const loaders = type === "mod" ? ["fabric"] : type === "datapack" ? ["datapack"] :
     type === "resourcepack" ? ["minecraft"] : type === "shader" ? ["iris", "optifine"] : [];
   const q = new URLSearchParams({ game_versions: JSON.stringify([mcVersion]) });
@@ -1518,6 +1650,176 @@ export async function installModrinth(cfg: Config, slug: string, type: string,
     ? await installModrinthDependencies(join(gameDir, "mods"), file, mcVersion) : [];
   if (type === "resourcepack") enableResourcePack(gameDir, file.filename);
   return { path: dest, file: file.filename, versionNumber: file.versionNumber, dependencies };
+}
+
+
+// --- Modrinth modpacks (.mrpack): pesquisar + instalar em instancia propria ---
+// Formato oficial Modrinth: zip com modrinth.index.json (files com hashes
+// sha1/sha512 + downloads, dependencies minecraft/fabric-loader/forge/
+// neoforge/quilt-loader) e overrides/ + client-overrides/. Ficheiros sao
+// descarregados das URLs do indice e verificados por SHA1; nada e
+// redistribuido pelo C_A. Caminhos fora da instancia sao recusados.
+
+export function isSafePackPath(raw: string): boolean {
+  const p = String(raw ?? "").replace(/\\/g, "/");
+  if (!p || p.startsWith("/") || /^[a-zA-Z]:/.test(p) || p.includes("\0")) return false;
+  return p.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
+}
+
+export function parseMrpackIndex(buf: Buffer): any {
+  const entry = unzipEntries(buf).find((e) => e.name === "modrinth.index.json");
+  if (!entry) throw new Error("modpack invalido: falta modrinth.index.json");
+  const idx = JSON.parse(entry.data.toString("utf8"));
+  if (idx.game !== "minecraft" || !idx.dependencies?.minecraft)
+    throw new Error("modpack invalido: sem dependencia minecraft");
+  if (!Array.isArray(idx.files)) idx.files = [];
+  for (const f of idx.files) {
+    if (!isSafePackPath(f.path)) throw new Error(`modpack recusado: caminho inseguro ${f.path}`);
+    if (!Array.isArray(f.downloads) || !f.downloads.length)
+      throw new Error(`modpack invalido: ${f.path} sem downloads`);
+  }
+  return idx;
+}
+
+/** Files for this (client) side: skip env.client === "unsupported". */
+export function mrpackClientFiles(idx: any): any[] {
+  return (idx.files ?? []).filter((f: any) => f.env?.client !== "unsupported");
+}
+
+export function mrpackLoader(idx: any): { loader: string; version: string; minecraft: string } {
+  const d = idx.dependencies ?? {};
+  const minecraft = String(d.minecraft);
+  for (const key of ["fabric-loader", "quilt-loader", "neoforge", "forge"]) {
+    if (d[key]) return { loader: key.replace("-loader", ""), version: String(d[key]), minecraft };
+  }
+  return { loader: "vanilla", version: "", minecraft };
+}
+
+export function modpackInstanceName(name: string, existing: string[], slug?: string,
+    instances: any[] = []): string {
+  const same = slug ? instances.find((i) => i.modpack === slug) : null;
+  if (same) return same.name; // atualizar o mesmo modpack reutiliza a instancia
+  const base = String(name || slug || "Modpack").replace(/[^\w\- ]/g, " ").replace(/\s+/g, " ").trim().slice(0, 48) || "Modpack";
+  if (!existing.includes(base)) return base;
+  for (let n = 2; n < 100; n++) if (!existing.includes(`${base} ${n}`)) return `${base} ${n}`;
+  return `${base} ${Date.now()}`;
+}
+
+async function downloadAny(urls: string[], dest: string, sha1Expected?: string): Promise<void> {
+  let last: any = null;
+  for (const url of urls) {
+    try { await download(url, dest, sha1Expected); return; }
+    catch (e) { last = e; try { rmSync(dest, { force: true }); } catch { /* */ } }
+  }
+  throw last ?? new Error(`download falhou: ${dest}`);
+}
+
+export interface MrpackHooks {
+  installProfile?: (cfg: Config, idx: any) => Promise<string>;
+  fetchFile?: (urls: string[], dest: string, sha1?: string) => Promise<void>;
+  baseDir?: string; // tests: instance root override
+}
+
+export async function installMrpackBuffer(cfg: Config, buf: Buffer,
+    slug = "", hooks: MrpackHooks = {}) {
+  const idx = parseMrpackIndex(buf);
+  const { loader, version: loaderVersion, minecraft } = mrpackLoader(idx);
+  job.kind = "modpack"; job.label = `A instalar modpack ${idx.name ?? slug}`;
+  job.done = 0; job.error = ""; job.finished = false; job.running = true;
+  try {
+    const profileId = hooks.installProfile
+      ? await hooks.installProfile(cfg, idx)
+      : loader === "fabric" ? await installFabric(cfg, minecraft, loaderVersion)
+      : loader === "quilt" ? await installQuilt(cfg, minecraft, loaderVersion)
+      : loader === "forge" || loader === "neoforge"
+        ? await installForgeLike(cfg, loader, minecraft, loaderVersion)
+      : (await installVersion(cfg, minecraft), minecraft);
+    const name = modpackInstanceName(idx.name, cfg.instances.map((i) => i.name), slug, cfg.instances);
+    const instDir = hooks.baseDir
+      ? join(hooks.baseDir, name.replace(/[^\w\- ]/g, "_"))
+      : join(configDir(), "instances", name.replace(/[^\w\- ]/g, "_"));
+    mkdirSync(instDir, { recursive: true });
+    const files = mrpackClientFiles(idx);
+    job.total = files.length + 1; job.done = 0;
+    const installedPaths: string[] = [];
+    const queue = [...files];
+    const fetchFile = hooks.fetchFile ?? downloadAny;
+    const workers = Array.from({ length: 6 }, async () => {
+      while (queue.length) {
+        const f = queue.shift()!;
+        const dest = join(instDir, ...String(f.path).split("/"));
+        mkdirSync(dirname(dest), { recursive: true });
+        await fetchFile(f.downloads, dest, f.hashes?.sha1);
+        installedPaths.push(String(f.path));
+        job.done++; job.label = `Modpack ${idx.name}: ${job.done}/${files.length}`;
+      }
+    });
+    await Promise.all(workers);
+    // overrides/ then client-overrides/ (client wins); server-overrides skipped.
+    let overrides = 0;
+    for (const prefix of ["overrides/", "client-overrides/"]) {
+      for (const e of unzipEntries(buf)) {
+        if (!e.name.startsWith(prefix)) continue;
+        const rel = e.name.slice(prefix.length);
+        if (!rel || !isSafePackPath(rel)) continue;
+        const dest = join(instDir, ...rel.split("/"));
+        mkdirSync(dirname(dest), { recursive: true });
+        writeFileSync(dest, e.data); overrides++;
+        if (!installedPaths.includes(rel)) installedPaths.push(rel);
+      }
+    }
+    // Update cleanup: delete files the previous version installed that are gone now.
+    const manifestPath = join(instDir, "ca-modpack.json");
+    try {
+      const prev = JSON.parse(readFileSync(manifestPath, "utf8"));
+      for (const old of prev.files ?? []) {
+        if (!installedPaths.includes(old) && isSafePackPath(old))
+          rmSync(join(instDir, ...String(old).split("/")), { force: true });
+      }
+    } catch { /* first install */ }
+    writeFileSync(manifestPath, JSON.stringify({
+      slug, name: idx.name, versionId: idx.versionId, minecraft, loader, loaderVersion,
+      profileId, files: installedPaths.sort(),
+    }, null, 2));
+    const record = { name, version: profileId,
+      ...(slug ? { modpack: slug } : {}),
+      ...(idx.versionId ? { modpackVersion: String(idx.versionId) } : {}) };
+    const at = cfg.instances.findIndex((i) => i.name === name);
+    if (at >= 0) cfg.instances[at] = record; else cfg.instances.push(record);
+    cfg.activeInstance = name;
+    cfg.selectedVersion = profileId;
+    if (!hooks.baseDir) saveConfig(cfg);
+    job.done = job.total; job.label = `Modpack ${idx.name} instalado`;
+    return { instance: name, profileId, minecraft, loader, loaderVersion,
+      versionId: idx.versionId ?? "", files: files.length, overrides, dir: instDir,
+      note: "Instancia propria criada e ativa. JOGAR arranca este modpack; " +
+        "a otimizacao automatica nao mexe nos mods do modpack." };
+  } catch (e: any) {
+    job.error = String(e?.message ?? e);
+    throw e;
+  } finally { job.running = false; job.finished = true; }
+}
+
+export async function installModpack(cfg: Config, slug: string, mcVersion = "") {
+  const q = new URLSearchParams();
+  if (mcVersion) q.set("game_versions", JSON.stringify([mcVersion]));
+  const res = await fetch(`https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version?${q}`,
+    { headers: { "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` } });
+  if (!res.ok) throw new Error(`Modrinth indisponivel (${res.status})`);
+  const versions = (await res.json()).filter((v: any) =>
+    (v.files ?? []).some((f: any) => String(f.filename).endsWith(".mrpack")));
+  const file = pickModrinthFile(versions);
+  if (!file || !file.filename.endsWith(".mrpack"))
+    throw new Error(`sem modpack .mrpack${mcVersion ? ` para ${mcVersion}` : ""}: ${slug}`);
+  const cache = join(configDir(), "cache", file.filename.split(/[\\/]/).pop()!);
+  await download(file.url, cache, file.sha1);
+  return installMrpackBuffer(cfg, readFileSync(cache), slug);
+}
+
+export async function installModpackFile(cfg: Config, path: string) {
+  if (!String(path).toLowerCase().endsWith(".mrpack"))
+    throw new Error("ficheiro .mrpack esperado");
+  return installMrpackBuffer(cfg, readFileSync(path), "");
 }
 
 // --- CurseForge: API oficial exige chave própria (console.curseforge.com).
@@ -1663,7 +1965,10 @@ Uso:
   ca-launcher --launch-smart <v>  como --launch, com otimizacao por defeito
   ca-launcher --servers / --server-status [endereco]
   ca-launcher --profiles / --ca-mods
-  ca-launcher --search <texto> [--type mod|resourcepack|datapack] [--mc <v>]
+  ca-launcher --search <texto> [--type mod|modpack|resourcepack|datapack] [--mc <v>]
+  ca-launcher --install-modpack <slug> [--mc <v>]  modpack Modrinth (.mrpack) em instancia propria
+  ca-launcher --install-modpack-file <ficheiro.mrpack>
+  ca-launcher --install-ca-hud   HUD Cao_Atrevido para a versao selecionada
   ca-launcher --host <v>      Fabric + e4mc oficial
   ca-launcher --help
 
@@ -1733,8 +2038,27 @@ export async function main(argv = process.argv.slice(2)) {
     toggleMod(instanceGameDir(cfg), String(arg("--toggle-mod")));
     console.log(JSON.stringify(state(cfg), null, 2)); return;
   }
+  if (arg("--install-modpack")) {
+    console.log(JSON.stringify(await installModpack(cfg,
+      String(arg("--install-modpack")), arg("--mc") ?? ""), null, 2));
+    return;
+  }
+  if (arg("--install-modpack-file")) {
+    console.log(JSON.stringify(await installModpackFile(cfg,
+      String(arg("--install-modpack-file"))), null, 2));
+    return;
+  }
+  if (argv.includes("--install-ca-hud")) {
+    console.log(JSON.stringify(await installCaHud(cfg), null, 2));
+    return;
+  }
   if (arg("--install-ca-mod")) {
-    console.log(JSON.stringify({ path: installCaMod(cfg, String(arg("--install-ca-mod"))) }, null, 2));
+    const id = String(arg("--install-ca-mod"));
+    if (id === "cao-atrevido-hud") {
+      console.log(JSON.stringify(await installCaHud(cfg), null, 2));
+    } else {
+      console.log(JSON.stringify({ path: installCaMod(cfg, id) }, null, 2));
+    }
     return;
   }
   if (arg("--install-modrinth")) {
@@ -1747,7 +2071,11 @@ export async function main(argv = process.argv.slice(2)) {
     let version = String(arg("--launch-smart"));
     const name = arg("--offline") ?? cfg.activeAccount;
     let optimization: any = null;
-    if (cfg.optimizeByDefault) {
+    const activeInst = cfg.instances.find((i) => i.name === cfg.activeInstance);
+    if (activeInst?.modpack && version === activeInst.version) {
+      optimization = { skipped: "modpack",
+        note: "Modpack ativo: otimizacao automatica desligada para nao mexer nos mods do pack." };
+    } else if (cfg.optimizeByDefault) {
       try {
         optimization = await ensureOptimization(cfg, version);
         version = optimization.profileId;

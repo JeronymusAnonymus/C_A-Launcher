@@ -18,7 +18,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import messagebox, ttk
 
-VERSION = "2.0.2"
+VERSION = "2.1.0"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -193,6 +193,11 @@ class LauncherApp(tk.Tk):
         ttk.Button(row2, text="Instalar", command=lambda: self.install(False)).pack(side="left", padx=3)
         ttk.Button(row2, text="Instalar Fabric", command=lambda: self.install(True)).pack(side="left", padx=3)
         ttk.Button(row2, text="Otimizar", command=self.optimize).pack(side="left", padx=3)
+        row3 = ttk.Frame(p); row3.pack(anchor="w", pady=4)
+        ttk.Label(row3, text="Instância:").pack(side="left")
+        self.instance = ttk.Combobox(row3, width=28, state="readonly")
+        self.instance.pack(side="left", padx=8)
+        self.instance.bind("<<ComboboxSelected>>", lambda _e: self.pick_instance())
         self.java_label = ttk.Label(p, text="", style="Muted.TLabel")
         self.java_label.pack(anchor="w", pady=(12, 2))
         play = ttk.Frame(p); play.pack(anchor="w", pady=14)
@@ -251,8 +256,14 @@ class LauncherApp(tk.Tk):
         ttk.Button(row, text="Alojar mundo (e4mc)",
                    command=self.host).pack(side="left", padx=3)
         row2 = ttk.Frame(p); row2.pack(anchor="w", pady=8)
-        self.mod_query = ttk.Entry(row2, width=28); self.mod_query.pack(side="left", padx=3)
+        self.mod_query = ttk.Entry(row2, width=24); self.mod_query.pack(side="left", padx=3)
+        self.mod_type = ttk.Combobox(row2, width=12, state="readonly",
+                                     values=["Mods", "Modpacks"])
+        self.mod_type.set("Mods"); self.mod_type.pack(side="left", padx=3)
         ttk.Button(row2, text="Pesquisar Modrinth", command=self.search_mods).pack(side="left", padx=3)
+        ttk.Label(p, text="Modpacks Modrinth (.mrpack) instalam em instância própria, "
+                          "com o loader e a versão do pack.",
+                  style="Muted.TLabel").pack(anchor="w")
         self.mod_results = tk.Listbox(p, bg=CARD, fg=TEXT, font=FONT_SMALL,
                                       selectbackground=ACCENT, height=6, borderwidth=0)
         self.mod_results.pack(fill="both", expand=True)
@@ -350,6 +361,11 @@ class LauncherApp(tk.Tk):
             for server in cfg.get("servers", []):
                 self.servers.insert("", "end", values=(server.get("name", ""),
                                                         server.get("address", ""), ""))
+            instances = cfg.get("instances", [])
+            names = ["Principal"] + [i.get("name", "") for i in instances]
+            self.instance["values"] = names
+            self.instance.set(cfg.get("activeInstance") or "Principal")
+            self._instances = instances
             self.mods.delete(0, "end")
             for mod in self.state.get("mods", []):
                 name = mod.get("file") or mod.get("name") or str(mod)
@@ -467,6 +483,17 @@ class LauncherApp(tk.Tk):
         self.run_async("e4mc", lambda: self.engine.call("--host", mc.group(0)),
                        lambda _r: self.refresh())
 
+    def pick_instance(self):
+        name = self.instance.get()
+        if name == "Principal":
+            self._save({"activeInstance": ""})
+            return
+        for inst in getattr(self, "_instances", []):
+            if inst.get("name") == name:
+                self._save({"activeInstance": name,
+                            "selectedVersion": inst.get("version", "")})
+                return
+
     def search_mods(self):
         query = self.mod_query.get().strip()
         if not query:
@@ -478,8 +505,9 @@ class LauncherApp(tk.Tk):
             self.mod_results.delete(0, "end")
             for hit in self._mod_hits:
                 self.mod_results.insert("end", hit.get("title", hit.get("slug", "?")))
+        kind = "modpack" if self.mod_type.get() == "Modpacks" else "mod"
         self.run_async("Modrinth", lambda: self.engine.call(
-            "--search", query, "--type", "mod", "--mc", mc.group(0) if mc else ""), done)
+            "--search", query, "--type", kind, "--mc", mc.group(0) if mc else ""), done)
 
     def install_modrinth(self):
         sel = self.mod_results.curselection()
@@ -487,6 +515,11 @@ class LauncherApp(tk.Tk):
             return
         hit = self._mod_hits[sel[0]]
         mc = re.search(r"1\.\d+(?:\.\d+)?", self.version.get() or "")
+        if self.mod_type.get() == "Modpacks" or hit.get("type") == "modpack":
+            self.run_async("Modpack Modrinth", lambda: self.engine.call(
+                "--install-modpack", hit.get("slug", ""), timeout=3600),
+                lambda _r: self.refresh())
+            return
         self.run_async("Modrinth", lambda: self.engine.call(
             "--install-modrinth", hit.get("slug", ""), "mod",
             mc.group(0) if mc else "1.21.4"), lambda _r: self.refresh())
