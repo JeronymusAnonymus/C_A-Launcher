@@ -5,14 +5,14 @@
 // Java is still required to run Minecraft itself (the game is a Java program).
 // @ts-nocheck
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, statSync, createWriteStream, chmodSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, statSync, createWriteStream, chmodSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, platform as osPlatform, arch as osArch, totalmem } from "node:os";
 import { join, dirname, delimiter } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync, deflateSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 
-export const VERSION = "2.0.0";
+export const VERSION = "2.0.1";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -287,24 +287,111 @@ export function instanceGameDir(cfg: Config, instanceName?: string): string {
 
 // ---------- Java ----------
 
-export function findJava(cfg: Config): { path: string; version: string; major: number } | null {
-  const candidates = [
-    cfg.javaPath,
-    process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin", process.platform === "win32" ? "java.exe" : "java") : "",
-    "java",
-  ].filter(Boolean);
-  for (const c of candidates) {
+export function probeJava(path: string): { path: string; version: string; major: number } | null {
+  try {
+    const r = spawnSync(path, ["-version"], { encoding: "utf8", timeout: 8000 });
+    const text = `${r.stderr ?? ""}${r.stdout ?? ""}`;
+    const m = text.match(/version "([^"]+)"/);
+    if (!m) return null;
+    const major = m[1].startsWith("1.") ? Number(m[1].split(".")[1]) : Number(m[1].split(".")[0]);
+    return { path, version: m[1], major };
+  } catch { return null; }
+}
+
+export function javaCandidates(cfg: Config): string[] {
+  const exe = process.platform === "win32" ? "java.exe" : "java";
+  const out: string[] = [cfg.javaPath,
+    process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin", exe) : ""];
+  // Runtimes oficiais Mojang ja descarregados pelo Launcher + JVMs do sistema
+  for (const root of [join(configDir(), "runtime"), "/usr/lib/jvm",
+      "/Library/Java/JavaVirtualMachines"]) {
     try {
-      const r = spawnSync(c, ["-version"], { encoding: "utf8", timeout: 8000 });
-      const text = `${r.stderr ?? ""}${r.stdout ?? ""}`;
-      const m = text.match(/version "([^"]+)"/);
-      if (m) {
-        const major = m[1].startsWith("1.") ? Number(m[1].split(".")[1]) : Number(m[1].split(".")[0]);
-        return { path: c, version: m[1], major };
+      for (const name of readdirSync(root)) {
+        out.push(join(root, name, "bin", exe),
+          join(root, name, "Contents", "Home", "bin", exe));
       }
-    } catch { /* try next */ }
+    } catch { /* pasta inexistente */ }
+  }
+  out.push("java");
+  return [...new Set(out.filter(Boolean))];
+}
+
+export function findJava(cfg: Config): { path: string; version: string; major: number } | null {
+  for (const c of javaCandidates(cfg)) {
+    const j = probeJava(c);
+    if (j) return j;
   }
   return null;
+}
+
+/** Java compativel: prefere a major exata pedida pela versao, senao a maior acima. */
+export function pickJava(javas: { path: string; version: string; major: number }[],
+    requiredMajor: number) {
+  const ok = javas.filter((j) => j.major >= requiredMajor)
+    .sort((a, b) => (a.major - requiredMajor) - (b.major - requiredMajor));
+  return ok[0] ?? null;
+}
+
+export function findJavaFor(cfg: Config, requiredMajor: number) {
+  const found = javaCandidates(cfg).map(probeJava).filter(Boolean) as any[];
+  return pickJava(found, requiredMajor);
+}
+
+/** Java pedido pelo perfil Mojang (26.x -> 25/java-runtime-epsilon; 1.21 -> 21/delta). */
+export function requiredJava(profile: any): { major: number; component: string } {
+  const jv = profile?.javaVersion ?? {};
+  return { major: Number(jv.majorVersion) || 21,
+    component: String(jv.component || "java-runtime-delta") };
+}
+
+export const JAVA_RUNTIME_MANIFEST =
+  "https://piston-meta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
+
+export function javaRuntimeOsKey(p = process.platform, a = process.arch): string {
+  if (p === "win32") return a === "arm64" ? "windows-arm64" : a === "ia32" ? "windows-x86" : "windows-x64";
+  if (p === "darwin") return a === "arm64" ? "mac-os-arm64" : "mac-os";
+  return a === "ia32" ? "linux-i386" : "linux";
+}
+
+/** Descarrega o runtime Java oficial Mojang do componente (SHA1 verificado). */
+export async function installJavaRuntime(cfg: Config, component: string) {
+  const destRoot = join(configDir(), "runtime", component);
+  const exe = process.platform === "win32" ? "java.exe" : "java";
+  const existing = probeJava(join(destRoot, "bin", exe));
+  if (existing) return existing;
+  job.kind = "java"; job.label = `A descarregar Java oficial Mojang (${component})`;
+  job.done = 0; job.total = 0; job.error = ""; job.finished = false; job.running = true;
+  try {
+    const all = await (await fetch(JAVA_RUNTIME_MANIFEST)).json();
+    const entry = all?.[javaRuntimeOsKey()]?.[component]?.[0];
+    if (!entry?.manifest?.url) throw new Error(`runtime ${component} indisponivel para este sistema`);
+    const manifest = await (await fetch(entry.manifest.url)).json();
+    const files = Object.entries(manifest.files ?? {}) as [string, any][];
+    job.total = files.length;
+    for (const [rel, info] of files) {
+      const dest = join(destRoot, rel);
+      if (info.type === "directory") mkdirSync(dest, { recursive: true });
+      else if (info.type === "link") {
+        try { mkdirSync(dirname(dest), { recursive: true });
+          if (!existsSync(dest)) symlinkSync(info.target, dest); } catch { /* link opcional */ }
+      } else if (info.type === "file" && info.downloads?.raw?.url) {
+        await download(info.downloads.raw.url, dest, info.downloads.raw.sha1);
+        if (info.executable) try { chmodSync(dest, 0o755); } catch { /* windows */ }
+      }
+      job.done++;
+    }
+    const java = probeJava(join(destRoot, "bin", exe));
+    if (!java) throw new Error(`Java ${component} descarregado mas nao arranca`);
+    job.label = `Java ${java.version} pronto (${component})`;
+    return java;
+  } catch (e: any) { job.error = String(e?.message ?? e); throw e; }
+  finally { job.running = false; job.finished = true; }
+}
+
+/** Java certo para a versao: sistema se compativel, senao runtime oficial Mojang. */
+export async function ensureJava(cfg: Config, profile: any) {
+  const req = requiredJava(profile);
+  return findJavaFor(cfg, req.major) ?? installJavaRuntime(cfg, req.component);
 }
 
 // ---------- download / install ----------
@@ -669,13 +756,93 @@ export function buildLaunchCommand(cfg: Config, versionId: string, accountName: 
   return { jvmArgs, mainClass: profile.mainClass as string, gameArgs, gameDir, vars };
 }
 
-export function launchGame(cfg: Config, versionId: string, accountName: string, instanceName?: string, dryRun = false, serverAddress?: string) {
-  const java = findJava(cfg);
-  if (!java) throw new Error("Java não encontrado. Instala Java 21 (Temurin/Adoptium) ou define o caminho nas Definições.");
+
+// ---------- compatibilidade de mods (Fabric) ----------
+// Um jar de outra versao (ex.: HUD 1.21) na pasta mods/ rebenta o arranque
+// em 26.3 com "Incompatible mods found". Antes de jogar, jars incompativeis
+// com a versao/Java alvo sao desativados (.disabled, reversivel) e os que
+// voltam a ser compativeis sao reativados.
+export function compareVersions(a: string, b: string): number {
+  const pa = String(a).replace(/-.*$/, "").split(".").map((x) => parseInt(x) || 0);
+  const pb = String(b).replace(/-.*$/, "").split(".").map((x) => parseInt(x) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
+  }
+  return 0;
+}
+
+/** Intervalo Fabric: "*", "1.21.4", "~1.21.4", ">=1.21.4 <1.22-", ">=25", listas = OU. */
+export function versionRangeAllows(range: any, version: string): boolean {
+  if (range == null) return true;
+  if (Array.isArray(range)) return range.some((r) => versionRangeAllows(r, version));
+  const text = String(range).trim();
+  if (!text || text === "*") return true;
+  return text.split(/\s+/).every((part) => {
+    const m = part.match(/^(>=|<=|>|<|~|\^|=)?(.+)$/);
+    if (!m) return true;
+    const op = m[1] ?? "=", want = m[2].replace(/-$/, "");
+    const cmp = compareVersions(version, want);
+    if (op === ">=") return cmp >= 0;
+    if (op === "<=") return cmp <= 0;
+    if (op === ">") return cmp > 0;
+    if (op === "<") return cmp < 0;
+    if (op === "~" || op === "^") {
+      const base = want.split(".").slice(0, 2).join(".");
+      return cmp >= 0 && compareVersions(version, base) >= 0 &&
+        version.split(".").slice(0, 2).join(".") === base;
+    }
+    return cmp === 0;
+  });
+}
+
+export function fabricModCompatible(modJson: any, mcVersion: string, javaMajor: number): boolean {
+  const dep = modJson?.depends ?? {};
+  if (dep.minecraft != null && !versionRangeAllows(dep.minecraft, mcVersion)) return false;
+  if (dep.java != null && !versionRangeAllows(dep.java, String(javaMajor))) return false;
+  return true;
+}
+
+export function readFabricModJson(jarPath: string): any | null {
+  try {
+    const entry = unzipEntries(readFileSync(jarPath))
+      .find((e) => e.name === "fabric.mod.json");
+    return entry ? JSON.parse(entry.data.toString("utf8")) : null;
+  } catch { return null; }
+}
+
+/** Desativa jars incompativeis e reativa os compativeis. Devolve o que mudou. */
+export function quarantineIncompatibleMods(modsDir: string, mcVersion: string, javaMajor: number) {
+  const disabled: string[] = [], enabled: string[] = [];
+  if (!existsSync(modsDir)) return { disabled, enabled };
+  for (const file of readdirSync(modsDir)) {
+    const isJar = file.endsWith(".jar"), isOff = file.endsWith(".jar.disabled");
+    if (!isJar && !isOff) continue;
+    const modJson = readFabricModJson(join(modsDir, file));
+    if (!modJson) continue; // sem fabric.mod.json legivel: nao mexer
+    const ok = fabricModCompatible(modJson, mcVersion, javaMajor);
+    try {
+      if (isJar && !ok) { renameSync(join(modsDir, file), join(modsDir, `${file}.disabled`)); disabled.push(file); }
+      else if (isOff && ok) { renameSync(join(modsDir, file), join(modsDir, file.replace(/\.disabled$/, ""))); enabled.push(file); }
+    } catch { /* ficheiro em uso: Fabric avisa, nao bloquear o arranque */ }
+  }
+  return { disabled, enabled };
+}
+
+export const CA_HUD_MC_RANGE = ">=1.21.4 <1.22-";
+export function caHudCompatible(mcVersion: string): boolean {
+  return versionRangeAllows(CA_HUD_MC_RANGE, mcVersion);
+}
+
+export async function launchGame(cfg: Config, versionId: string, accountName: string, instanceName?: string, dryRun = false, serverAddress?: string) {
+  const profile = loadProfile(cfg.gameDir, versionId);
+  const java = await ensureJava(cfg, profile);
+  const mc = mcVersionOf(versionId);
+  const quarantined = quarantineIncompatibleMods(
+    join(instanceGameDir(cfg, instanceName), "mods"), mc, java.major);
   try { applyOptionsProfile(instanceGameDir(cfg, instanceName), cfg.fpsPreset); } catch { /* non-fatal */ }
   const cmd = buildLaunchCommand(cfg, versionId, accountName, instanceName, serverAddress);
   const argv = [...cmd.jvmArgs, cmd.mainClass, ...cmd.gameArgs];
-  if (dryRun) return { java: java.path, argv, gameDir: cmd.gameDir };
+  if (dryRun) return { java: java.path, javaVersion: java.version, quarantined, argv, gameDir: cmd.gameDir };
   mkdirSync(configDir(), { recursive: true });
   const logPath = join(configDir(), "game.log");
   const log = createWriteStream(logPath, { flags: "a" });
@@ -683,7 +850,7 @@ export function launchGame(cfg: Config, versionId: string, accountName: string, 
   const child = spawn(java.path, argv, { cwd: cmd.gameDir, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   child.stdout?.pipe(log); child.stderr?.pipe(log);
   child.unref();
-  return { java: java.path, argv, gameDir: cmd.gameDir, pid: child.pid, logPath };
+  return { java: java.path, javaVersion: java.version, quarantined, argv, gameDir: cmd.gameDir, pid: child.pid, logPath };
 }
 
 // ---------- mods & C_A exclusive content ----------
@@ -756,6 +923,10 @@ export function installCaMod(cfg: Config, id: string, world?: string): string {
   if (!mod) throw new Error(`mod C_A desconhecido: ${id}`);
   const gameDir = instanceGameDir(cfg);
   if (mod.kind === "fabric-mod") {
+    const mc = mcVersionOf(cfg.selectedVersion || "1.21.4");
+    if (!caHudCompatible(mc)) throw new Error(
+      `O mod Cao_Atrevido HUD e para Minecraft 1.21.4-1.21.x, nao ${mc}. ` +
+      "Nao foi instalado para nao rebentar o arranque (Incompatible mods).");
     const dest = join(gameDir, "mods", CA_HUD_JAR_NAME);
     mkdirSync(dirname(dest), { recursive: true });
     writeFileSync(dest, Buffer.from(CA_HUD_JAR_B64, "base64"));
@@ -803,6 +974,7 @@ export const PERF_MODS = [
   { slug: "moreculling", name: "MoreCulling", author: "FX / 1Foxy2", what: "Não desenha faces de blocos escondidas" },
   { slug: "badoptimizations", name: "BadOptimizations", author: "thosea", what: "Micro-otimizações variadas de renderização" },
   { slug: "fastquit", name: "FastQuit", author: "contaria", what: "Sair de mundos/servidores muito mais rápido" },
+  { slug: "cloth-config", name: "Cloth Config", author: "shedaniel", what: "Biblioteca de config exigida por MoreCulling/FastQuit" },
 ];
 
 // Singleplayer hosting: official e4mc mod (by vgskye, MIT) downloaded from
@@ -879,7 +1051,7 @@ export function restoreOptions(gameDir: string): boolean {
 }
 
 /** Pick the best Modrinth file from a version list (pure, testable). */
-export function pickModrinthFile(versions: any[]): { url: string; filename: string; sha1?: string; sha512?: string; versionNumber: string } | null {
+export function pickModrinthFile(versions: any[]): { url: string; filename: string; sha1?: string; sha512?: string; versionNumber: string; dependencies: any[] } | null {
   const sorted = [...(versions ?? [])].sort((a, b) =>
     String(b.date_published ?? "").localeCompare(String(a.date_published ?? "")));
   for (const v of sorted) {
@@ -887,7 +1059,7 @@ export function pickModrinthFile(versions: any[]): { url: string; filename: stri
     if (file?.url && file?.filename) {
       return { url: file.url, filename: file.filename,
         sha1: file.hashes?.sha1, sha512: file.hashes?.sha512,
-        versionNumber: v.version_number ?? "" };
+        versionNumber: v.version_number ?? "", dependencies: v.dependencies ?? [] };
     }
   }
   return null;
@@ -903,6 +1075,24 @@ export async function resolvePerfMod(slug: string, mcVersion: string) {
   });
   if (!res.ok) throw new Error(`Modrinth indisponível para ${slug} (${res.status})`);
   return pickModrinthFile(await res.json());
+}
+
+/** Dependencias obrigatorias Modrinth (ex.: cloth-config) recursivas. */
+export async function installModrinthDependencies(modsDir: string, file: any,
+    mcVersion: string, seen = new Set<string>()): Promise<string[]> {
+  const installed: string[] = [];
+  for (const dep of file?.dependencies ?? []) {
+    if (dep.dependency_type !== "required" || !dep.project_id) continue;
+    if (seen.has(dep.project_id)) continue;
+    seen.add(dep.project_id);
+    const depFile = await resolvePerfMod(dep.project_id, mcVersion);
+    if (!depFile) throw new Error(`dependencia Modrinth sem versao para ${mcVersion}: ${dep.project_id}`);
+    mkdirSync(modsDir, { recursive: true });
+    await download(depFile.url, join(modsDir, depFile.filename), depFile.sha1);
+    installed.push(depFile.filename);
+    installed.push(...await installModrinthDependencies(modsDir, depFile, mcVersion, seen));
+  }
+  return installed;
 }
 
 /**
@@ -926,7 +1116,9 @@ export async function installFpsBoost(cfg: Config, mcVersion: string, preset = c
         if (!file) { results.push({ slug: mod.slug, ok: false, detail: "sem versão compatível" }); }
         else {
           await download(file.url, join(modsDir, file.filename), file.sha1);
-          results.push({ slug: mod.slug, ok: true, detail: `${file.filename}` });
+          const deps = await installModrinthDependencies(modsDir, file, mcVersion);
+          results.push({ slug: mod.slug, ok: true,
+            detail: file.filename + (deps.length ? ` + dependencias: ${deps.join(", ")}` : "") });
         }
       } catch (e: any) {
         results.push({ slug: mod.slug, ok: false, detail: String(e?.message ?? e) });
@@ -934,6 +1126,8 @@ export async function installFpsBoost(cfg: Config, mcVersion: string, preset = c
       job.done++;
       job.label = `Otimização: ${mod.name}`;
     }
+    quarantineIncompatibleMods(modsDir, mcVersion,
+      requiredJava(loadProfile(cfg.gameDir, mcVersion)).major);
     const { backup } = applyOptionsProfile(instanceGameDir(cfg), preset);
     job.done++;
     cfg.performance = FPS_PRESETS[preset]?.jvm ?? "performance";
@@ -1314,8 +1508,10 @@ export async function installModrinth(cfg: Config, slug: string, type: string,
   } else throw new Error(`tipo não instalável aqui: ${type} (abre no Modrinth)`);
   mkdirSync(dirname(dest), { recursive: true });
   await download(file.url, dest, file.sha1);
+  const dependencies = type === "mod"
+    ? await installModrinthDependencies(join(gameDir, "mods"), file, mcVersion) : [];
   if (type === "resourcepack") enableResourcePack(gameDir, file.filename);
-  return { path: dest, file: file.filename, versionNumber: file.versionNumber };
+  return { path: dest, file: file.filename, versionNumber: file.versionNumber, dependencies };
 }
 
 // --- CurseForge: API oficial exige chave própria (console.curseforge.com).
@@ -1380,8 +1576,8 @@ export async function installCurseForge(cfg: Config, modId: number, mcVersion: s
 // números: depende do PC. Mods de terceiros open-source via Modrinth,
 // créditos em PERF_MODS/UI/README. Desligável nas Definições.
 export function mcVersionOf(profileId: string): string {
-  const m = String(profileId).match(/1\.\d+(?:\.\d+)?/);
-  return m ? m[0] : profileId;
+  const all = String(profileId).match(/\d+\.\d+(?:\.\d+)?/g);
+  return all?.length ? all[all.length - 1] : profileId;
 }
 
 export async function ensureOptimization(cfg: Config, profileId: string) {
@@ -1465,7 +1661,7 @@ Uso:
   ca-launcher --host <v>      Fabric + e4mc oficial
   ca-launcher --help
 
-Honesto: Java 21 corre o Minecraft; Python 3 + Tkinter abre a janela
+Honesto: o Java certo por versao (26.x=25, 1.21=21) vem do runtime oficial Mojang se faltar; Python 3 + Tkinter abre a janela
 (no C_A OS ja vem). Login Microsoft so no launcher oficial.`;
 
 export async function main(argv = process.argv.slice(2)) {
@@ -1502,7 +1698,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
   if (arg("--launch")) {
     const name = arg("--offline") ?? cfg.activeAccount;
-    const r = launchGame(cfg, arg("--launch")!, name, undefined, argv.includes("--dry-run"), arg("--join"));
+    const r = await launchGame(cfg, arg("--launch")!, name, undefined, argv.includes("--dry-run"), arg("--join"));
     console.log(JSON.stringify(r, null, 2)); return;
   }
   if (arg("--set-config")) {
@@ -1555,7 +1751,7 @@ export async function main(argv = process.argv.slice(2)) {
           note: "Otimizacao falhou (rede?) — a arrancar sem ela desta vez." };
       }
     }
-    const r = launchGame(cfg, version, name, undefined, false, arg("--join"));
+    const r = await launchGame(cfg, version, name, undefined, false, arg("--join"));
     console.log(JSON.stringify({ launched: true, version, optimization, ...r }, null, 2));
     return;
   }

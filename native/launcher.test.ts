@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("2.0.0");
+  expect(VERSION).toBe("2.0.1");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("2.0.0");
+  expect(VERSION).toBe("2.0.1");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,5 +283,53 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("2.0.0");
+  expect(VERSION).toBe("2.0.1");
+});
+
+import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
+  pickJava, javaRuntimeOsKey, quarantineIncompatibleMods } from "./launcher.ts";
+import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
+
+test("2.0.1 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
+  expect(VERSION).toBe("2.0.1");
+  expect(mcVersionOf("26.3")).toBe("26.3");
+  expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
+  expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
+  // HUD exige >=1.21.4 <1.22- : compativel 1.21.4, incompativel 26.3
+  expect(versionRangeAllows(">=1.21.4 <1.22-", "1.21.4")).toBe(true);
+  expect(versionRangeAllows(">=1.21.4 <1.22-", "26.3")).toBe(false);
+  expect(caHudCompatible("26.3")).toBe(false);
+  expect(caHudCompatible("1.21.4")).toBe(true);
+  // mods 26.3 exigem Java >=25; Java 21 da foto nao serve
+  expect(fabricModCompatible({ depends: { minecraft: "26.3", java: ">=25" } }, "26.3", 21)).toBe(false);
+  expect(fabricModCompatible({ depends: { minecraft: "26.3", java: ">=25" } }, "26.3", 25)).toBe(true);
+  expect(requiredJava({ javaVersion: { component: "java-runtime-epsilon", majorVersion: 25 } }))
+    .toEqual({ major: 25, component: "java-runtime-epsilon" });
+  expect(requiredJava({ javaVersion: { component: "java-runtime-delta", majorVersion: 21 } }).major).toBe(21);
+  const javas = [{ path: "j21", version: "21", major: 21 }, { path: "j25", version: "25", major: 25 }];
+  expect(pickJava(javas, 25)?.path).toBe("j25");
+  expect(pickJava(javas, 21)?.path).toBe("j21");
+  expect(pickJava([javas[0]], 25)).toBeNull();
+  expect(javaRuntimeOsKey("linux", "x64")).toBe("linux");
+  // cloth-config nos perf mods + dependencias Modrinth transportadas
+  expect(PERF_MODS.map((m) => m.slug)).toContain("cloth-config");
+  const picked = pickModrinthFile([{ date_published: "2026-11-08", version_number: "1.9.2",
+    files: [{ url: "u", filename: "moreculling.jar", primary: true, hashes: { sha1: "x" } }],
+    dependencies: [{ project_id: "9s6osm5g", dependency_type: "required" }] }]);
+  expect(picked?.dependencies[0].project_id).toBe("9s6osm5g");
+});
+
+test("2.0.1 quarantine desativa jar incompativel e reativa compativel", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ca-mods-"));
+  const jar = (mc: string) => zipStore([{ name: "fabric.mod.json",
+    data: Buffer.from(JSON.stringify({ id: "x", depends: { minecraft: mc, java: ">=21" } })) }]);
+  writeFileSync(join(dir, "hud-1.21.jar"), jar(">=1.21.4 <1.22-"));
+  writeFileSync(join(dir, "sodium-26.3.jar"), jar("26.3"));
+  const r = quarantineIncompatibleMods(dir, "26.3", 25);
+  expect(r.disabled).toContain("hud-1.21.jar");
+  expect(readdirSync(dir)).toContain("hud-1.21.jar.disabled");
+  expect(readdirSync(dir)).toContain("sodium-26.3.jar");
+  const r2 = quarantineIncompatibleMods(dir, "1.21.4", 21);
+  expect(r2.enabled).toContain("hud-1.21.jar.disabled");
+  expect(readdirSync(dir)).toContain("hud-1.21.jar");
 });

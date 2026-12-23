@@ -2,13 +2,15 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (2.0.0), sem HTML**: janela própria de desktop
+**Aplicação nativa normal (2.0.1), sem HTML**: janela própria de desktop
 (Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
 Mods / Definições, botão **JOGAR**) — não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
 Java) continua no binário; a janela precisa de Python 3 + Tkinter (no
 C_A OS já vem; no Windows, o instalador de python.org inclui Tkinter) e
-Java 21 para correr o Minecraft. Conta Microsoft só no launcher oficial.
+Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; se faltar, o Launcher descarrega o runtime oficial Mojang). Conta Microsoft só no launcher oficial.
+
+**2.0.1 — mods incompatíveis corrigidos**: dependências Modrinth obrigatórias (cloth-config do MoreCulling/FastQuit) instaladas automaticamente, jars de outra versão (ex.: HUD 1.21 em Minecraft 26.3) desativados antes de jogar em vez de rebentar com «Incompatible mods found», e Java escolhido pela versão do jogo.
 
 
 ## 🎨 Criar: capas, packs, Vanilla Tweaks, Modrinth/CurseForge (1.8.0)
