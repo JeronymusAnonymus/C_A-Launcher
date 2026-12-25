@@ -1,0 +1,43 @@
+name: Release C_A Launcher (binarios)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "release/trigger.txt"
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Testes
+        run: bun test native/
+      - name: Compilar binarios (Windows, Linux, macOS)
+        run: |
+          mkdir -p dist
+          bun build --compile --minify --target=bun-windows-x64 native/launcher.ts --outfile dist/C_A-Launcher-windows-x64.exe
+          bun build --compile --minify --target=bun-linux-x64 native/launcher.ts --outfile dist/C_A-Launcher-linux-x64
+          bun build --compile --minify --target=bun-darwin-arm64 native/launcher.ts --outfile dist/C_A-Launcher-macos-arm64
+          bun build --compile --minify --target=bun-darwin-x64 native/launcher.ts --outfile dist/C_A-Launcher-macos-x64
+          cd dist && sha256sum C_A-Launcher-* > SHA256SUMS.txt && ls -lh
+      - name: Publicar Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(python3 -c "import json;print(json.load(open('package.json'))['version'])")"
+          TAG="v$VERSION"
+          NOTES="C_A Launcher $VERSION — aplicacao nativa (sem HTML), Liquid Glass, modpacks Modrinth, HUD Cao_Atrevido 1.4.0 (26.4.1 + wallpaper rotativo).
+
+          Windows: descarrega C_A-Launcher-windows-x64.exe e abre. A janela precisa de Python 3 + Tkinter (python.org, marca 'Add python.exe to PATH'); o Java certo por versao do Minecraft e descarregado oficial da Mojang se faltar. Conta Microsoft so no launcher oficial; contas offline nao entram em servidores premium.
+          Binarios sem assinatura: o Windows SmartScreen pode avisar — 'Mais informacoes' -> 'Executar mesmo assim'."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/C_A-Launcher-windows-x64.exe dist/C_A-Launcher-linux-x64 dist/C_A-Launcher-macos-arm64 dist/C_A-Launcher-macos-x64 dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" dist/C_A-Launcher-windows-x64.exe dist/C_A-Launcher-linux-x64 dist/C_A-Launcher-macos-arm64 dist/C_A-Launcher-macos-x64 dist/SHA256SUMS.txt --title "C_A Launcher $VERSION" --notes "$NOTES"
+          fi
+          echo "Release: https://github.com/${{ github.repository }}/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "Windows direto: https://github.com/${{ github.repository }}/releases/download/$TAG/C_A-Launcher-windows-x64.exe" >> "$GITHUB_STEP_SUMMARY"
