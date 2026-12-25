@@ -14,6 +14,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
@@ -36,14 +37,10 @@ public class CaoAtrevidoHud implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         loadConfig();
-        zoomKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-            "key.cao_atrevido_hud.zoom", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, "Cao_Atrevido"));
-        sprintKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-            "key.cao_atrevido_hud.toggle_sprint", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V, "Cao_Atrevido"));
-        hudKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-            "key.cao_atrevido_hud.toggle_hud", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F6, "Cao_Atrevido"));
-        titleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-            "key.cao_atrevido_hud.title_screen", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F7, "Cao_Atrevido"));
+        zoomKey = KeyBindingHelper.registerKeyBinding(makeKey("key.cao_atrevido_hud.zoom", GLFW.GLFW_KEY_C));
+        sprintKey = KeyBindingHelper.registerKeyBinding(makeKey("key.cao_atrevido_hud.toggle_sprint", GLFW.GLFW_KEY_V));
+        hudKey = KeyBindingHelper.registerKeyBinding(makeKey("key.cao_atrevido_hud.toggle_hud", GLFW.GLFW_KEY_F6));
+        titleKey = KeyBindingHelper.registerKeyBinding(makeKey("key.cao_atrevido_hud.title_screen", GLFW.GLFW_KEY_F7));
 
         // botão para voltar ao ecrã C_A a partir do ecrã clássico
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
@@ -86,6 +83,24 @@ public class CaoAtrevidoHud implements ClientModInitializer {
         });
     }
 
+
+    /** KeyBinding muda em 1.21.9 (categoria String -> objeto Category): construir por reflexao. */
+    private static KeyBinding makeKey(String translationKey, int code) {
+        try {
+            for (java.lang.reflect.Constructor<?> c : KeyBinding.class.getConstructors()) {
+                Class<?>[] t = c.getParameterTypes();
+                if (t.length != 4 || t[0] != String.class || t[2] != int.class) continue;
+                Object category = t[3] == String.class ? "Cao_Atrevido"
+                    : t[3].getMethod("register", Identifier.class)
+                        .invoke(null, Identifier.tryParse("cao_atrevido_hud:main"));
+                return (KeyBinding) c.newInstance(translationKey, InputUtil.Type.KEYSYM, code, category);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException("KeyBinding API desconhecida", e);
+        }
+        throw new IllegalStateException("KeyBinding API desconhecida");
+    }
+
     public static void openClassicTitle(MinecraftClient client) {
         bypassTitleOnce = true;
         client.setScreen(new TitleScreen());
@@ -100,7 +115,7 @@ public class CaoAtrevidoHud implements ClientModInitializer {
             "★ Cao_Atrevido",
             "FPS: " + client.getCurrentFps() + "   CPS: " + clicks.size(),
             String.format("XYZ: %.1f / %.1f / %.1f", player.getX(), player.getY(), player.getZ()),
-            "Direção: " + player.getHorizontalFacing().asString() + "   Bioma: " + biome,
+            "Direção: " + player.getHorizontalFacing().getName() + "   Bioma: " + biome,
             "Sprint: " + (toggleSprint ? "ON (V)" : "OFF (V)") + "   Zoom: C",
         };
         int w = 0;

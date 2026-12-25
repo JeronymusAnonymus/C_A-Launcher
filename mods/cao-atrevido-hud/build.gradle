@@ -1,14 +1,19 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
+    // Loom 1.19 exige JDK 25 + Gradle 9.8 para CORRER o build (todas as versoes).
+    // Plugin certo por era: 26.1+ nao-ofuscado = fabric-loom;
+    // 1.21.11 e anteriores (ofuscados/Yarn) = fabric-loom-remap.
+    id 'net.fabricmc.fabric-loom' version '1.19.7' apply false
+    id 'net.fabricmc.fabric-loom-remap' version '1.19.7' apply false
     id 'java'
 }
 // Multi-versao:
 //  1.20/1.21 (Yarn): -Pmc_version=1.21.8 -Pyarn_version=1.21.8+build.1
 //    -Pfabric_api_version=0.136.1+1.21.8 -Pjava_version=21 -Pmc_range="~1.21.8"
 //  26.x (sem Yarn, nomes Mojang, Java 25, fonte em src26/):
-//    -Pmc_version=26.4.1 -Pyarn_version=none
-//    -Pfabric_api_version=0.170.1+26.4.1 -Ploader_version=0.20.1
+//    -Pmc_version=26.4 -Pyarn_version=none
+//    -Pfabric_api_version=0.169.4+26.4 -Ploader_version=0.20.1
 //    -Pjava_version=25 -Pmc_range="~26.4"
+// java_version = alvo do jar (17/21/25); o build corre sempre em JDK 25.
 def mcVersion = findProperty('mc_version') ?: '1.21.4'
 def yarnVersion = findProperty('yarn_version') ?: '1.21.4+build.8'
 def fabricApiVersion = findProperty('fabric_api_version') ?: '0.114.0+1.21.4'
@@ -16,10 +21,14 @@ def loaderVersion = findProperty('loader_version') ?: '0.16.10'
 def javaVersion = (findProperty('java_version') ?: '21') as int
 def mcRange = findProperty('mc_range') ?: "~${mcVersion}"
 def mojmap = yarnVersion == 'none'
+apply plugin: mojmap ? 'net.fabricmc.fabric-loom' : 'net.fabricmc.fabric-loom-remap'
 version = (findProperty('hud_version') ?: '1.4.0') + "+mc${mcVersion}"
 group = 'pt.caostudios'
 base { archivesName = 'cao-atrevido-hud' }
-repositories { maven { url = 'https://maven.fabricmc.net/' } }
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
 dependencies {
     minecraft "com.mojang:minecraft:${mcVersion}"
     if (mojmap) {
@@ -35,10 +44,17 @@ sourceSets {
     main {
         java.srcDirs = [mojmap ? 'src26/main/java' : 'src/main/java']
         resources.srcDirs = ['src/main/resources']
+        if (mcVersion == '1.20.1') {
+            // getSkinTextures/SkinTextures nao existem em 1.20.1: sem mixin da capa
+            java.exclude '**/AbstractClientPlayerMixin.java'
+        }
     }
 }
-java { toolchain { languageVersion = JavaLanguageVersion.of(javaVersion) } }
-tasks.withType(JavaCompile).configureEach { it.options.encoding = 'UTF-8' }
+// Sem toolchain: compila em JDK 25 com release = alvo da versao do jogo.
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = 'UTF-8'
+    it.options.release = javaVersion
+}
 processResources {
     inputs.property 'version', project.version
     inputs.property 'mc_range', mcRange
@@ -46,9 +62,12 @@ processResources {
     filesMatching('fabric.mod.json') {
         expand version: project.version, mc_range: mcRange, java_version: javaVersion
     }
-    if (mojmap) {
-        filesMatching('cao_atrevido_hud.mixins.json') {
-            filter { it.replace('JAVA_21', 'JAVA_25').replace('MinecraftClientMixin', 'MinecraftMixin') }
+    filesMatching('cao_atrevido_hud.mixins.json') {
+        filter { line ->
+            def out = line.replace('JAVA_21', "JAVA_${javaVersion}")
+            if (mojmap) out = out.replace('MinecraftClientMixin', 'MinecraftMixin')
+            if (mcVersion == '1.20.1' && out.contains('AbstractClientPlayerMixin')) return null
+            out
         }
     }
 }

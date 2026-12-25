@@ -1,7 +1,6 @@
 package pt.caostudios.caoatrevido;
 
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.PlayerSkinDrawer;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
@@ -87,8 +86,6 @@ public class CaTitleScreen extends Screen {
         ctx.fill(x2 - 1, y1, x2, y2, 0x55FFD166);
     }
 
-    @Override
-
     private static int mix(int a, int b, float t) {
         int r = (int) (((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * t);
         int g = (int) (((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * t);
@@ -149,7 +146,9 @@ public class CaTitleScreen extends Screen {
         }
     }
 
+    @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        boolean christmas = LocalDate.now().getMonthValue() == 12;
         wallpaper(ctx, System.currentTimeMillis());
         int cx = this.width / 2;
         int menuY = Math.max(96, this.height / 2 - 52);
@@ -160,22 +159,16 @@ public class CaTitleScreen extends Screen {
         ctx.drawTextWithShadow(this.textRenderer, ver,
             this.width - 22 - this.textRenderer.getWidth(ver), 18, SOFT);
         // logótipo original
-        ctx.getMatrices().push();
-        ctx.getMatrices().translate(cx, menuY - 58, 0);
-        ctx.getMatrices().scale(3.2f, 3.2f, 1f);
-        ctx.drawCenteredTextWithShadow(this.textRenderer, "C_A", 0, 0, GOLD);
-        ctx.getMatrices().pop();
+        ctx.fill(cx - 42, menuY - 66, cx + 42, menuY - 38, 0xB30A1224);
+        ctx.drawCenteredTextWithShadow(this.textRenderer, "C_A", cx, menuY - 56, GOLD);
         ctx.drawCenteredTextWithShadow(this.textRenderer, "C A O _ A T R E V I D O", cx, menuY - 24, WHITE);
 
         // cartões laterais só se houver espaço
         if (this.width >= 760) {
             int py = menuY;
             panel(ctx, 24, py, 214, py + 112);
-            try {
-                PlayerSkinDrawer.draw(ctx,
-                    this.client.getSkinProvider().getSkinTextures(this.client.getGameProfile()),
-                    36, py + 12, 36);
-            } catch (Exception ignored) { }
+            ctx.fill(36, py + 12, 72, py + 48, 0xCCFFD166);
+            ctx.drawCenteredTextWithShadow(this.textRenderer, "C_A", 54, py + 26, 0xFF1A1206);
             String name = this.client.getSession().getUsername();
             ctx.drawTextWithShadow(this.textRenderer, name, 82, py + 16, WHITE);
             ctx.drawTextWithShadow(this.textRenderer, "conta do jogo", 82, py + 29, SOFT);

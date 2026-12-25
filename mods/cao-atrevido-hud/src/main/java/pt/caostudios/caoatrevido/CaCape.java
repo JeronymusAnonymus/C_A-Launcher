@@ -7,6 +7,7 @@ import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
 
 import java.io.InputStream;
+import java.util.function.Supplier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -17,7 +18,7 @@ import java.nio.file.Path;
  * Mojang: outros só a veem com o mesmo mod + textura.
  */
 public final class CaCape {
-    public static final Identifier CAPE_ID = Identifier.of("cao_atrevido_hud", "cape");
+    public static final Identifier CAPE_ID = Identifier.tryParse("cao_atrevido_hud:cape");
     public static volatile boolean enabled = false;
     private static volatile boolean loaded = false;
 
@@ -43,12 +44,26 @@ public final class CaCape {
             if (client == null) { loaded = false; return; }
             try (InputStream in = Files.newInputStream(capePng())) {
                 NativeImage image = NativeImage.read(in);
-                client.getTextureManager().registerTexture(CAPE_ID,
-                    new NativeImageBackedTexture(image));
+                client.getTextureManager().registerTexture(CAPE_ID, makeTexture(image));
             }
             enabled = true;
         } catch (Exception ignored) {
             enabled = false;
         }
+    }
+
+    /** Construtor muda entre versoes: (NativeImage) ou (Supplier<String>, NativeImage). */
+    private static NativeImageBackedTexture makeTexture(NativeImage image) throws Exception {
+        for (java.lang.reflect.Constructor<?> c : NativeImageBackedTexture.class.getConstructors()) {
+            Class<?>[] t = c.getParameterTypes();
+            if (t.length == 1 && t[0] == NativeImage.class) {
+                return (NativeImageBackedTexture) c.newInstance(image);
+            }
+            if (t.length == 2 && t[1] == NativeImage.class) {
+                Supplier<String> name = () -> "cao_atrevido_hud:cape";
+                return (NativeImageBackedTexture) c.newInstance(name, image);
+            }
+        }
+        throw new IllegalStateException("NativeImageBackedTexture API desconhecida");
     }
 }
