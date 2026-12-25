@@ -12,7 +12,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync, deflateSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 
-export const VERSION = "2.2.0";
+export const VERSION = "2.2.1";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -1933,6 +1933,84 @@ async function guiSource(): Promise<string> {
   return readFileSync(join(dirname(fileURLToPath(import.meta.url)), "gui.py"), "utf8");
 }
 
+export const PYTHON_WINDOWS_INSTALLER =
+  "https://www.python.org/ftp/python/3.13.7/python-3.13.7-amd64.exe";
+
+/** Comandos Python candidatos. No Windows, "python3"/"python" podem ser o
+ *  atalho falso da Microsoft Store (abre a loja e sai logo) — por isso cada
+ *  candidato e testado a serio (import tkinter) antes de ser usado. */
+export function pythonCandidates(p = process.platform): string[][] {
+  if (p !== "win32") return [["python3"], ["python"]];
+  const out: string[][] = [];
+  const roots = [
+    join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
+      "Programs", "Python"),
+    "C:\\Python313", "C:\\Python312", "C:\\Python311",
+  ];
+  for (const root of roots) {
+    try {
+      for (const name of readdirSync(root).sort().reverse()) {
+        const exe = join(root, name, "pythonw.exe");
+        if (existsSync(exe)) out.push([exe]);
+        const exe2 = join(root, name, "python.exe");
+        if (existsSync(exe2)) out.push([exe2]);
+      }
+    } catch { /* pasta inexistente */ }
+    for (const exeName of ["pythonw.exe", "python.exe"]) {
+      const exe = join(root, exeName);
+      if (existsSync(exe)) out.push([exe]);
+    }
+  }
+  out.push(["py", "-3"], ["python"], ["python3"]);
+  return out;
+}
+
+export function probePython(cmd: string[]): boolean {
+  try {
+    const r = spawnSync(cmd[0], [...cmd.slice(1), "-c",
+      "import tkinter,sys;print('CA_PY_OK',sys.version_info[0])"],
+      { encoding: "utf8", timeout: 8000, windowsHide: true });
+    return r.status === 0 && String(r.stdout ?? "").includes("CA_PY_OK 3");
+  } catch { return false; }
+}
+
+export function findPython(): string[] | null {
+  for (const cmd of pythonCandidates()) if (probePython(cmd)) return cmd;
+  return null;
+}
+
+/** Sem Python no Windows: descarrega o instalador oficial python.org e
+ *  instala so para este utilizador, com Tkinter, sem pedir admin. */
+export async function installPythonWindows(): Promise<boolean> {
+  console.log("C_A Launcher: a janela precisa de Python 3 + Tkinter e nao foi encontrado.");
+  console.log("A descarregar o Python oficial de python.org (so para este utilizador)...");
+  const dest = join(configDir(), "python-installer.exe");
+  const res = await fetch(PYTHON_WINDOWS_INSTALLER);
+  if (!res.ok) throw new Error(`download do Python falhou (${res.status})`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < 10_000_000) throw new Error("instalador do Python incompleto");
+  writeFileSync(dest, buf);
+  console.log("A instalar o Python (pode demorar 1 minuto)...");
+  const r = spawnSync(dest, ["/quiet", "InstallAllUsers=0", "PrependPath=1",
+    "Include_tcltk=1", "Include_test=0", "Include_launcher=1",
+    "AssociateFiles=0", "Shortcuts=0"],
+    { encoding: "utf8", timeout: 600_000, windowsHide: true });
+  if (r.status !== 0) throw new Error(`instalador do Python saiu com codigo ${r.status}`);
+  console.log("Python instalado. A abrir o C_A Launcher...");
+  return true;
+}
+
+async function waitEnter() {
+  // Duplo clique no .exe: sem isto a consola fecha e o erro desaparece.
+  if (!process.stdin.isTTY) return;
+  console.log("\nPrime Enter para fechar.");
+  process.stdin.resume();
+  await new Promise<void>((resolve) => {
+    process.stdin.once("data", () => resolve());
+    setTimeout(resolve, 120_000);
+  });
+}
+
 export async function openGui(): Promise<number> {
   mkdirSync(configDir(), { recursive: true });
   const guiPath = join(configDir(), "gui.py");
@@ -1941,16 +2019,49 @@ export async function openGui(): Promise<number> {
     ? [process.execPath]
     : [process.execPath, process.argv[1]];
   const env = { ...process.env, CA_LAUNCHER_ENGINE: JSON.stringify(self) };
-  for (const py of ["python3", "python", "py"]) {
-    const child = spawn(py, [guiPath], { env, stdio: "inherit" });
-    const code: number | null = await new Promise((resolve) => {
-      child.on("error", () => resolve(null));
-      child.on("close", (c) => resolve(c ?? 0));
-    });
-    if (code !== null) return code;
+  let py = findPython();
+  if (!py && process.platform === "win32") {
+    try { await installPythonWindows(); } catch (e: any) {
+      console.error(`Erro a instalar o Python: ${e?.message ?? e}`);
+    }
+    py = findPython();
   }
-  throw new Error("Python 3 + Tkinter nao encontrado para a janela nativa. " +
-    "Instala Python de python.org (inclui Tkinter) ou usa a CLI (--help).");
+  if (!py) {
+    console.error("Erro: Python 3 + Tkinter nao encontrado para a janela do Launcher.");
+    console.error("Instala de https://www.python.org/downloads/ (marca 'Add python.exe to PATH')");
+    console.error("e abre o C_A Launcher outra vez. CLI: --help");
+    await waitEnter();
+    return 1;
+  }
+  if (process.platform === "win32") {
+    // pythonw = sem consola: a janela fica e o terminal fecha-se.
+    const cmd = [...py];
+    if (/python\.exe$/i.test(cmd[0])) {
+      const w = cmd[0].replace(/python\.exe$/i, "pythonw.exe");
+      if (existsSync(w)) cmd[0] = w;
+    }
+    const child = spawn(cmd[0], [...cmd.slice(1), guiPath],
+      { env, detached: true, stdio: "ignore", windowsHide: true });
+    let exited: number | null = null;
+    child.on("error", () => { exited = 1; });
+    child.on("close", (c) => { exited = c ?? 0; });
+    await new Promise((r) => setTimeout(r, 1800));
+    if (exited === null) { child.unref(); return 0; }
+    if (exited === 0) return 0;
+    console.error("A janela fechou logo. A tentar outra vez a mostrar o erro...");
+    const retry = spawn(py[0], [...py.slice(1), guiPath], { env, stdio: "inherit" });
+    const code: number = await new Promise((resolve) => {
+      retry.on("error", () => resolve(1));
+      retry.on("close", (c) => resolve(c ?? 0));
+    });
+    if (code !== 0) await waitEnter();
+    return code;
+  }
+  const child = spawn(py[0], [...py.slice(1), guiPath], { env, stdio: "inherit" });
+  return await new Promise((resolve) => {
+    child.on("error", () => resolve(1));
+    child.on("close", (c) => resolve(c ?? 0));
+  });
 }
 
 const HELP = `C_A Launcher ${VERSION} — C_A Studios (aplicacao nativa, sem HTML)
@@ -1973,8 +2084,8 @@ Uso:
   ca-launcher --host <v>      Fabric + e4mc oficial
   ca-launcher --help
 
-Honesto: o Java certo por versao (26.x=25, 1.21=21) vem do runtime oficial Mojang se faltar; Python 3 + Tkinter abre a janela
-(no C_A OS ja vem). Login Microsoft so no launcher oficial.`;
+Honesto: o Java certo por versao (26.x=25, 1.21=21) vem do runtime oficial Mojang se faltar; Python 3 + Tkinter abre a janela (no Windows e instalado
+  automaticamente de python.org se faltar; no C_A OS ja vem). Login Microsoft so no launcher oficial.`;
 
 export async function main(argv = process.argv.slice(2)) {
   const arg = (flag: string) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : undefined; };

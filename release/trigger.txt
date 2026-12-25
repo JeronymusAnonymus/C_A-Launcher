@@ -1,1 +1,1 @@
-release v2.2.0 binarios windows/linux/macos - 2026-12-25
+release 2.2.1 windows python auto-install 2026-12-25

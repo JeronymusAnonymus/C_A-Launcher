@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("2.2.0");
+  expect(VERSION).toBe("2.2.1");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("2.2.0");
+  expect(VERSION).toBe("2.2.1");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("2.2.0");
+  expect(VERSION).toBe("2.2.1");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("2.2.0");
+  expect(VERSION).toBe("2.2.1");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -428,4 +428,20 @@ test("2.1.0 HUD todas as versoes: jar certo por versao", () => {
   expect(caHudCompatible("26.3")).toBe(false); // sem jar 26.x: datapack HUD
   expect(caHudJarName("1.21.8")).toBe("cao-atrevido-hud-1.4.0+mc1.21.8.jar");
   expect(CA_HUD_BUILDS.length).toBe(8);
+});
+
+test("2.2.1 Windows: python falso da Store nao fecha logo, instala oficial", async () => {
+  const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
+  expect(src).toContain("probePython");
+  expect(src).toContain("CA_PY_OK");
+  expect(src).toContain("installPythonWindows");
+  expect(src).toContain("python.org/ftp/python/3.13.7/python-3.13.7-amd64.exe");
+  expect(src).toContain("Include_tcltk=1");
+  expect(src).toContain("pythonw.exe");
+  expect(src).toContain("waitEnter");
+  const { pythonCandidates } = await import("./launcher.ts");
+  const win = pythonCandidates("win32");
+  expect(win).toContainEqual(["py", "-3"]);
+  expect(win.indexOf(win.find((c: string[]) => c[0] === "py")!))
+    .toBeLessThan(win.findIndex((c: string[]) => c[0] === "python3"));
 });

@@ -18,7 +18,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import messagebox, ttk
 
-VERSION = "2.1.0"
+VERSION = "2.2.1"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -551,4 +551,22 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except Exception:
+        import traceback
+        log = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "launcher-gui-error.log")
+        try:
+            with open(log, "a", encoding="utf-8") as fh:
+                fh.write(traceback.format_exc() + "\n")
+        except OSError:
+            pass
+        traceback.print_exc()
+        try:
+            messagebox.showerror(
+                "C_A Launcher",
+                "A janela nao conseguiu abrir. Erro guardado em:\n" + log)
+        except Exception:
+            pass
+        raise SystemExit(1)
