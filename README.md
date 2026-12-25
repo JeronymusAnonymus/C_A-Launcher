@@ -10,6 +10,18 @@ Java) continua no binário; a janela precisa de Python 3 + Tkinter (no
 C_A OS já vem; no Windows, o instalador de python.org inclui Tkinter) e
 Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; se faltar, o Launcher descarrega o runtime oficial Mojang). Conta Microsoft só no launcher oficial.
 
+## ⬇️ Descarregar
+
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.0/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.0/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.0/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.0/C_A-Launcher-macos-x64
+- Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
+
+No Windows, a janela precisa de Python 3 + Tkinter (python.org, marca
+"Add python.exe to PATH"). Binários sem assinatura: o SmartScreen pode
+avisar — "Mais informações" → "Executar mesmo assim".
+
 **2.2.0 — HUD 26.4.1 + wallpaper rotativo**: o HUD Cao_Atrevido 1.4.0 tem
 jar para **Minecraft 26.4/26.4.1** (nomes Mojang, Java 25, fonte `src26/`),
 além dos 1.20.1–1.21.11, e o ecrã inicial C_A dentro do jogo tem
