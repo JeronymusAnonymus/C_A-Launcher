@@ -1,7 +1,8 @@
 // C_A Launcher — native single-binary Minecraft launcher by C_A Studios.
 // Original code and branding. Not affiliated with Mojang or Microsoft.
 // Janela nativa Tkinter (gui.py embutido no binario); sem HTML, sem browser,
-// sem servidor local. Python 3 + Tkinter so para a janela (no C_A OS ja vem).
+// sem servidor local. No Windows o Python+Tkinter vai EMBUTIDO no .exe
+// (python-win-*.ts): nao e preciso ter Python instalado nem instalar nada.
 // Java is still required to run Minecraft itself (the game is a Java program).
 // @ts-nocheck
 import { createHash } from "node:crypto";
@@ -11,8 +12,12 @@ import { join, dirname, delimiter } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync, deflateSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
+import { PY_WIN_B64_1 } from "./python-win-1.ts";
+import { PY_WIN_B64_2 } from "./python-win-2.ts";
+import { PY_WIN_B64_3 } from "./python-win-3.ts";
+import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "2.2.1";
+export const VERSION = "2.2.2";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -1933,8 +1938,54 @@ async function guiSource(): Promise<string> {
   return readFileSync(join(dirname(fileURLToPath(import.meta.url)), "gui.py"), "utf8");
 }
 
-export const PYTHON_WINDOWS_INSTALLER =
-  "https://www.python.org/ftp/python/3.13.7/python-3.13.7-amd64.exe";
+/** Python 3.13.18 portatil Windows x64 com Tkinter, embutido no .exe
+ *  (python-build-standalone, podado; ver native/embed-python-windows.sh).
+ *  Na primeira abertura e extraido para a pasta do Launcher e reutilizado;
+ *  nunca instala Python no sistema nem descarrega nada. */
+export const EMBEDDED_PYTHON_SHA256 =
+  "806f41dcbb0b679031e1d57405d111b9977b9ed9c128248dd8eb0e19b9b9d239";
+
+export function embeddedPythonZip(): Buffer {
+  return Buffer.from(PY_WIN_B64_1 + PY_WIN_B64_2 + PY_WIN_B64_3 + PY_WIN_B64_4, "base64");
+}
+
+export function embeddedPythonDir(): string {
+  return join(configDir(), "python-embedded");
+}
+
+/** Extrai (uma vez) o Python embutido e devolve [pythonw.exe], ou null.
+ *  O probe usa python.exe: o pythonw nao tem stdout para confirmar. */
+export function ensureEmbeddedPython(): string[] | null {
+  if (process.platform !== "win32") return null;
+  const dir = embeddedPythonDir();
+  const pythonw = join(dir, "pythonw.exe");
+  const python = join(dir, "python.exe");
+  const marker = join(dir, ".ca-embedded-ok");
+  try {
+    if (existsSync(pythonw) && existsSync(marker) &&
+        readFileSync(marker, "utf8").trim() === EMBEDDED_PYTHON_SHA256 &&
+        probePython([python])) return [pythonw];
+  } catch { /* extrair outra vez */ }
+  const zip = embeddedPythonZip();
+  const hash = createHash("sha256").update(zip).digest("hex");
+  if (hash !== EMBEDDED_PYTHON_SHA256) throw new Error("Python embutido corrompido");
+  console.log("C_A Launcher: a preparar a janela (primeira abertura)...");
+  const tmp = `${dir}.tmp-${process.pid}`;
+  rmSync(tmp, { recursive: true, force: true });
+  mkdirSync(tmp, { recursive: true });
+  for (const e of unzipEntries(zip)) {
+    const name = e.name.replace(/\\/g, "/");
+    if (name.startsWith("/") || name.split("/").includes("..")) continue;
+    const dest = join(tmp, ...name.split("/"));
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, e.data);
+  }
+  writeFileSync(join(tmp, ".ca-embedded-ok"), EMBEDDED_PYTHON_SHA256);
+  rmSync(dir, { recursive: true, force: true });
+  renameSync(tmp, dir);
+  if (!probePython([python])) throw new Error("Python embutido nao arrancou");
+  return [pythonw];
+}
 
 /** Comandos Python candidatos. No Windows, "python3"/"python" podem ser o
  *  atalho falso da Microsoft Store (abre a loja e sai logo) — por isso cada
@@ -1979,27 +2030,6 @@ export function findPython(): string[] | null {
   return null;
 }
 
-/** Sem Python no Windows: descarrega o instalador oficial python.org e
- *  instala so para este utilizador, com Tkinter, sem pedir admin. */
-export async function installPythonWindows(): Promise<boolean> {
-  console.log("C_A Launcher: a janela precisa de Python 3 + Tkinter e nao foi encontrado.");
-  console.log("A descarregar o Python oficial de python.org (so para este utilizador)...");
-  const dest = join(configDir(), "python-installer.exe");
-  const res = await fetch(PYTHON_WINDOWS_INSTALLER);
-  if (!res.ok) throw new Error(`download do Python falhou (${res.status})`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length < 10_000_000) throw new Error("instalador do Python incompleto");
-  writeFileSync(dest, buf);
-  console.log("A instalar o Python (pode demorar 1 minuto)...");
-  const r = spawnSync(dest, ["/quiet", "InstallAllUsers=0", "PrependPath=1",
-    "Include_tcltk=1", "Include_test=0", "Include_launcher=1",
-    "AssociateFiles=0", "Shortcuts=0"],
-    { encoding: "utf8", timeout: 600_000, windowsHide: true });
-  if (r.status !== 0) throw new Error(`instalador do Python saiu com codigo ${r.status}`);
-  console.log("Python instalado. A abrir o C_A Launcher...");
-  return true;
-}
-
 async function waitEnter() {
   // Duplo clique no .exe: sem isto a consola fecha e o erro desaparece.
   if (!process.stdin.isTTY) return;
@@ -2019,17 +2049,16 @@ export async function openGui(): Promise<number> {
     ? [process.execPath]
     : [process.execPath, process.argv[1]];
   const env = { ...process.env, CA_LAUNCHER_ENGINE: JSON.stringify(self) };
-  let py = findPython();
-  if (!py && process.platform === "win32") {
-    try { await installPythonWindows(); } catch (e: any) {
-      console.error(`Erro a instalar o Python: ${e?.message ?? e}`);
+  let py: string[] | null = null;
+  if (process.platform === "win32") {
+    try { py = ensureEmbeddedPython(); } catch (e: any) {
+      console.error(`Erro no Python embutido: ${e?.message ?? e}`);
     }
-    py = findPython();
   }
+  if (!py) py = findPython();
   if (!py) {
-    console.error("Erro: Python 3 + Tkinter nao encontrado para a janela do Launcher.");
-    console.error("Instala de https://www.python.org/downloads/ (marca 'Add python.exe to PATH')");
-    console.error("e abre o C_A Launcher outra vez. CLI: --help");
+    console.error("Erro: nao consegui abrir a janela do Launcher.");
+    console.error("Manda uma foto deste erro. CLI: --help");
     await waitEnter();
     return 1;
   }
@@ -2084,8 +2113,8 @@ Uso:
   ca-launcher --host <v>      Fabric + e4mc oficial
   ca-launcher --help
 
-Honesto: o Java certo por versao (26.x=25, 1.21=21) vem do runtime oficial Mojang se faltar; Python 3 + Tkinter abre a janela (no Windows e instalado
-  automaticamente de python.org se faltar; no C_A OS ja vem). Login Microsoft so no launcher oficial.`;
+Honesto: o Java certo por versao (26.x=25, 1.21=21) vem do runtime oficial Mojang se faltar; a janela nao precisa de Python instalado
+  (no Windows o Python+Tkinter vai embutido no .exe; no C_A OS ja vem). Login Microsoft so no launcher oficial.`;
 
 export async function main(argv = process.argv.slice(2)) {
   const arg = (flag: string) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : undefined; };

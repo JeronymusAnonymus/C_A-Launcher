@@ -2,24 +2,29 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (2.2.1), sem HTML, Liquid Glass transparente**: janela própria de desktop
+**Aplicação nativa normal (2.2.2), sem HTML, Liquid Glass transparente**: janela própria de desktop
 (Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
 Mods / Definições, botão **JOGAR**) — não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
-Java) continua no binário; a janela precisa de Python 3 + Tkinter (no
-C_A OS já vem; no Windows, o instalador de python.org inclui Tkinter) e
+Java) continua no binário; a janela **não precisa de Python instalado**
+(no Windows o Python+Tkinter vai embutido no .exe; no C_A OS já vem) e
 Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; se faltar, o Launcher descarrega o runtime oficial Mojang). Conta Microsoft só no launcher oficial.
 
 ## ⬇️ Descarregar
 
-- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.1/C_A-Launcher-windows-x64.exe
-- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.1/C_A-Launcher-linux-x64
-- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.1/C_A-Launcher-macos-arm64
-- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.1/C_A-Launcher-macos-x64
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.2/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.2/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.2/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.2/C_A-Launcher-macos-x64
 - Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
 
-No Windows, se faltar Python 3 + Tkinter, o Launcher descarrega e instala o Python oficial de python.org sozinho (so para o utilizador, sem admin) e depois abre a janela. Binários sem assinatura: o SmartScreen pode
+No Windows não é preciso instalar Python: o Python+Tkinter vai embutido dentro do .exe e é extraído só para a pasta do Launcher na primeira abertura (não instala nada no sistema, não descarrega nada). Binários sem assinatura: o SmartScreen pode
 avisar — "Mais informações" → "Executar mesmo assim".
+
+**2.2.2 — Sem Python instalado (Windows)**: o Python 3.13 + Tkinter vai
+**embutido dentro do .exe** — descarrega, abre, e a janela aparece sem
+instalar Python nem descarregar nada. Na primeira abertura extrai-se só
+para a pasta do Launcher (`%APPDATA%\C_A-Launcher\python-embedded`).
 
 **2.2.0 — HUD 26.4.1 + wallpaper rotativo**: o HUD Cao_Atrevido 1.4.0 tem
 jar para **Minecraft 26.4/26.4.1** (nomes Mojang, Java 25, fonte `src26/`),
