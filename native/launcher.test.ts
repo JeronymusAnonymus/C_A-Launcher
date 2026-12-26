@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("2.2.2");
+  expect(VERSION).toBe("2.2.3");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("2.2.2");
+  expect(VERSION).toBe("2.2.3");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("2.2.2");
+  expect(VERSION).toBe("2.2.3");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("2.2.2");
+  expect(VERSION).toBe("2.2.3");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -457,4 +457,196 @@ test("2.2.2 Windows: Python+Tkinter embutido, sem instalar Python", async () => 
   expect(win).toContainEqual(["py", "-3"]);
   expect(win.indexOf(win.find((c: string[]) => c[0] === "py")!))
     .toBeLessThan(win.findIndex((c: string[]) => c[0] === "python3"));
+});
+
+import { appInstallPaths, shouldSelfInstall, linuxDesktopEntry, macInfoPlist,
+  windowsShortcutScript, windowsUninstallKey, detectImportFormat,
+  parseCurseForgeManifest, parseMmcPack, importRelAllowed,
+  importModpackFile, importProfileFolder, createProfile, deleteProfile,
+  listProfiles, installApp, uninstallApp } from "./launcher.ts";
+
+test("2.2.3 instala mesmo no PC: caminhos, atalhos, portatil, ja instalado", () => {
+  const win = appInstallPaths("win32",
+    { LOCALAPPDATA: "C:\\Users\\x\\AppData\\Local",
+      APPDATA: "C:\\Users\\x\\AppData\\Roaming" }, "C:\\Users\\x");
+  expect(win.exe).toContain("Programs");
+  expect(win.exe).toContain("C_A-Launcher.exe");
+  expect(win.desktopShortcut).toContain("Desktop");
+  expect(win.startMenuShortcut).toContain("Start Menu");
+  const lin = appInstallPaths("linux", {}, "/home/x");
+  expect(lin.exe).toBe("/home/x/.local/share/ca-launcher/C_A-Launcher");
+  expect(lin.desktopShortcut).toContain("applications/ca-launcher.desktop");
+  expect(linuxDesktopEntry(lin.exe)).toContain('Exec="/home/x/.local/share/ca-launcher/C_A-Launcher"');
+  expect(macInfoPlist()).toContain("pt.castudios.ca-launcher");
+  const script = windowsShortcutScript(win.exe, [win.desktopShortcut]);
+  expect(script).toContain("CreateShortcut");
+  expect(script).toContain("C_A-Launcher.exe");
+  expect(windowsUninstallKey()).toContain("Uninstall\\C_A-Launcher");
+  // descarregado -> instala; ja instalado/portatil/dev/sistema -> nao
+  expect(shouldSelfInstall({ platform: "win32", home: "C:\\Users\\x",
+    env: { LOCALAPPDATA: "C:\\Users\\x\\AppData\\Local" },
+    execPath: "C:\\Users\\x\\Downloads\\C_A-Launcher-windows-x64.exe",
+    argv1: "C:\\Users\\x\\Downloads\\C_A-Launcher-windows-x64.exe" })).toBe(true);
+  expect(shouldSelfInstall({ platform: "win32", home: "C:\\Users\\x",
+    env: { LOCALAPPDATA: "C:\\Users\\x\\AppData\\Local" },
+    execPath: win.exe, argv1: win.exe })).toBe(false);
+  expect(shouldSelfInstall({ platform: "linux", home: "/home/x", env: {},
+    execPath: "/home/x/Downloads/C_A-Launcher", argv1: "x",
+    argv: ["--portable"] })).toBe(false);
+  expect(shouldSelfInstall({ platform: "linux", home: "/home/x",
+    env: { CA_LAUNCHER_PORTABLE: "1" },
+    execPath: "/home/x/Downloads/C_A-Launcher", argv1: "x" })).toBe(false);
+  expect(shouldSelfInstall({ platform: "linux", home: "/home/x", env: {},
+    execPath: "/usr/bin/ca-launcher", argv1: "x" })).toBe(false);
+  expect(shouldSelfInstall({ platform: "linux", home: "/home/x", env: {},
+    execPath: "/home/x/.bun/bin/bun", argv1: "native/launcher.ts" })).toBe(false);
+});
+
+test("2.2.3 installApp/uninstallApp Linux: copia, .desktop, dados intactos", () => {
+  const home = mkdtempSync(joinPath(process.env.TMPDIR || "/tmp", "ca-inst-"));
+  const fakeExe = joinPath(home, "Downloads", "C_A-Launcher");
+  mkdirSync(joinPath(home, "Downloads"), { recursive: true });
+  writeFileSync(fakeExe, "#!/bin/sh\necho launcher\n");
+  const r = installApp({ execPath: fakeExe, platform: "linux", env: {}, home });
+  expect(r.installed).toBe(true);
+  expect(existsFs(r.exe)).toBe(true);
+  expect(readFs(r.exe, "utf8")).toContain("echo launcher");
+  expect(existsFs(joinPath(home,
+    ".local/share/applications/ca-launcher.desktop"))).toBe(true);
+  // atualizar no sitio: exe novo substitui a copia instalada
+  writeFileSync(fakeExe, "#!/bin/sh\necho launcher novo\n");
+  installApp({ execPath: fakeExe, platform: "linux", env: {}, home });
+  expect(readFs(r.exe, "utf8")).toContain("launcher novo");
+  const u = uninstallApp({ platform: "linux", env: {}, home });
+  expect(u.dataRemoved).toBe(false);
+  expect(existsFs(r.exe)).toBe(false);
+});
+
+test("2.2.3 perfis: criar/listar/apagar guarda campos no config", () => {
+  const cfg = defaultConfig();
+  const base = mkdtempSync(joinPath(process.env.TMPDIR || "/tmp", "ca-prof-"));
+  const rec = createProfile(cfg, "Meu Pack", "fabric-loader-0.16.9-1.21.4",
+    { loader: "fabric", minecraft: "1.21.4", baseDir: base });
+  expect(rec.name).toBe("Meu Pack");
+  expect(cfg.activeInstance).toBe("Meu Pack");
+  expect(listProfiles(cfg)[0].source).toBe("manual");
+  const merged = mergeConfig(JSON.parse(JSON.stringify(cfg)));
+  expect(merged.instances[0].loader).toBe("fabric");
+  expect(merged.instances[0].minecraft).toBe("1.21.4");
+  expect(merged.instances[0].source).toBe("manual");
+  const del = deleteProfile(cfg, "Meu Pack", false, base);
+  expect(del.filesRemoved).toBe(false);
+  expect(cfg.instances.length).toBe(0);
+  expect(existsFs(joinPath(base, "Meu Pack"))).toBe(true); // ficheiros ficam
+});
+
+test("2.2.3 importar: deteccao CurseForge/Prism/generico + parse", () => {
+  expect(detectImportFormat(["manifest.json", "overrides/config/a.toml"]))
+    .toBe("curseforge");
+  expect(detectImportFormat(["instance.cfg", "mmc-pack.json",
+    ".minecraft/mods/a.jar"])).toBe("prism-multimc");
+  expect(detectImportFormat(["modrinth.index.json"])).toBe("modrinth");
+  expect(detectImportFormat(["mods/a.jar", "config/b.toml"])).toBe("generic");
+  expect(detectImportFormat(["readme.txt"])).toBe("unknown");
+  const cf = parseCurseForgeManifest({ manifestType: "minecraftModpack",
+    name: "Pack CF", version: "1.2", overrides: "overrides",
+    minecraft: { version: "1.20.1",
+      modLoaders: [{ id: "forge-47.2.0", primary: true }] },
+    files: [{ projectID: 1, fileID: 2, required: true }, { projectID: 0 }] });
+  expect(cf).toMatchObject({ name: "Pack CF", minecraft: "1.20.1",
+    loader: "forge", loaderVersion: "47.2.0" });
+  expect(cf.files.length).toBe(1);
+  const mmc = parseMmcPack({ components: [
+    { uid: "net.minecraft", version: "1.21.4" },
+    { uid: "net.fabricmc.fabric-loader", version: "0.16.9" }] },
+    "name=Pack Prism\n");
+  expect(mmc).toEqual({ name: "Pack Prism", minecraft: "1.21.4",
+    loader: "fabric", loaderVersion: "0.16.9" });
+  expect(importRelAllowed("mods/a.jar")).toBe(true);
+  expect(importRelAllowed("../evil")).toBe(false);
+  expect(importRelAllowed("launcher_accounts.json")).toBe(false);
+  expect(importRelAllowed("libraries/x.jar")).toBe(false);
+  expect(importRelAllowed("saves/mundo/level.dat")).toBe(true);
+});
+
+test("2.2.3 importar zip CurseForge/Prism/generico cria perfil (sem rede)", async () => {
+  const hooks = { installProfile: async (_c: any, loader: string, mc: string) =>
+    `${loader}-${mc}` };
+  // CurseForge: overrides entram, mod referenciado descarrega via hook
+  const cfg1 = defaultConfig();
+  const base1 = mkdtempSync(joinPath(process.env.TMPDIR || "/tmp", "ca-cf-"));
+  const cfZip = joinPath(base1, "pack-cf.zip");
+  writeFileSync(cfZip, zipStore([
+    { name: "manifest.json", data: Buffer.from(JSON.stringify({
+      manifestType: "minecraftModpack", name: "Pack CF", version: "1.0",
+      overrides: "overrides",
+      minecraft: { version: "1.20.1", modLoaders: [{ id: "forge-47.2.0" }] },
+      files: [{ projectID: 10, fileID: 20, required: true }] })) },
+    { name: "overrides/config/pack.toml", data: Buffer.from("x=1\n") },
+    { name: "overrides/launcher_accounts.json", data: Buffer.from("segredo") },
+  ]));
+  const r1: any = await importModpackFile(cfg1, cfZip, {}, { ...hooks,
+    baseDir: base1,
+    fetchCurseFile: async (_p: number, _f: number, modsDir: string) => {
+      mkdirSync(modsDir, { recursive: true });
+      writeFileSync(joinPath(modsDir, "mod.jar"), "jar");
+      return "mod.jar";
+    } });
+  expect(r1.complete).toBe(true);
+  expect(r1.source).toBe("curseforge");
+  expect(cfg1.activeInstance).toBe("Pack CF");
+  expect(cfg1.instances[0].loader).toBe("forge");
+  expect(existsFs(joinPath(base1, "Pack CF", "mods/mod.jar"))).toBe(true);
+  expect(existsFs(joinPath(base1, "Pack CF", "config/pack.toml"))).toBe(true);
+  expect(existsFs(joinPath(base1, "Pack CF", "launcher_accounts.json"))).toBe(false);
+  // Sem chave/download: perfil criado mas honesto, nao completo
+  const cfg2 = defaultConfig();
+  const r2: any = await importModpackFile(cfg2, cfZip, {}, { ...hooks,
+    baseDir: base1,
+    fetchCurseFile: async () => { throw new Error("sem-chave"); } });
+  expect(r2.complete).toBe(false);
+  expect(r2.modsMissing).toBe(1);
+  expect(r2.note).toContain("Nao esta completo");
+  // Prism/MultiMC zip com .minecraft
+  const cfg3 = defaultConfig();
+  const base3 = mkdtempSync(joinPath(process.env.TMPDIR || "/tmp", "ca-prism-"));
+  const prismZip = joinPath(base3, "instancia.zip");
+  writeFileSync(prismZip, zipStore([
+    { name: "instance.cfg", data: Buffer.from("name=Pack Prism\n") },
+    { name: "mmc-pack.json", data: Buffer.from(JSON.stringify({ components: [
+      { uid: "net.minecraft", version: "1.21.4" },
+      { uid: "net.fabricmc.fabric-loader", version: "0.16.9" }] })) },
+    { name: ".minecraft/mods/a.jar", data: Buffer.from("jar") },
+    { name: ".minecraft/saves/mundo/level.dat", data: Buffer.from("mundo") },
+    { name: ".minecraft/libraries/x.jar", data: Buffer.from("lib") },
+  ]));
+  const r3: any = await importModpackFile(cfg3, prismZip, {},
+    { ...hooks, baseDir: base3 });
+  expect(r3.complete).toBe(true);
+  expect(r3.mods).toBe(1);
+  expect(existsFs(joinPath(base3, "Pack Prism", "saves/mundo/level.dat"))).toBe(true);
+  expect(existsFs(joinPath(base3, "Pack Prism", "libraries/x.jar"))).toBe(false);
+  // Zip generico com mods/ + versao dada
+  const cfg4 = defaultConfig();
+  const base4 = mkdtempSync(joinPath(process.env.TMPDIR || "/tmp", "ca-gen-"));
+  const genZip = joinPath(base4, "meu-pack.zip");
+  writeFileSync(genZip, zipStore([
+    { name: "mods/b.jar", data: Buffer.from("jar") },
+    { name: "config/b.toml", data: Buffer.from("y=2\n") },
+    { name: "../evil.txt", data: Buffer.from("evil") },
+  ]));
+  const r4: any = await importModpackFile(cfg4, genZip,
+    { mcVersion: "1.21.1" }, { ...hooks, baseDir: base4 });
+  expect(r4.profile).toBe("meu-pack");
+  expect(r4.minecraft).toBe("1.21.1");
+  expect(existsFs(joinPath(base4, "evil.txt"))).toBe(false);
+  // Pasta .minecraft generica
+  const cfg5 = defaultConfig();
+  const folder = joinPath(base4, "outro-launcher");
+  mkdirSync(joinPath(folder, "mods"), { recursive: true });
+  writeFileSync(joinPath(folder, "mods/c.jar"), "jar");
+  const r5: any = await importProfileFolder(cfg5, folder,
+    { mcVersion: "1.21.4" }, { ...hooks, baseDir: base4 });
+  expect(r5.mods).toBe(1);
+  expect(existsFs(joinPath(folder, "mods/c.jar"))).toBe(true); // original intacta
 });

@@ -6,9 +6,9 @@
 // Java is still required to run Minecraft itself (the game is a Java program).
 // @ts-nocheck
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, statSync, createWriteStream, chmodSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, statSync, createWriteStream, chmodSync, rmSync, symlinkSync, copyFileSync, lstatSync } from "node:fs";
 import { homedir, platform as osPlatform, arch as osArch, totalmem } from "node:os";
-import { join, dirname, delimiter } from "node:path";
+import { join, dirname, delimiter, basename } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync, deflateSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
@@ -17,7 +17,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "2.2.2";
+export const VERSION = "2.2.3";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -109,7 +109,8 @@ export interface Config {
   jvmArgs: string;
   performance: string; // off | balanced | performance
   fpsPreset: string; // qualidade | equilibrado | fps-maximo
-  instances: { name: string; version: string; modpack?: string; modpackVersion?: string }[];
+  instances: { name: string; version: string; modpack?: string; modpackVersion?: string;
+    loader?: string; minecraft?: string; source?: string }[];
   activeInstance: string;
   servers: { name: string; address: string }[];
   optimizeByDefault: boolean;
@@ -163,7 +164,10 @@ export function mergeConfig(raw: any): Config {
     .filter((i: any) => i && typeof i.name === "string" && i.name.trim() && typeof i.version === "string")
     .map((i: any) => ({ name: i.name.trim().slice(0, 64), version: String(i.version),
       ...(i.modpack ? { modpack: String(i.modpack).slice(0, 80) } : {}),
-      ...(i.modpackVersion ? { modpackVersion: String(i.modpackVersion).slice(0, 40) } : {}) }))
+      ...(i.modpackVersion ? { modpackVersion: String(i.modpackVersion).slice(0, 40) } : {}),
+      ...(i.loader ? { loader: String(i.loader).slice(0, 24) } : {}),
+      ...(i.minecraft ? { minecraft: String(i.minecraft).slice(0, 24) } : {}),
+      ...(i.source ? { source: String(i.source).slice(0, 32) } : {}) }))
     .slice(0, 64);
   if (cfg.activeInstance && !cfg.instances.some((i: any) => i.name === cfg.activeInstance))
     cfg.activeInstance = "";
@@ -1787,7 +1791,7 @@ export async function installMrpackBuffer(cfg: Config, buf: Buffer,
       slug, name: idx.name, versionId: idx.versionId, minecraft, loader, loaderVersion,
       profileId, files: installedPaths.sort(),
     }, null, 2));
-    const record = { name, version: profileId,
+    const record = { name, version: profileId, loader, minecraft, source: "modrinth",
       ...(slug ? { modpack: slug } : {}),
       ...(idx.versionId ? { modpackVersion: String(idx.versionId) } : {}) };
     const at = cfg.instances.findIndex((i) => i.name === name);
@@ -1885,6 +1889,424 @@ export async function installCurseForge(cfg: Config, modId: number, mcVersion: s
   return { path: dest, file: file.fileName };
 }
 
+
+// --- Perfis persistentes + importar modpacks de outros launchers (2.2.3) ---
+// Um "perfil" e uma instancia propria e persistente: pasta separada em
+// configDir()/instances/<nome> (mods, config, saves, options proprios) +
+// registo guardado no config.json. Sobrevive a fechar o Launcher e a
+// apagar o ficheiro descarregado, porque o programa se instala no PC
+// (ver installApp) e os dados vivem em configDir(), nunca nos Downloads.
+// Formatos importaveis de outros launchers:
+//  - Modrinth .mrpack (ja existia; --import-modpack tambem aceita)
+//  - CurseForge: zip exportado (manifest.json + overrides/) e pasta de
+//    instancia da app CurseForge. Os mods referenciados no manifest so
+//    descarregam pela API oficial com a chave propria do utilizador
+//    (gratis, so local); sem chave importa os overrides e diz quantos
+//    mods faltam - nunca finge que ficou completo.
+//  - Prism Launcher / MultiMC: zip exportado ou pasta de instancia
+//    (instance.cfg + mmc-pack.json + .minecraft/ com os mods incluidos).
+//  - Zip generico com mods/ (+config/...) de qualquer launcher, e pasta
+//    .minecraft. A versao vem do pack ou de --mc / campo na janela.
+// Seguranca: caminhos fora do perfil recusados, ficheiros de conta de
+// outros launchers (launcher_accounts.json etc.) nunca sao copiados,
+// symlinks ignorados, pastas pesadas do jogo base (libraries/versions/
+// assets/logs) nao sao duplicadas - o perfil usa as do gameDir principal.
+
+export interface ProfileRecord {
+  name: string; version: string; modpack?: string; modpackVersion?: string;
+  loader?: string; minecraft?: string; source?: string;
+}
+
+export function profileDir(name: string, baseDir?: string): string {
+  return join(baseDir ?? join(configDir(), "instances"),
+    name.replace(/[^\w\- ]/g, "_"));
+}
+
+export function listProfiles(cfg: Config) {
+  return cfg.instances.map((i) => ({ ...i, dir: profileDir(i.name),
+    active: i.name === cfg.activeInstance }));
+}
+
+export function upsertProfile(cfg: Config, record: ProfileRecord, baseDir?: string) {
+  const at = cfg.instances.findIndex((i) => i.name === record.name);
+  if (at >= 0) cfg.instances[at] = { ...cfg.instances[at], ...record };
+  else cfg.instances.push(record);
+  cfg.activeInstance = record.name;
+  cfg.selectedVersion = record.version;
+  mkdirSync(profileDir(record.name, baseDir), { recursive: true });
+  if (!baseDir) saveConfig(cfg);
+  return record;
+}
+
+/** Criar perfil manual (versao/perfil ja instalado ou versao Mojang). */
+export function createProfile(cfg: Config, name: string, version: string,
+    opts: { loader?: string; minecraft?: string; baseDir?: string } = {}) {
+  const clean = String(name ?? "").replace(/[^\w\- ]/g, " ").replace(/\s+/g, " ")
+    .trim().slice(0, 48);
+  if (!clean) throw new Error("nome de perfil invalido");
+  if (!String(version ?? "").trim()) throw new Error("versao em falta para o perfil");
+  const unique = modpackInstanceName(clean, cfg.instances.map((i) => i.name));
+  return upsertProfile(cfg, { name: unique, version: String(version).trim(),
+    loader: opts.loader ?? "", minecraft: opts.minecraft ?? mcVersionOf(String(version)),
+    source: "manual" }, opts.baseDir);
+}
+
+export function selectProfile(cfg: Config, name: string) {
+  if (!name || name === "Principal") {
+    cfg.activeInstance = ""; saveConfig(cfg);
+    return { activeInstance: "", note: "Perfil principal ativo." };
+  }
+  const inst = cfg.instances.find((i) => i.name === name);
+  if (!inst) throw new Error(`perfil nao existe: ${name}`);
+  cfg.activeInstance = inst.name; cfg.selectedVersion = inst.version;
+  saveConfig(cfg);
+  return { activeInstance: inst.name, version: inst.version,
+    note: `Perfil ${inst.name} ativo (guardado; fica assim ao reabrir).` };
+}
+
+/** Apaga o registo do perfil. Os ficheiros so vao com apagarFicheiros. */
+export function deleteProfile(cfg: Config, name: string, apagarFicheiros = false,
+    baseDir?: string) {
+  const at = cfg.instances.findIndex((i) => i.name === name);
+  if (at < 0) throw new Error(`perfil nao existe: ${name}`);
+  cfg.instances.splice(at, 1);
+  if (cfg.activeInstance === name) cfg.activeInstance = "";
+  let filesRemoved = false;
+  if (apagarFicheiros) {
+    rmSync(profileDir(name, baseDir), { recursive: true, force: true });
+    filesRemoved = true;
+  }
+  if (!baseDir) saveConfig(cfg);
+  return { deleted: name, filesRemoved,
+    note: filesRemoved ? "Perfil e ficheiros apagados."
+      : "Perfil removido da lista; os ficheiros ficaram guardados na pasta do perfil." };
+}
+
+const IMPORT_SKIP_DIRS = new Set(["libraries", "versions", "assets", "logs",
+  "crash-reports", ".fabric", "natives", "runtime", "cache", ".git"]);
+const IMPORT_SKIP_FILES = new Set(["launcher_accounts.json",
+  "launcher_profiles.json", "launcher_msa_credentials.bin", "usercache.json",
+  "usernamecache.json", ".ca-modpack.json"]);
+
+export function importRelAllowed(rel: string): boolean {
+  const parts = String(rel).replace(/\\/g, "/").split("/").filter(Boolean);
+  if (!parts.length || !isSafePackPath(parts.join("/"))) return false;
+  if (parts.some((seg) => IMPORT_SKIP_DIRS.has(seg.toLowerCase()))) return false;
+  if (IMPORT_SKIP_FILES.has(parts[parts.length - 1].toLowerCase())) return false;
+  return true;
+}
+
+/** Que formato e este conjunto de caminhos (zip ou pasta)? Puro/testavel. */
+export function detectImportFormat(paths: string[]): string {
+  const norm = paths.map((p) => String(p).replace(/\\/g, "/").replace(/^\.\//, ""));
+  const has = (suffix: string) => norm.some((p) => p === suffix || p.endsWith("/" + suffix));
+  if (has("modrinth.index.json")) return "modrinth";
+  if (has("mmc-pack.json") || has("instance.cfg")) return "prism-multimc";
+  if (has("manifest.json")) return "curseforge";
+  if (norm.some((p) => /(^|\/)mods\/[^/]+\.jar(\.disabled)?$/i.test(p))) return "generic";
+  if (norm.some((p) => /(^|\/)(config|resourcepacks|shaderpacks|saves)\//.test(p)))
+    return "generic";
+  return "unknown";
+}
+
+/** manifest.json do CurseForge -> dados do pack. Puro/testavel. */
+export function parseCurseForgeManifest(raw: any) {
+  const m = typeof raw === "string" ? JSON.parse(raw) : raw;
+  if (!m || m.manifestType !== "minecraftModpack" || !m.minecraft?.version)
+    throw new Error("manifest CurseForge invalido (sem minecraftModpack/versao)");
+  const loaderId = String(m.minecraft.modLoaders?.[0]?.id ?? "");
+  const lm = loaderId.match(/^(forge|fabric|neoforge|quilt)-(.+)$/i);
+  return {
+    name: String(m.name ?? "Modpack CurseForge"),
+    version: String(m.version ?? ""),
+    minecraft: String(m.minecraft.version),
+    loader: lm ? lm[1].toLowerCase() : "vanilla",
+    loaderVersion: lm ? lm[2] : "",
+    overrides: String(m.overrides ?? "overrides"),
+    files: (Array.isArray(m.files) ? m.files : [])
+      .filter((f: any) => Number(f?.projectID) > 0 && Number(f?.fileID) > 0)
+      .map((f: any) => ({ projectID: Number(f.projectID), fileID: Number(f.fileID),
+        required: f.required !== false })),
+  };
+}
+
+/** mmc-pack.json (Prism/MultiMC) + instance.cfg -> dados. Puro/testavel. */
+export function parseMmcPack(raw: any, instanceCfg = "") {
+  const pack = typeof raw === "string" ? JSON.parse(raw) : raw;
+  const comps = Array.isArray(pack?.components) ? pack.components : [];
+  const byUid = (uid: string) => comps.find((c: any) => c?.uid === uid)?.version ?? "";
+  const minecraft = String(byUid("net.minecraft") ?? "");
+  if (!minecraft) throw new Error("mmc-pack.json invalido (sem net.minecraft)");
+  const loaders: [string, string][] = [
+    ["fabric", "net.fabricmc.fabric-loader"],
+    ["quilt", "org.quiltmc.quilt-loader"],
+    ["neoforge", "net.neoforged"],
+    ["forge", "net.minecraftforge"],
+  ];
+  let loader = "vanilla", loaderVersion = "";
+  for (const [name, uid] of loaders) {
+    const v = byUid(uid);
+    if (v) { loader = name; loaderVersion = String(v); break; }
+  }
+  const nameMatch = String(instanceCfg).match(/^name=(.+)$/m);
+  return { name: (nameMatch?.[1] ?? "Modpack Prism/MultiMC").trim(),
+    minecraft, loader, loaderVersion };
+}
+
+export async function installLoaderProfile(cfg: Config, loader: string,
+    minecraft: string, loaderVersion = ""): Promise<string> {
+  if (loader === "fabric") return installFabric(cfg, minecraft, loaderVersion || undefined);
+  if (loader === "quilt") return installQuilt(cfg, minecraft, loaderVersion || undefined);
+  if (loader === "forge" || loader === "neoforge") {
+    if (!loaderVersion) throw new Error(`versao do ${loader} em falta no pack`);
+    return installForgeLike(cfg, loader, minecraft, loaderVersion);
+  }
+  await installVersion(cfg, minecraft);
+  return minecraft;
+}
+
+export interface ImportHooks {
+  installProfile?: (cfg: Config, loader: string, minecraft: string,
+    loaderVersion: string) => Promise<string>;
+  fetchCurseFile?: (projectID: number, fileID: number, modsDir: string) => Promise<string>;
+  baseDir?: string;
+}
+
+async function fetchCurseForgePackFile(projectID: number, fileID: number,
+    modsDir: string): Promise<string> {
+  const key = readCurseForgeKey();
+  if (!key) throw new Error("sem-chave");
+  const res = await fetch(
+    `https://api.curseforge.com/v1/mods/${projectID}/files/${fileID}`,
+    { headers: { "x-api-key": key, "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` } });
+  if (!res.ok) throw new Error(`CurseForge ${res.status}`);
+  const file = (await res.json())?.data;
+  if (!file?.downloadUrl)
+    throw new Error("autor desligou downloads por API");
+  const name = basename(String(file.fileName ?? `${fileID}.jar`));
+  mkdirSync(modsDir, { recursive: true });
+  await download(file.downloadUrl, join(modsDir, name));
+  return name;
+}
+
+/** Escreve entradas (rel -> dados) no perfil, com as regras de seguranca. */
+function writeImportedEntries(dir: string, entries: { rel: string; data: Buffer }[]) {
+  let written = 0, mods = 0;
+  for (const e of entries) {
+    if (!importRelAllowed(e.rel)) continue;
+    const dest = join(dir, ...e.rel.split("/"));
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, e.data);
+    written++;
+    if (/^mods\/[^/]+\.jar$/i.test(e.rel)) mods++;
+  }
+  return { written, mods };
+}
+
+function finishImport(cfg: Config, meta: { name: string; loader: string;
+    loaderVersion: string; minecraft: string; source: string; version?: string },
+    profileId: string, dir: string, stats: any, hooks: ImportHooks) {
+  const record: ProfileRecord = { name: meta.name, version: profileId,
+    loader: meta.loader, minecraft: meta.minecraft, source: meta.source,
+    ...(meta.version ? { modpackVersion: meta.version } : {}) };
+  upsertProfile(cfg, record, hooks.baseDir);
+  writeFileSync(join(dir, "ca-profile.json"), JSON.stringify({
+    ...record, loaderVersion: meta.loaderVersion, importedAt: new Date().toISOString(),
+    ...stats,
+  }, null, 2));
+  return { profile: meta.name, instance: meta.name, profileId,
+    minecraft: meta.minecraft, loader: meta.loader,
+    loaderVersion: meta.loaderVersion, source: meta.source, dir, ...stats };
+}
+
+/** Importar um ficheiro de modpack de outro launcher (.mrpack/.zip). */
+export async function importModpackFile(cfg: Config, path: string,
+    opts: { mcVersion?: string; name?: string } = {}, hooks: ImportHooks = {}) {
+  const buf = readFileSync(path);
+  const entries = unzipEntries(buf);
+  if (entries.length > 30000) throw new Error("pack demasiado grande (demasiados ficheiros)");
+  const names = entries.map((e) => e.name.replace(/\\/g, "/"));
+  const format = detectImportFormat(names);
+  if (format === "modrinth") return installMrpackBuffer(cfg, buf, "", hooks as any);
+  const installProfile = hooks.installProfile ??
+    ((c: Config, loader: string, mc: string, lv: string) =>
+      installLoaderProfile(c, loader, mc, lv));
+
+  if (format === "curseforge") {
+    const manifestEntry = entries.find((e) =>
+      e.name.replace(/\\/g, "/").endsWith("manifest.json"))!;
+    const prefix = manifestEntry.name.replace(/\\/g, "/").slice(0, -"manifest.json".length);
+    const meta = parseCurseForgeManifest(manifestEntry.data.toString("utf8"));
+    const profileId = await installProfile(cfg, meta.loader, meta.minecraft, meta.loaderVersion);
+    const name = modpackInstanceName(opts.name || meta.name,
+      cfg.instances.map((i) => i.name));
+    const dir = profileDir(name, hooks.baseDir);
+    mkdirSync(dir, { recursive: true });
+    const overridesPrefix = `${prefix}${meta.overrides}/`;
+    const stats = writeImportedEntries(dir, entries
+      .filter((e) => e.name.replace(/\\/g, "/").startsWith(overridesPrefix))
+      .map((e) => ({ rel: e.name.replace(/\\/g, "/").slice(overridesPrefix.length),
+        data: e.data })));
+    // Mods referenciados: API oficial CurseForge com a chave do utilizador.
+    let downloaded = 0; const missing: string[] = [];
+    const fetchFile = hooks.fetchCurseFile ?? fetchCurseForgePackFile;
+    for (const f of meta.files) {
+      try { await fetchFile(f.projectID, f.fileID, join(dir, "mods")); downloaded++; }
+      catch { missing.push(`${f.projectID}/${f.fileID}`); }
+    }
+    const result = finishImport(cfg, { name, loader: meta.loader,
+      loaderVersion: meta.loaderVersion, minecraft: meta.minecraft,
+      source: "curseforge", version: meta.version }, profileId, dir,
+      { files: stats.written, modsInOverrides: stats.mods, modsDownloaded: downloaded,
+        modsMissing: missing.length }, hooks);
+    return { ...result, complete: missing.length === 0,
+      note: missing.length === 0
+        ? "Perfil CurseForge importado e ativo. JOGAR arranca este perfil."
+        : `Perfil criado com os overrides, mas faltam ${missing.length} mods do ` +
+          "CurseForge: a API oficial exige a tua chave gratuita " +
+          "(console.curseforge.com, fica so neste PC) ou o autor desligou " +
+          "downloads por API. Cola a chave e importa outra vez, ou mete os " +
+          "jars em mods/ do perfil. Nao esta completo ainda." };
+  }
+
+  if (format === "prism-multimc") {
+    const mmc = entries.find((e) => e.name.replace(/\\/g, "/").endsWith("mmc-pack.json"));
+    const cfgEntry = entries.find((e) => e.name.replace(/\\/g, "/").endsWith("instance.cfg"));
+    if (!mmc) throw new Error("instancia Prism/MultiMC sem mmc-pack.json");
+    const meta = parseMmcPack(mmc.data.toString("utf8"),
+      cfgEntry?.data.toString("utf8") ?? "");
+    const profileId = await installProfile(cfg, meta.loader, meta.minecraft, meta.loaderVersion);
+    const name = modpackInstanceName(opts.name || meta.name,
+      cfg.instances.map((i) => i.name));
+    const dir = profileDir(name, hooks.baseDir);
+    mkdirSync(dir, { recursive: true });
+    const gameRoot = names.find((n) => /(^|\/)\.minecraft\//.test(n)) ? ".minecraft/"
+      : names.find((n) => /(^|\/)minecraft\//.test(n)) ? "minecraft/" : "";
+    const stats = writeImportedEntries(dir, entries
+      .map((e) => ({ name: e.name.replace(/\\/g, "/"), data: e.data }))
+      .filter((e) => gameRoot && e.name.includes(gameRoot))
+      .map((e) => ({ rel: e.name.slice(e.name.indexOf(gameRoot) + gameRoot.length),
+        data: e.data })));
+    const result = finishImport(cfg, { name, loader: meta.loader,
+      loaderVersion: meta.loaderVersion, minecraft: meta.minecraft,
+      source: "prism-multimc" }, profileId, dir,
+      { files: stats.written, mods: stats.mods }, hooks);
+    return { ...result, complete: true,
+      note: "Perfil Prism/MultiMC importado e ativo (mods/config/saves incluidos). JOGAR arranca este perfil." };
+  }
+
+  if (format === "generic") {
+    // Raiz do pack: prefixo antes de mods/ (ou .minecraft/, overrides/).
+    const modsPath = names.find((n) => /(^|\/)mods\/[^/]+\.jar$/i.test(n)) ?? "";
+    let root = modsPath ? modsPath.slice(0, modsPath.toLowerCase().indexOf("mods/")) : "";
+    if (root.endsWith(".minecraft/") || root.endsWith("overrides/")) { /* ok */ }
+    const minecraft = opts.mcVersion ||
+      (basename(path).match(/\d+\.\d+(?:\.\d+)?/)?.[0] ?? "");
+    if (!minecraft) throw new Error(
+      "nao consegui saber a versao do Minecraft deste pack: escolhe a " +
+      "versao no Inicio (ou --mc <versao>) e importa outra vez");
+    const loader = entries.some((e) => /fabric/i.test(e.name)) ? "fabric" : "fabric";
+    const profileId = await installProfile(cfg, loader, minecraft, "");
+    const baseName = opts.name || basename(path).replace(/\.(zip|mrpack)$/i, "");
+    const name = modpackInstanceName(baseName, cfg.instances.map((i) => i.name));
+    const dir = profileDir(name, hooks.baseDir);
+    mkdirSync(dir, { recursive: true });
+    const stats = writeImportedEntries(dir, entries
+      .map((e) => ({ name: e.name.replace(/\\/g, "/"), data: e.data }))
+      .filter((e) => !root || e.name.startsWith(root))
+      .map((e) => ({ rel: root ? e.name.slice(root.length) : e.name, data: e.data })));
+    const result = finishImport(cfg, { name, loader, loaderVersion: "",
+      minecraft, source: "generic-zip" }, profileId, dir,
+      { files: stats.written, mods: stats.mods }, hooks);
+    return { ...result, complete: stats.mods > 0,
+      note: "Perfil importado do zip e ativo. Loader assumido: Fabric " +
+        "(o zip nao dizia). Se o pack era Forge/NeoForge, diz-me a versao " +
+        "que eu ajusto o perfil." };
+  }
+
+  throw new Error("formato nao reconhecido: aceito .mrpack (Modrinth), zip " +
+    "CurseForge (manifest.json), zip Prism/MultiMC e zip com mods/");
+}
+
+/** Importar uma pasta de instancia de outro launcher (ou .minecraft). */
+export async function importProfileFolder(cfg: Config, folder: string,
+    opts: { mcVersion?: string; name?: string } = {}, hooks: ImportHooks = {}) {
+  if (!existsSync(folder) || !statSync(folder).isDirectory())
+    throw new Error(`pasta nao existe: ${folder}`);
+  const rels: string[] = [];
+  const walk = (dir: string, rel: string, depth: number) => {
+    if (depth > 8 || rels.length > 30000) return;
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      const r = rel ? `${rel}/${entry}` : entry;
+      let st: any;
+      try { st = lstatSync(full); } catch { continue; }
+      if (st.isSymbolicLink()) continue;
+      if (st.isDirectory()) {
+        if (!IMPORT_SKIP_DIRS.has(entry.toLowerCase())) walk(full, r, depth + 1);
+      } else rels.push(r);
+    }
+  };
+  walk(folder, "", 0);
+  const format = detectImportFormat(rels);
+  const installProfile = hooks.installProfile ??
+    ((c: Config, loader: string, mc: string, lv: string) =>
+      installLoaderProfile(c, loader, mc, lv));
+  let meta: any = null;
+  let gameRoot = "";
+  if (format === "prism-multimc") {
+    const mmcRel = rels.find((r) => r.endsWith("mmc-pack.json"));
+    const cfgRel = rels.find((r) => r.endsWith("instance.cfg"));
+    if (!mmcRel) throw new Error("pasta Prism/MultiMC sem mmc-pack.json");
+    meta = { ...parseMmcPack(readFileSync(join(folder, mmcRel), "utf8"),
+      cfgRel ? readFileSync(join(folder, cfgRel), "utf8") : ""),
+      source: "prism-multimc" };
+    gameRoot = rels.some((r) => r.startsWith(".minecraft/")) ? ".minecraft/"
+      : rels.some((r) => r.startsWith("minecraft/")) ? "minecraft/" : "";
+  } else if (format === "curseforge") {
+    const manRel = rels.find((r) => r.endsWith("manifest.json"))!;
+    meta = { ...parseCurseForgeManifest(readFileSync(join(folder, manRel), "utf8")),
+      source: "curseforge" };
+    // Pasta de instancia da app CurseForge: os mods ja la estao.
+    gameRoot = manRel.slice(0, -"manifest.json".length);
+  } else if (format === "generic") {
+    const minecraft = opts.mcVersion || "";
+    if (!minecraft) throw new Error(
+      "pasta sem versao conhecida: escolhe a versao no Inicio (ou --mc) e importa outra vez");
+    meta = { name: basename(folder), minecraft, loader: "fabric",
+      loaderVersion: "", source: "folder" };
+    gameRoot = rels.some((r) => r.startsWith(".minecraft/")) ? ".minecraft/" : "";
+  } else {
+    throw new Error("pasta nao reconhecida: esperava instancia Prism/MultiMC, " +
+      "CurseForge ou pasta com mods/");
+  }
+  const profileId = await installProfile(cfg, meta.loader, meta.minecraft,
+    meta.loaderVersion ?? "");
+  const name = modpackInstanceName(opts.name || meta.name,
+    cfg.instances.map((i) => i.name));
+  const dir = profileDir(name, hooks.baseDir);
+  mkdirSync(dir, { recursive: true });
+  let written = 0, mods = 0;
+  for (const rel of rels) {
+    if (gameRoot && !rel.startsWith(gameRoot)) continue;
+    const target = gameRoot ? rel.slice(gameRoot.length) : rel;
+    if (!target || target === "manifest.json" || target === "mmc-pack.json" ||
+        target === "instance.cfg" || !importRelAllowed(target)) continue;
+    const dest = join(dir, ...target.split("/"));
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(join(folder, ...rel.split("/")), dest);
+    written++;
+    if (/^mods\/[^/]+\.jar$/i.test(target)) mods++;
+  }
+  const result = finishImport(cfg, { name, loader: meta.loader,
+    loaderVersion: meta.loaderVersion ?? "", minecraft: meta.minecraft,
+    source: meta.source, version: meta.version }, profileId, dir,
+    { files: written, mods }, hooks);
+  return { ...result, complete: true,
+    note: "Perfil importado da pasta e ativo. A pasta original nao foi alterada." };
+}
+
+
 // --- Otimização por defeito em todos os perfis ---
 // Objetivo: diferença de FPS enorme face ao vanilla. Sem garantia de
 // números: depende do PC. Mods de terceiros open-source via Modrinth,
@@ -1911,6 +2333,8 @@ function state(cfg: Config) {
     suggestedRamMb: suggestRamMb(),
     profiles: installedProfiles(cfg.gameDir),
     instances: cfg.instances,
+    profilesList: listProfiles(cfg),
+    installedApp: appInstallPaths(),
     mods: listMods(instanceGameDir(cfg)),
     caMods: CA_MODS,
     perfMods: PERF_MODS,
@@ -1925,6 +2349,226 @@ function state(cfg: Config) {
     job: { ...job },
   };
 }
+
+
+// ---------- instalacao persistente no PC (2.2.3) ----------
+// Abrir o Launcher descarregado instala-o a serio, sem admin:
+//  Windows: %LOCALAPPDATA%\Programs\C_A-Launcher\C_A-Launcher.exe +
+//    atalhos Ambiente de Trabalho/Menu Iniciar + entrada em
+//    Definicoes > Aplicacoes (desinstalar). Depois relanca da copia
+//    instalada; o ficheiro dos Downloads pode ser apagado.
+//  Linux: ~/.local/share/ca-launcher/C_A-Launcher + .desktop nas
+//    aplicacoes. macOS: ~/Applications/C_A Launcher.app.
+// Abrir um .exe mais novo fora da pasta instalada atualiza a copia
+// instalada no sitio. Os dados (contas, perfis, mods, definicoes) vivem
+// em configDir() e nunca sao tocados pela instalacao/atualizacao.
+// --portable (ou CA_LAUNCHER_PORTABLE=1) nao instala. Se a instalacao
+// falhar, abre portatil na mesma e diz o erro - nunca fica pendurado.
+
+export function appInstallPaths(p = process.platform,
+    env: Record<string, string | undefined> = process.env, home = homedir()) {
+  if (p === "win32") {
+    const local = env.LOCALAPPDATA ?? join(home, "AppData", "Local");
+    const dir = join(local, "Programs", "C_A-Launcher");
+    return { dir, exe: join(dir, "C_A-Launcher.exe"),
+      desktopShortcut: join(home, "Desktop", "C_A Launcher.lnk"),
+      startMenuShortcut: join(env.APPDATA ?? join(home, "AppData", "Roaming"),
+        "Microsoft", "Windows", "Start Menu", "Programs", "C_A Launcher.lnk") };
+  }
+  if (p === "darwin") {
+    const app = join(home, "Applications", "C_A Launcher.app");
+    return { dir: app, exe: join(app, "Contents", "MacOS", "C_A-Launcher"),
+      desktopShortcut: "", startMenuShortcut: "" };
+  }
+  const dir = join(env.XDG_DATA_HOME ?? join(home, ".local", "share"), "ca-launcher");
+  return { dir, exe: join(dir, "C_A-Launcher"),
+    desktopShortcut: join(env.XDG_DATA_HOME ?? join(home, ".local", "share"),
+      "applications", "ca-launcher.desktop"),
+    startMenuShortcut: "" };
+}
+
+export function shouldSelfInstall(opts: { platform?: string; execPath: string;
+    argv1?: string; env?: Record<string, string | undefined>; home?: string;
+    argv?: string[] }): boolean {
+  const env = opts.env ?? process.env;
+  if (env.CA_LAUNCHER_PORTABLE === "1" || env.CA_LAUNCHER_INSTALLED_LAUNCH === "1")
+    return false;
+  if ((opts.argv ?? []).includes("--portable")) return false;
+  if (!opts.argv1 || opts.argv1.endsWith(".ts")) return false; // dev (bun run)
+  const installed = appInstallPaths(opts.platform ?? process.platform, env,
+    opts.home).exe;
+  const norm = (s: string) => s.replace(/\\/g, "/").toLowerCase();
+  if (norm(opts.execPath) === norm(installed)) return false; // ja instalado
+  // Instalacao de sistema (C_A OS / pacote): nao duplicar para a home.
+  if (/^\/(usr|opt|etc)\//.test(opts.execPath)) return false;
+  return true;
+}
+
+export function linuxDesktopEntry(exe: string): string {
+  return `[Desktop Entry]
+Type=Application
+Name=C_A Launcher
+Comment=Launcher de Minecraft - C_A Studios
+Exec="${exe}"
+Terminal=false
+Categories=Game;
+StartupWMClass=C_A Launcher
+`;
+}
+
+export function macInfoPlist(version = VERSION): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>C_A Launcher</string>
+<key>CFBundleDisplayName</key><string>C_A Launcher</string>
+<key>CFBundleIdentifier</key><string>pt.castudios.ca-launcher</string>
+<key>CFBundleVersion</key><string>${version}</string>
+<key>CFBundleShortVersionString</key><string>${version}</string>
+<key>CFBundleExecutable</key><string>C_A-Launcher</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>
+`;
+}
+
+/** Script PowerShell que cria os atalhos .lnk (sem admin). Puro/testavel. */
+export function windowsShortcutScript(exe: string, shortcuts: string[]): string {
+  const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  const lines = ["$ws = New-Object -ComObject WScript.Shell"];
+  for (const lnk of shortcuts) {
+    lines.push(`$s = $ws.CreateShortcut(${q(lnk)})`,
+      `$s.TargetPath = ${q(exe)}`,
+      `$s.WorkingDirectory = ${q(dirname(exe))}`,
+      `$s.Description = 'C_A Launcher - C_A Studios'`,
+      "$s.Save()");
+  }
+  return lines.join("\n");
+}
+
+export function windowsUninstallKey(): string {
+  return "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\C_A-Launcher";
+}
+
+/** Instala/atualiza o programa no PC. Devolve onde ficou. */
+export function installApp(opts: { execPath?: string; platform?: string;
+    env?: Record<string, string | undefined>; home?: string } = {}) {
+  const p = opts.platform ?? process.platform;
+  const env = opts.env ?? process.env;
+  const self = opts.execPath ?? process.execPath;
+  const paths = appInstallPaths(p, env, opts.home);
+  mkdirSync(dirname(paths.exe), { recursive: true });
+  const sameFile = (() => {
+    try {
+      return existsSync(paths.exe) &&
+        statSync(paths.exe).size === statSync(self).size &&
+        createHash("sha256").update(readFileSync(paths.exe)).digest("hex") ===
+        createHash("sha256").update(readFileSync(self)).digest("hex");
+    } catch { return false; }
+  })();
+  if (!sameFile && self.replace(/\\/g, "/").toLowerCase() !==
+      paths.exe.replace(/\\/g, "/").toLowerCase()) {
+    const tmp = `${paths.exe}.tmp-${process.pid}`;
+    copyFileSync(self, tmp);
+    if (statSync(tmp).size !== statSync(self).size)
+      throw new Error("copia instalada ficou incompleta");
+    try { renameSync(tmp, paths.exe); }
+    catch { // destino em uso (versao antiga aberta): guarda ao lado
+      renameSync(tmp, `${paths.exe}.new`);
+      throw new Error("fecha o C_A Launcher aberto e abre outra vez para atualizar");
+    }
+  }
+  try { chmodSync(paths.exe, 0o755); } catch { /* windows */ }
+  const shortcuts: string[] = [];
+  if (p === "win32") {
+    for (const lnk of [paths.desktopShortcut, paths.startMenuShortcut]) {
+      try { mkdirSync(dirname(lnk), { recursive: true }); shortcuts.push(lnk); }
+      catch { /* sem essa pasta, segue */ }
+    }
+    if (shortcuts.length) {
+      const script = join(configDir(), "criar-atalhos.ps1");
+      mkdirSync(configDir(), { recursive: true });
+      writeFileSync(script, windowsShortcutScript(paths.exe, shortcuts));
+      spawnSync("powershell.exe",
+        ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script],
+        { timeout: 30000, windowsHide: true });
+    }
+    const key = windowsUninstallKey();
+    const reg = (name: string, value: string) => spawnSync("reg.exe",
+      ["add", key, "/v", name, "/t", "REG_SZ", "/d", value, "/f"],
+      { timeout: 15000, windowsHide: true });
+    reg("DisplayName", "C_A Launcher");
+    reg("DisplayVersion", VERSION);
+    reg("Publisher", "C_A Studios");
+    reg("InstallLocation", paths.dir);
+    reg("DisplayIcon", paths.exe);
+    reg("UninstallString", `"${paths.exe}" --uninstall-app`);
+    reg("QuietUninstallString", `"${paths.exe}" --uninstall-app`);
+  } else if (p === "darwin") {
+    writeFileSync(join(paths.dir, "Contents", "Info.plist"), macInfoPlist());
+  } else {
+    mkdirSync(dirname(paths.desktopShortcut), { recursive: true });
+    writeFileSync(paths.desktopShortcut, linuxDesktopEntry(paths.exe));
+    try { chmodSync(paths.desktopShortcut, 0o755); } catch { /* */ }
+    shortcuts.push(paths.desktopShortcut);
+  }
+  return { installed: true, version: VERSION, dir: paths.dir, exe: paths.exe,
+    shortcuts, dataDir: configDir(),
+    note: "Launcher instalado no PC (sem admin). Os dados ficam em " +
+      `${configDir()} e nao sao apagados ao atualizar. ` +
+      "O ficheiro descarregado pode ser apagado." };
+}
+
+/** Desinstala o programa + atalhos. Dados so com apagarDados explicito. */
+export function uninstallApp(opts: { apagarDados?: boolean; platform?: string;
+    env?: Record<string, string | undefined>; home?: string } = {}) {
+  const p = opts.platform ?? process.platform;
+  const paths = appInstallPaths(p, opts.env ?? process.env, opts.home);
+  for (const lnk of [paths.desktopShortcut, paths.startMenuShortcut]) {
+    if (lnk) try { rmSync(lnk, { force: true }); } catch { /* */ }
+  }
+  if (p === "win32") {
+    spawnSync("reg.exe", ["delete", windowsUninstallKey(), "/f"],
+      { timeout: 15000, windowsHide: true });
+    // O .exe em execucao nao se apaga a si proprio: apaga apos sair.
+    const child = spawn("cmd.exe", ["/c",
+      `timeout /t 2 /nobreak >nul & rmdir /s /q "${paths.dir}"`],
+      { detached: true, stdio: "ignore", windowsHide: true });
+    child.unref();
+  } else {
+    rmSync(paths.dir, { recursive: true, force: true });
+  }
+  let dataRemoved = false;
+  if (opts.apagarDados) {
+    rmSync(configDir(), { recursive: true, force: true });
+    dataRemoved = true;
+  }
+  return { uninstalled: true, dir: paths.dir, dataRemoved,
+    note: dataRemoved ? "Programa e dados apagados."
+      : `Programa desinstalado. Os dados (contas, perfis, mods) ficaram em ${configDir()}.` };
+}
+
+/** Na abertura da janela: instala/atualiza e relanca da copia instalada.
+ *  Devolve true se relancou (esta copia deve sair). Nunca bloqueia a
+ *  abertura: em erro, avisa na consola e abre portatil. */
+export function maybeSelfInstallAndRelaunch(argv: string[]): boolean {
+  if (!shouldSelfInstall({ execPath: process.execPath,
+      argv1: process.argv[1], argv })) return false;
+  try {
+    console.log("C_A Launcher: a instalar no PC (sem admin, os teus dados ficam)...");
+    const r = installApp();
+    console.log(`Instalado em ${r.exe}. A abrir da copia instalada...`);
+    const child = spawn(r.exe, argv.filter((a) => a !== "--portable"),
+      { detached: true, stdio: "ignore",
+        env: { ...process.env, CA_LAUNCHER_INSTALLED_LAUNCH: "1" } });
+    child.unref();
+    return true;
+  } catch (e: any) {
+    console.error(`Nao consegui instalar no PC (${e?.message ?? e}). ` +
+      "A abrir na mesma (portatil); os dados continuam guardados.");
+    return false;
+  }
+}
+
 
 // ---------- janela nativa (sem HTML) ----------
 
@@ -2109,6 +2753,10 @@ Uso:
   ca-launcher --search <texto> [--type mod|modpack|resourcepack|datapack] [--mc <v>]
   ca-launcher --install-modpack <slug> [--mc <v>]  modpack Modrinth (.mrpack) em instancia propria
   ca-launcher --install-modpack-file <ficheiro.mrpack>
+  ca-launcher --import-modpack <ficheiro.zip|.mrpack> [--mc <v>]  CurseForge/Prism/MultiMC/zip com mods -> perfil persistente
+  ca-launcher --import-profile <pasta> [--mc <v>]   pasta de instancia de outro launcher -> perfil
+  ca-launcher --list-profiles / --create-profile <nome> <versao> / --select-profile <nome> / --delete-profile <nome> [--apagar-ficheiros]
+  ca-launcher --install-app   instala/atualiza o Launcher no PC (sem admin); --uninstall-app [--apagar-dados]; --portable nao instala
   ca-launcher --install-ca-hud   HUD Cao_Atrevido para a versao selecionada
   ca-launcher --host <v>      Fabric + e4mc oficial
   ca-launcher --help
@@ -2121,6 +2769,41 @@ export async function main(argv = process.argv.slice(2)) {
   const cfg = loadConfig();
   if (argv.includes("--help") || argv.includes("-h")) { console.log(HELP); return; }
   if (argv.includes("--version")) { console.log(VERSION); return; }
+  if (argv.includes("--install-app")) {
+    console.log(JSON.stringify(installApp(), null, 2)); return;
+  }
+  if (argv.includes("--uninstall-app")) {
+    console.log(JSON.stringify(uninstallApp(
+      { apagarDados: argv.includes("--apagar-dados") }), null, 2)); return;
+  }
+  if (argv.includes("--list-profiles")) {
+    console.log(JSON.stringify(listProfiles(cfg), null, 2)); return;
+  }
+  if (arg("--create-profile")) {
+    const i = argv.indexOf("--create-profile");
+    const rec = createProfile(cfg, String(argv[i + 1] ?? ""), String(argv[i + 2] ?? ""));
+    console.log(JSON.stringify({ profile: rec, dir: profileDir(rec.name) }, null, 2));
+    return;
+  }
+  if (arg("--select-profile")) {
+    console.log(JSON.stringify(selectProfile(cfg, String(arg("--select-profile"))), null, 2));
+    return;
+  }
+  if (arg("--delete-profile")) {
+    console.log(JSON.stringify(deleteProfile(cfg, String(arg("--delete-profile")),
+      argv.includes("--apagar-ficheiros")), null, 2));
+    return;
+  }
+  if (arg("--import-modpack")) {
+    console.log(JSON.stringify(await importModpackFile(cfg,
+      String(arg("--import-modpack")), { mcVersion: arg("--mc") ?? "" }), null, 2));
+    return;
+  }
+  if (arg("--import-profile")) {
+    console.log(JSON.stringify(await importProfileFolder(cfg,
+      String(arg("--import-profile")), { mcVersion: arg("--mc") ?? "" }), null, 2));
+    return;
+  }
   if (argv.includes("--check")) { console.log(JSON.stringify(state(cfg), null, 2)); return; }
   if (argv.includes("--profiles")) { console.log(JSON.stringify(installedProfiles(cfg.gameDir), null, 2)); return; }
   if (argv.includes("--ca-mods")) { console.log(JSON.stringify(CA_MODS, null, 2)); return; }
@@ -2213,9 +2896,11 @@ export async function main(argv = process.argv.slice(2)) {
     const name = arg("--offline") ?? cfg.activeAccount;
     let optimization: any = null;
     const activeInst = cfg.instances.find((i) => i.name === cfg.activeInstance);
-    if (activeInst?.modpack && version === activeInst.version) {
-      optimization = { skipped: "modpack",
-        note: "Modpack ativo: otimizacao automatica desligada para nao mexer nos mods do pack." };
+    if (activeInst && version === activeInst.version &&
+        (activeInst.modpack || (activeInst.source && activeInst.source !== "manual") ||
+         (activeInst.loader && activeInst.loader !== "fabric" && activeInst.loader !== "vanilla"))) {
+      optimization = { skipped: "perfil-modpack",
+        note: "Perfil de modpack ativo: otimizacao automatica desligada para nao mexer nos mods do pack." };
     } else if (cfg.optimizeByDefault) {
       try {
         optimization = await ensureOptimization(cfg, version);
@@ -2230,7 +2915,9 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(JSON.stringify({ launched: true, version, optimization, ...r }, null, 2));
     return;
   }
-  // Sem argumentos (ou --gui): janela nativa. Nada de HTML/browser/servidor.
+  // Sem argumentos (ou --gui): instala no PC se preciso (2.2.3) e abre a
+  // janela nativa da copia instalada. Nada de HTML/browser/servidor.
+  if (maybeSelfInstallAndRelaunch(argv)) return;
   process.exitCode = await openGui();
 }
 

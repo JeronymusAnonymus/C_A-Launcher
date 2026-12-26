@@ -16,9 +16,9 @@ import sys
 import threading
 import tkinter as tk
 import webbrowser
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
-VERSION = "2.2.2"
+VERSION = "2.2.3"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -147,7 +147,8 @@ class LauncherApp(tk.Tk):
         self.pages = {}
         self.body = ttk.Frame(self)
         self.body.pack(side="right", fill="both", expand=True)
-        for key, label in (("inicio", "Início"), ("versoes", "Versões"),
+        for key, label in (("inicio", "Início"), ("perfis", "Perfis"),
+                           ("versoes", "Versões"),
                            ("servidores", "Servidores"), ("mods", "Mods"),
                            ("definicoes", "Definições")):
             ttk.Button(side, text=label, style="Nav.TButton",
@@ -161,6 +162,7 @@ class LauncherApp(tk.Tk):
         ttk.Label(self.body, textvariable=self.status,
                   style="Muted.TLabel").pack(side="bottom", anchor="w", padx=18, pady=6)
         self._page_inicio()
+        self._page_perfis()
         self._page_versoes()
         self._page_servidores()
         self._page_mods()
@@ -194,7 +196,7 @@ class LauncherApp(tk.Tk):
         ttk.Button(row2, text="Instalar Fabric", command=lambda: self.install(True)).pack(side="left", padx=3)
         ttk.Button(row2, text="Otimizar", command=self.optimize).pack(side="left", padx=3)
         row3 = ttk.Frame(p); row3.pack(anchor="w", pady=4)
-        ttk.Label(row3, text="Instância:").pack(side="left")
+        ttk.Label(row3, text="Perfil:").pack(side="left")
         self.instance = ttk.Combobox(row3, width=28, state="readonly")
         self.instance.pack(side="left", padx=8)
         self.instance.bind("<<ComboboxSelected>>", lambda _e: self.pick_instance())
@@ -209,6 +211,48 @@ class LauncherApp(tk.Tk):
         ttk.Label(p, text="Offline: singleplayer, LAN e servidores offline. "
                           "Servidores premium exigem conta que possui o jogo.",
                   style="Muted.TLabel").pack(anchor="w")
+
+    def _page_perfis(self):
+        p = self.pages["perfis"]
+        ttk.Label(p, text="Perfis (modpacks guardados no PC)",
+                  style="H.TLabel").pack(anchor="w")
+        ttk.Label(p, text="Cada perfil tem mods, config e mundos próprios e "
+                          "fica guardado mesmo ao fechar o Launcher. Importa "
+                          "modpacks descarregados de outros launchers: "
+                          "Modrinth (.mrpack), CurseForge (.zip), Prism/"
+                          "MultiMC (.zip ou pasta) ou zip com mods/.",
+                  style="Muted.TLabel", wraplength=640).pack(anchor="w", pady=(4, 10))
+        self.profiles = ttk.Treeview(
+            p, columns=("nome", "mc", "loader", "origem"), show="headings", height=9)
+        for col, label, width in (("nome", "Perfil", 260), ("mc", "Minecraft", 110),
+                                  ("loader", "Loader", 110), ("origem", "Origem", 160)):
+            self.profiles.heading(col, text=label)
+            self.profiles.column(col, width=width)
+        self.profiles.pack(fill="both", expand=True, pady=6)
+        row = ttk.Frame(p); row.pack(anchor="w", pady=4)
+        ttk.Button(row, text="Importar modpack (ficheiro)…",
+                   command=self.import_modpack_file).pack(side="left", padx=3)
+        ttk.Button(row, text="Importar pasta de outro launcher…",
+                   command=self.import_profile_folder).pack(side="left", padx=3)
+        ttk.Button(row, text="Usar perfil selecionado",
+                   command=self.use_profile).pack(side="left", padx=3)
+        ttk.Button(row, text="Apagar perfil",
+                   command=self.delete_profile).pack(side="left", padx=3)
+        row2 = ttk.Frame(p); row2.pack(anchor="w", pady=8)
+        ttk.Label(row2, text="Novo perfil:").pack(side="left")
+        self.new_profile_name = ttk.Entry(row2, width=24)
+        self.new_profile_name.pack(side="left", padx=6)
+        ttk.Label(row2, text="Versão:").pack(side="left")
+        self.new_profile_version = ttk.Entry(row2, width=16)
+        self.new_profile_version.pack(side="left", padx=6)
+        ttk.Button(row2, text="Criar perfil",
+                   command=self.create_profile).pack(side="left", padx=3)
+        ttk.Label(p, text="CurseForge: os mods do manifest descarregam pela API "
+                          "oficial com a tua chave gratuita (console.curseforge.com). "
+                          "Sem chave, o perfil é criado com os overrides e o "
+                          "Launcher diz quantos mods faltam — não finge completo.",
+                  style="Muted.TLabel", wraplength=640).pack(anchor="w", pady=8)
+
 
     def _page_versoes(self):
         p = self.pages["versoes"]
@@ -366,6 +410,12 @@ class LauncherApp(tk.Tk):
             self.instance["values"] = names
             self.instance.set(cfg.get("activeInstance") or "Principal")
             self._instances = instances
+            self.profiles.delete(*self.profiles.get_children())
+            for prof in cfg.get("instances", []):
+                mark = "● " if prof.get("name") == cfg.get("activeInstance") else ""
+                self.profiles.insert("", "end", values=(
+                    mark + prof.get("name", ""), prof.get("minecraft", ""),
+                    prof.get("loader", ""), prof.get("source", "modrinth")))
             self.mods.delete(0, "end")
             for mod in self.state.get("mods", []):
                 name = mod.get("file") or mod.get("name") or str(mod)
@@ -493,6 +543,82 @@ class LauncherApp(tk.Tk):
                 self._save({"activeInstance": name,
                             "selectedVersion": inst.get("version", "")})
                 return
+
+    def _selected_profile(self):
+        sel = self.profiles.selection()
+        if not sel:
+            return ""
+        return self.profiles.item(sel[0], "values")[0].replace("● ", "", 1)
+
+    def _mc_hint(self):
+        match = re.search(r"\d+\.\d+(?:\.\d+)?", self.version.get() or "")
+        return match.group(0) if match else ""
+
+    def _import_done(self, result):
+        note = (result or {}).get("note", "")
+        if note:
+            messagebox.showinfo("C_A Launcher", note)
+        self.refresh()
+
+    def import_modpack_file(self):
+        path = filedialog.askopenfilename(
+            title="Modpack de outro launcher",
+            filetypes=[("Modpacks", "*.mrpack *.zip"), ("Todos", "*.*")])
+        if not path:
+            return
+        args = ["--import-modpack", path]
+        if self._mc_hint():
+            args += ["--mc", self._mc_hint()]
+        self.run_async("A importar modpack",
+                       lambda: self.engine.call(*args, timeout=3600),
+                       self._import_done)
+
+    def import_profile_folder(self):
+        path = filedialog.askdirectory(
+            title="Pasta da instância (Prism/MultiMC/CurseForge/.minecraft)")
+        if not path:
+            return
+        args = ["--import-profile", path]
+        if self._mc_hint():
+            args += ["--mc", self._mc_hint()]
+        self.run_async("A importar perfil",
+                       lambda: self.engine.call(*args, timeout=3600),
+                       self._import_done)
+
+    def create_profile(self):
+        name = self.new_profile_name.get().strip()
+        version = self.new_profile_version.get().strip() or self.version.get().strip()
+        if not name or not version:
+            messagebox.showinfo("C_A Launcher",
+                                "Escreve o nome do perfil e a versão.")
+            return
+        self.run_async("Perfil", lambda: self.engine.call(
+            "--create-profile", name, version), lambda _r: self.refresh())
+
+    def use_profile(self):
+        name = self._selected_profile()
+        if name:
+            self.run_async("Perfil", lambda: self.engine.call(
+                "--select-profile", name), lambda _r: self.refresh())
+
+    def delete_profile(self):
+        name = self._selected_profile()
+        if not name:
+            return
+        apagar = messagebox.askyesnocancel(
+            "C_A Launcher",
+            "Apagar o perfil " + name + "?\n\n"
+            "Sim = apaga também os ficheiros (mods/mundos do perfil).\n"
+            "Não = tira da lista e guarda os ficheiros.\n"
+            "Cancelar = não faz nada.")
+        if apagar is None:
+            return
+        args = ["--delete-profile", name]
+        if apagar:
+            args.append("--apagar-ficheiros")
+        self.run_async("Perfil", lambda: self.engine.call(*args),
+                       lambda _r: self.refresh())
+
 
     def search_mods(self):
         query = self.mod_query.get().strip()
