@@ -2,7 +2,7 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (2.2.4), sem HTML, Liquid Glass transparente**: janela própria de desktop
+**Aplicação nativa normal (2.2.5), sem HTML, Liquid Glass transparente**: janela própria de desktop
 (Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
 Perfis / Versões / Servidores / Mods / Definições, botão **JOGAR**) — não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
@@ -12,14 +12,23 @@ Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; 
 
 ## ⬇️ Descarregar
 
-- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.4/C_A-Launcher-windows-x64.exe
-- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.4/C_A-Launcher-linux-x64
-- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.4/C_A-Launcher-macos-arm64
-- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.4/C_A-Launcher-macos-x64
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.5/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.5/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.5/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.5/C_A-Launcher-macos-x64
 - Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
 
 No Windows não é preciso instalar Python: o Python+Tkinter vai embutido dentro do .exe e é extraído só para a pasta do Launcher na primeira abertura (não instala nada no sistema, não descarrega nada). Binários sem assinatura: o SmartScreen pode
 avisar — "Mais informações" → "Executar mesmo assim".
+
+**2.2.5 — HUD 26.3 + HUD obrigatório por defeito**: jar HUD próprio para
+**Minecraft 26.3** (fonte `mods/cao-atrevido-hud/src26_3/`, API diferente da
+26.4; vai embutido no Launcher) e o HUD Cao_Atrevido **entra sozinho em
+todos os perfis Fabric/Quilt ao jogar** (criados, importados ou modpacks):
+jar certo da versão sempre ativo, reativa se estiver desativado, remove
+jars de outras versões, garante a Fabric API e **não dá para desligar**
+(botão de desativar recusa). Vanilla/Forge/NeoForge não carregam mods
+Fabric, por isso aí não entra. Falha de rede não bloqueia o arranque.
 
 **2.2.4 — Abas + HUD corrigido + auto-update ao abrir**: navegação lateral com ícones, aba ativa visível, Ctrl+1…6 e última aba guardada; HUD corrigido para 1.20.1, 1.21.8, 1.21.10 e 1.21.11 (matrix republica os jars); ao abrir (fechar e abrir chega) o Launcher procura versão nova no GitHub, descarrega, verifica SHA-256, instala por cima sem apagar contas/perfis e relança atualizado — sem rede abre na mesma; desligável em Definições.
 

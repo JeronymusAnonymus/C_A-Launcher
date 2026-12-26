@@ -18,7 +18,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
-VERSION = "2.2.4"
+VERSION = "2.2.5"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")

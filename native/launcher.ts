@@ -12,12 +12,13 @@ import { join, dirname, delimiter, basename } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync, deflateSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
+import { CA_HUD_263_JAR_B64, CA_HUD_263_JAR_NAME } from "./ca-hud-jar-263.ts";
 import { PY_WIN_B64_1 } from "./python-win-1.ts";
 import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "2.2.4";
+export const VERSION = "2.2.5";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -941,6 +942,7 @@ export const CA_HUD_BUILDS = [
   { mc: "1.21.8", range: ">=1.21.5 <1.21.9" },
   { mc: "1.21.10", range: ">=1.21.9 <1.21.11" },
   { mc: "1.21.11", range: ">=1.21.11 <1.22-" },
+  { mc: "26.3", range: "~26.3", embedded: true },
   { mc: "26.4", range: "~26.4" },
 ] as const;
 export function caHudBuildFor(mcVersion: string) {
@@ -954,16 +956,90 @@ export function caHudJarName(mc: string): string {
   return `cao-atrevido-hud-${CA_HUD_VERSION}+mc${mc}.jar`;
 }
 
+/**
+ * HUD Cao_Atrevido OBRIGATORIO (2.2.5, pedido do Miguel: "por defeito em
+ * todos, sem dar para desligar"). Garante o jar certo da versao, ATIVO, no
+ * mods/ do perfil: reativa se estiver .disabled, remove jars HUD de outras
+ * versoes, descarrega da Release se faltar e garante a Fabric API.
+ * So Fabric/Quilt carregam mods Fabric: vanilla/Forge/NeoForge nao podem
+ * correr o HUD (skipped honesto). Falha de rede nao bloqueia o arranque:
+ * devolve { ok:false, error } e o jogo abre na mesma.
+ */
+export async function ensureCaHudMandatory(cfg: Config, opts: {
+    mc: string; gameDir?: string; loader?: string;
+    fetchFile?: (url: string, dest: string) => Promise<void>;
+  }) {
+  const mc = opts.mc;
+  const build = caHudBuildFor(mc);
+  if (!build) return { ok: false, skipped: "sem-build", mc,
+    note: `Sem jar HUD para Minecraft ${mc}.` };
+  const loader = String(opts.loader ?? "").toLowerCase();
+  if (loader && loader !== "fabric" && loader !== "quilt")
+    return { ok: false, skipped: "loader", mc, loader,
+      note: `HUD e mod Fabric: perfil ${loader} nao o consegue carregar.` };
+  const modsDir = join(opts.gameDir ?? instanceGameDir(cfg), "mods");
+  mkdirSync(modsDir, { recursive: true });
+  const embeddedB64 = build.mc === "26.3" ? CA_HUD_263_JAR_B64
+    : ("embedded" in build && build.embedded) ? CA_HUD_JAR_B64 : null;
+  const file = build.mc === "26.3" ? CA_HUD_263_JAR_NAME
+    : embeddedB64 ? CA_HUD_JAR_NAME : caHudJarName(build.mc);
+  const dest = join(modsDir, file);
+  try {
+    let source = "ja-estava";
+    if (existsSync(dest) && statSync(dest).size > 0) {
+      // jar certo ja ativo: fica (obrigatorio, nao se desliga)
+    } else if (existsSync(`${dest}.disabled`)) {
+      renameSync(`${dest}.disabled`, dest); // reativa: sem desligar
+      source = "reativado";
+    } else if (embeddedB64) {
+      writeFileSync(dest, Buffer.from(embeddedB64, "base64"));
+      source = "embutido";
+    } else {
+      const fetchFile = opts.fetchFile ?? ((url: string, d: string) => download(url, d));
+      await fetchFile(`${CA_HUD_RELEASE}/${file}`, dest);
+      source = "release";
+    }
+    // Remove jars HUD de outras versoes (ativos ou nao) p/ nao rebentar.
+    for (const f of readdirSync(modsDir))
+      if (f !== file && /^cao-atrevido-hud-.*\.jar(\.disabled)?$/.test(f))
+        rmSync(join(modsDir, f), { force: true });
+    // Fabric API e dependencia do HUD: garante se faltar (sem bloquear).
+    let api = "ja-estava";
+    const hasApi = readdirSync(modsDir).some((f) => /^fabric-api.*\.jar$/.test(f));
+    if (!hasApi) {
+      try {
+        const apiFile = await resolvePerfMod("fabric-api", mc);
+        if (!apiFile) throw new Error(`sem Fabric API para ${mc} no Modrinth`);
+        const fetchFile = opts.fetchFile ??
+          ((url: string, d: string) => download(url, d, apiFile.sha1));
+        await fetchFile(apiFile.url, join(modsDir, apiFile.filename));
+        api = apiFile.filename;
+      } catch (e: any) { api = `falhou: ${e?.message ?? e}`; }
+    }
+    return { ok: true, mandatory: true, path: dest, file, mc, build: build.mc, source, api };
+  } catch (e: any) {
+    return { ok: false, mandatory: true, mc, build: build.mc, file,
+      error: String(e?.message ?? e),
+      note: "HUD obrigatorio nao entrou desta vez (rede/Release?); o jogo abre na mesma e tenta outra vez no proximo arranque." };
+  }
+}
+
 export async function launchGame(cfg: Config, versionId: string, accountName: string, instanceName?: string, dryRun = false, serverAddress?: string) {
   const profile = loadProfile(cfg.gameDir, versionId);
   const java = await ensureJava(cfg, profile);
   const mc = mcVersionOf(versionId);
+  const inst = cfg.instances.find((i) => i.name === (instanceName ?? cfg.activeInstance));
+  const loader = inst?.loader ||
+    (/fabric/i.test(versionId) ? "fabric" : /quilt/i.test(versionId) ? "quilt"
+     : /neoforge/i.test(versionId) ? "neoforge" : /forge/i.test(versionId) ? "forge" : "vanilla");
+  const hud = await ensureCaHudMandatory(cfg,
+    { mc, gameDir: instanceGameDir(cfg, instanceName), loader });
   const quarantined = quarantineIncompatibleMods(
     join(instanceGameDir(cfg, instanceName), "mods"), mc, java.major);
   try { applyOptionsProfile(instanceGameDir(cfg, instanceName), cfg.fpsPreset); } catch { /* non-fatal */ }
   const cmd = buildLaunchCommand(cfg, versionId, accountName, instanceName, serverAddress);
   const argv = [...cmd.jvmArgs, cmd.mainClass, ...cmd.gameArgs];
-  if (dryRun) return { java: java.path, javaVersion: java.version, quarantined, argv, gameDir: cmd.gameDir };
+  if (dryRun) return { java: java.path, javaVersion: java.version, hud, quarantined, argv, gameDir: cmd.gameDir };
   mkdirSync(configDir(), { recursive: true });
   const logPath = join(configDir(), "game.log");
   const log = createWriteStream(logPath, { flags: "a" });
@@ -971,7 +1047,7 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
   const child = spawn(java.path, argv, { cwd: cmd.gameDir, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   child.stdout?.pipe(log); child.stderr?.pipe(log);
   child.unref();
-  return { java: java.path, javaVersion: java.version, quarantined, argv, gameDir: cmd.gameDir, pid: child.pid, logPath };
+  return { java: java.path, javaVersion: java.version, hud, quarantined, argv, gameDir: cmd.gameDir, pid: child.pid, logPath };
 }
 
 // ---------- mods & C_A exclusive content ----------
@@ -987,6 +1063,9 @@ export function listMods(gameDir: string) {
 
 export function toggleMod(gameDir: string, file: string): void {
   const safe = file.split(/[\\/]/).pop()!;
+  // HUD Cao_Atrevido e obrigatorio (pedido do Miguel): nao da para desligar.
+  if (/^cao-atrevido-hud-.*\.jar$/.test(safe) || safe === "cao-atrevido-hud")
+    throw new Error("O HUD Cao_Atrevido e obrigatorio no C_A Launcher e nao da para desligar.");
   const dir = join(gameDir, "mods");
   if (safe.endsWith(".jar.disabled")) renameSync(join(dir, safe), join(dir, safe.replace(/\.disabled$/, "")));
   else if (safe.endsWith(".jar")) renameSync(join(dir, safe), join(dir, `${safe}.disabled`));
@@ -995,7 +1074,7 @@ export function toggleMod(gameDir: string, file: string): void {
 
 export const CA_MODS = [
   { id: "cao-atrevido-hud", name: "★ Cao_Atrevido Ecrã Inicial + HUD + Capa (mod in-game)", kind: "fabric-mod",
-    description: "Mod Fabric multi-versao (1.20.1-1.21.11 e 26.4/26.4.1, jar certo por versao) Cao_Atrevido: ecrã inicial C_A com wallpaper rotativo (5 temas) dentro do jogo (F7 volta ao clássico), HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde, capa personalizada desenhada no separador Criar. Requer Fabric + Fabric API (FPS Boost instala)." },
+    description: "Mod Fabric multi-versao OBRIGATORIO (1.20.1-1.21.11, 26.3 e 26.4/26.4.1, jar certo por versao, entra sozinho em todos os perfis Fabric/Quilt e nao da para desligar) Cao_Atrevido: ecrã inicial C_A com wallpaper rotativo (5 temas) dentro do jogo (F7 volta ao clássico), HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde, capa personalizada desenhada no separador Criar. Requer Fabric + Fabric API (FPS Boost instala)." },
   { id: "cao-hud-datapack", name: "★ Cao_Atrevido Coordenadas (datapack)", kind: "datapack",
     description: "Datapack Cao_Atrevido sem mods: /function cao_hud:coords mostra XYZ, boas-vindas douradas. Para vanilla/servidores." },
   { id: "ca-starter", name: "★ C_A Starter Pack", kind: "datapack",
@@ -1052,9 +1131,10 @@ export function installCaMod(cfg: Config, id: string, world?: string): string {
       "Nao foi instalado para nao rebentar o arranque (Incompatible mods).");
     if (!("embedded" in build && build.embedded)) throw new Error(
       `HUD para ${mc} descarrega da Release (usa --install-ca-hud).`);
-    const dest = join(gameDir, "mods", CA_HUD_JAR_NAME);
+    const is263 = build.mc === "26.3";
+    const dest = join(gameDir, "mods", is263 ? CA_HUD_263_JAR_NAME : CA_HUD_JAR_NAME);
     mkdirSync(dirname(dest), { recursive: true });
-    writeFileSync(dest, Buffer.from(CA_HUD_JAR_B64, "base64"));
+    writeFileSync(dest, Buffer.from(is263 ? CA_HUD_263_JAR_B64 : CA_HUD_JAR_B64, "base64"));
     return dest;
   }
   const zip = zipStore(caModFiles(id));
@@ -1071,33 +1151,14 @@ export function installCaMod(cfg: Config, id: string, world?: string): string {
   return dest;
 }
 
-/** HUD para a versao selecionada: jar embutido (1.21.4) ou Release oficial. */
+/** HUD para a versao selecionada (obrigatorio: mesmo caminho do arranque). */
 export async function installCaHud(cfg: Config) {
   const mc = mcVersionOf(cfg.selectedVersion || "1.21.4");
-  const build = caHudBuildFor(mc);
-  if (!build) throw new Error(
-    `Sem jar HUD para Minecraft ${mc} (builds: ${CA_HUD_BUILDS.map((b) => b.mc).join(", ")}). ` +
-    "O datapack HUD funciona em qualquer versao.");
-  const modsDir = join(instanceGameDir(cfg), "mods");
-  mkdirSync(modsDir, { recursive: true });
-  // Remove jars HUD de outras versoes para nao rebentar o arranque.
-  for (const f of readdirSync(modsDir))
-    if (/^cao-atrevido-hud-.*\.jar(\.disabled)?$/.test(f))
-      rmSync(join(modsDir, f), { force: true });
-  if ("embedded" in build && build.embedded) {
-    const dest = join(modsDir, CA_HUD_JAR_NAME);
-    writeFileSync(dest, Buffer.from(CA_HUD_JAR_B64, "base64"));
-    return { path: dest, mc, build: build.mc, source: "embutido" };
-  }
-  const file = caHudJarName(build.mc);
-  const dest = join(modsDir, file);
-  try {
-    await download(`${CA_HUD_RELEASE}/${file}`, dest);
-  } catch (e: any) {
-    throw new Error(`HUD ${build.mc} ainda nao esta na Release hud-v${CA_HUD_VERSION} ` +
-      `(workflow hud-matrix por correr?): ${e?.message ?? e}`);
-  }
-  return { path: dest, mc, build: build.mc, source: "release" };
+  const inst = cfg.instances.find((i) => i.name === cfg.activeInstance);
+  const r = await ensureCaHudMandatory(cfg, { mc, loader: inst?.loader || "fabric" });
+  if (!r.ok) throw new Error(r.note ?? r.error ??
+    `Sem jar HUD para Minecraft ${mc} (builds: ${CA_HUD_BUILDS.map((b) => b.mc).join(", ")}).`);
+  return r;
 }
 
 export function listWorlds(gameDir: string): string[] {

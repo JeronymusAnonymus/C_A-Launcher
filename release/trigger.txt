@@ -1,1 +1,1 @@
-release 2.2.4 launcher abas hud auto-update ao abrir 2026-12-26
+release 2.2.5 hud 26.3 obrigatorio por defeito sem desligar 2026-12-26

@@ -9,10 +9,14 @@ plugins {
 // Multi-versao:
 //  1.20/1.21 (Yarn): -Pmc_version=1.21.8 -Pyarn_version=1.21.8+build.1
 //    -Pfabric_api_version=0.136.1+1.21.8 -Pjava_version=21 -Pmc_range="~1.21.8"
-//  26.x (sem Yarn, nomes Mojang, Java 25, fonte em src26/):
-//    -Pmc_version=26.4 -Pyarn_version=none
-//    -Pfabric_api_version=0.169.4+26.4 -Ploader_version=0.20.1
-//    -Pjava_version=25 -Pmc_range="~26.4"
+//  26.x (sem Yarn, nomes Mojang, Java 25):
+//    26.4: fonte src26/  -Pmc_version=26.4 -Pyarn_version=none
+//      -Pfabric_api_version=0.169.4+26.4 -Ploader_version=0.20.1
+//      -Pjava_version=25 -Pmc_range="~26.4"
+//    26.3: fonte src26_3/ (API difere: HUD recebe DeltaTracker e os
+//      ecras recebem mouseX/mouseY/partialTick) -Pmc_version=26.3
+//      -Pyarn_version=none -Pfabric_api_version=0.169.4+26.3
+//      -Ploader_version=0.20.1 -Pjava_version=25 -Pmc_range="~26.3"
 // java_version = alvo do jar (17/21/25); o build corre sempre em JDK 25.
 def mcVersion = findProperty('mc_version') ?: '1.21.4'
 def yarnVersion = findProperty('yarn_version') ?: '1.21.4+build.8'
@@ -42,7 +46,7 @@ dependencies {
 }
 sourceSets {
     main {
-        java.srcDirs = [mojmap ? 'src26/main/java' : 'src/main/java']
+        java.srcDirs = [mojmap ? (mcVersion == '26.3' ? 'src26_3/main/java' : 'src26/main/java') : 'src/main/java']
         resources.srcDirs = ['src/main/resources']
         if (mcVersion == '1.20.1') {
             // getSkinTextures/SkinTextures nao existem em 1.20.1: sem mixin da capa
