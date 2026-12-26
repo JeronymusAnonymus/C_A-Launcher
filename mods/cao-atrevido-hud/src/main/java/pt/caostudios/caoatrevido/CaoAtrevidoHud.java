@@ -203,7 +203,7 @@ public class CaoAtrevidoHud implements ClientModInitializer {
             "★ Cao_Atrevido",
             "FPS: " + client.getCurrentFps() + "   CPS: " + clicks.size(),
             String.format("XYZ: %.1f / %.1f / %.1f", player.getX(), player.getY(), player.getZ()),
-            "Direção: " + player.getHorizontalFacing().getName() + "   Bioma: " + biome,
+            "Direção: " + player.getHorizontalFacing().name().toLowerCase(java.util.Locale.ROOT) + "   Bioma: " + biome,
             "Sprint: " + (toggleSprint ? "ON (V)" : "OFF (V)") + "   Zoom: C",
         };
         int w = 0;
