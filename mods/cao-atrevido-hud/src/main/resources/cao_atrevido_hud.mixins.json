@@ -3,9 +3,10 @@
   "package": "pt.caostudios.caoatrevido.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "AbstractClientPlayerMixin",
     "GameRendererMixin",
-    "MinecraftClientMixin",
-    "AbstractClientPlayerMixin"
+    "CameraMixin",
+    "MinecraftClientMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -63,9 +63,15 @@ processResources {
         expand version: project.version, mc_range: mcRange, java_version: javaVersion
     }
     filesMatching('cao_atrevido_hud.mixins.json') {
+        // NOTA: no mixins.json os mixins removiveis (AbstractClientPlayerMixin
+        // no 1.20.1, CameraMixin no 26.x) NAO podem ser a ultima linha da
+        // lista, senao sobra uma virgula pendurada e o JSON fica invalido.
         filter { line ->
             def out = line.replace('JAVA_21', "JAVA_${javaVersion}")
             if (mojmap) out = out.replace('MinecraftClientMixin', 'MinecraftMixin')
+            // 26.x: o zoom ja vive no GameRendererMixin do src26 (Camera);
+            // o CameraMixin novo e so para as versoes Yarn.
+            if (mojmap && out.contains('CameraMixin')) return null
             if (mcVersion == '1.20.1' && out.contains('AbstractClientPlayerMixin')) return null
             out
         }

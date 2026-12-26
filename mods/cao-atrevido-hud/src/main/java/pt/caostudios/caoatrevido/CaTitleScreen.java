@@ -63,7 +63,12 @@ public class CaTitleScreen extends Screen {
             .dimensions(10, this.height - 32, 132, 22).build());
     }
 
-    @Override
+    // SEM @Override de propósito: em 1.20.1 o Screen só tem
+    // renderBackground(DrawContext) — esta assinatura de 4 args só existe
+    // de 1.20.2 em diante, e o @Override fazia o 1.20.1 nem compilar.
+    // Nas versões novas continua a ser o override normal; em 1.20.1 o
+    // fundo clássico é desenhado mas o wallpaper opaco de render()
+    // cobre-o todo.
     public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
         // fundo próprio C_A desenhado em render(); sem panorama clássico
     }

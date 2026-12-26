@@ -18,7 +18,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
-VERSION = "2.2.3"
+VERSION = "2.2.4"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -116,6 +116,10 @@ class LauncherApp(tk.Tk):
         style.configure("Nav.TButton", background=PANEL, font=FONT_SMALL,
                         padding=(8, 4), anchor="w")
         style.map("Nav.TButton", background=[("active", CARD)])
+        style.configure("NavActive.TButton", background=ACCENT,
+                        foreground="#06283d", font=("Segoe UI", 9, "bold"),
+                        padding=(8, 4), anchor="w")
+        style.map("NavActive.TButton", background=[("active", ACCENT)])
         style.configure("Play.TButton", background=GREEN, foreground="#06281a",
                         font=("Segoe UI", 13, "bold"), padding=(22, 7))
         style.map("Play.TButton", background=[("active", "#45d98a")])
@@ -145,17 +149,27 @@ class LauncherApp(tk.Tk):
         ttk.Label(side, text="Launcher " + VERSION, style="Muted.TLabel",
                   background=PANEL).pack(anchor="w", padx=14, pady=(0, 12))
         self.pages = {}
+        self.nav_buttons = {}
+        self.current_tab = "inicio"
+        self._tab_loaded = False
         self.body = ttk.Frame(self)
         self.body.pack(side="right", fill="both", expand=True)
-        for key, label in (("inicio", "Início"), ("perfis", "Perfis"),
-                           ("versoes", "Versões"),
-                           ("servidores", "Servidores"), ("mods", "Mods"),
-                           ("definicoes", "Definições")):
-            ttk.Button(side, text=label, style="Nav.TButton",
-                       command=lambda k=key: self.show(k)).pack(
-                           fill="x", padx=10, pady=2)
+        tabs = (("inicio", "⌂  Início"), ("perfis", "▦  Perfis"),
+                ("versoes", "⬇  Versões"),
+                ("servidores", "◉  Servidores"), ("mods", "✦  Mods"),
+                ("definicoes", "⚙  Definições"))
+        for i, (key, label) in enumerate(tabs, start=1):
+            btn = ttk.Button(side, text=label, style="Nav.TButton",
+                             command=lambda k=key: self.show(k))
+            btn.pack(fill="x", padx=10, pady=2)
+            self.nav_buttons[key] = btn
+            self.bind_all("<Control-Key-%d>" % i,
+                          lambda _e, k=key: self.show(k))
             frame = ttk.Frame(self.body, padding=18)
             self.pages[key] = frame
+        ttk.Label(side, text="Ctrl+1…6 muda de aba.",
+                  style="Muted.TLabel", background=PANEL).pack(
+                      anchor="w", padx=14, pady=(10, 0))
         ttk.Label(side, text="Liquid Glass.\nJanela nativa, sem HTML.", style="Muted.TLabel",
                   background=PANEL).pack(side="bottom", anchor="w", padx=14, pady=12)
         self.status = tk.StringVar(value="A carregar…")
@@ -170,9 +184,27 @@ class LauncherApp(tk.Tk):
         self.show("inicio")
 
     def show(self, key):
+        if key not in self.pages:
+            key = "inicio"
+        self.current_tab = key
         for frame in self.pages.values():
             frame.pack_forget()
         self.pages[key].pack(fill="both", expand=True)
+        for tab_key, btn in self.nav_buttons.items():
+            btn.configure(style="NavActive.TButton" if tab_key == key
+                          else "Nav.TButton")
+        # Guarda a ultima aba (so depois de carregar, para nao
+        # sobrescrever a guardada com o arranque).
+        if getattr(self, "_tab_loaded", False):
+            threading.Thread(target=self._save_tab, args=(key,),
+                             daemon=True).start()
+
+    def _save_tab(self, key):
+        try:
+            self.engine.call("--set-config", json.dumps({"lastTab": key}),
+                             timeout=30)
+        except Exception:
+            pass
 
     # ---------- páginas ----------
     def _page_inicio(self):
@@ -333,6 +365,14 @@ class LauncherApp(tk.Tk):
         self.preset = ttk.Combobox(p, values=["qualidade", "equilibrado", "fps-maximo"],
                                    state="readonly", width=20)
         self.preset.pack(anchor="w", pady=4)
+        self.auto_update_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(
+            p, text="Atualizar o Launcher sozinho ao abrir "
+                    "(fechar e abrir chega)",
+            variable=self.auto_update_var).pack(anchor="w", pady=(14, 2))
+        ttk.Label(p, text="Versão atual: " + VERSION +
+                  ". Sem rede, abre na mesma com esta versão.",
+                  style="Muted.TLabel").pack(anchor="w")
         self.glass_var = tk.BooleanVar(value=True)
         ttk.Checkbutton(p, text="Liquid Glass transparente (vidro)",
                         variable=self.glass_var,
@@ -394,6 +434,10 @@ class LauncherApp(tk.Tk):
             self.ram.set(int(cfg.get("ramMb", 4096)))
             self.optimize_var.set(bool(cfg.get("optimizeByDefault", True)))
             self.preset.set(cfg.get("fpsPreset", "equilibrado"))
+            self.auto_update_var.set(cfg.get("autoUpdate", True) is not False)
+            if not self._tab_loaded:
+                self._tab_loaded = True
+                self.show(cfg.get("lastTab", "inicio"))
             self.glass_var.set(cfg.get("glassEnabled", True) is not False)
             try:
                 self.glass_scale.set(int(round(float(
@@ -664,6 +708,8 @@ class LauncherApp(tk.Tk):
                     "fpsPreset": self.preset.get() or "equilibrado",
                     "activeAccount": self.account.get(),
                     "selectedVersion": self.version.get(),
+                    "autoUpdate": bool(self.auto_update_var.get()),
+                    "lastTab": self.current_tab,
                     "glassEnabled": bool(self.glass_var.get()),
                     "glassOpacity": int(self.glass_scale.get()) / 100.0})
 

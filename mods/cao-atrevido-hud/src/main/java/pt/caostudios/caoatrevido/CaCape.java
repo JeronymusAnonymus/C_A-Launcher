@@ -52,7 +52,11 @@ public final class CaCape {
         }
     }
 
-    /** Construtor muda entre versoes: (NativeImage) ou (Supplier<String>, NativeImage). */
+    /**
+     * Construtor muda entre versoes: (NativeImage),
+     * (Supplier<String>, NativeImage) ou, nas mais novas,
+     * (String, int, int, boolean) + getImage()/upload().
+     */
     private static NativeImageBackedTexture makeTexture(NativeImage image) throws Exception {
         for (java.lang.reflect.Constructor<?> c : NativeImageBackedTexture.class.getConstructors()) {
             Class<?>[] t = c.getParameterTypes();
@@ -62,6 +66,18 @@ public final class CaCape {
             if (t.length == 2 && t[1] == NativeImage.class) {
                 Supplier<String> name = () -> "cao_atrevido_hud:cape";
                 return (NativeImageBackedTexture) c.newInstance(name, image);
+            }
+        }
+        for (java.lang.reflect.Constructor<?> c : NativeImageBackedTexture.class.getConstructors()) {
+            Class<?>[] t = c.getParameterTypes();
+            if (t.length == 4 && t[0] == String.class && t[1] == int.class
+                    && t[2] == int.class && t[3] == boolean.class) {
+                NativeImageBackedTexture texture = (NativeImageBackedTexture) c.newInstance(
+                    "cao_atrevido_hud:cape", image.getWidth(), image.getHeight(), false);
+                Object target = texture.getClass().getMethod("getImage").invoke(texture);
+                target.getClass().getMethod("copyFrom", NativeImage.class).invoke(target, image);
+                texture.getClass().getMethod("upload").invoke(texture);
+                return texture;
             }
         }
         throw new IllegalStateException("NativeImageBackedTexture API desconhecida");

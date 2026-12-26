@@ -3,9 +3,7 @@ package pt.caostudios.caoatrevido;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.fabricmc.loader.api.FabricLoader;
@@ -18,6 +16,9 @@ import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -45,7 +46,7 @@ public class CaoAtrevidoHud implements ClientModInitializer {
         // botão para voltar ao ecrã C_A a partir do ecrã clássico
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof TitleScreen) {
-                Screens.getButtons(screen).add(ButtonWidget.builder(
+                addScreenButton(screen, ButtonWidget.builder(
                     Text.literal("★ Ecrã C_A (F7)"),
                     b -> client.setScreen(new CaTitleScreen()))
                     .dimensions(10, scaledHeight - 32, 132, 22).build());
@@ -76,23 +77,110 @@ public class CaoAtrevidoHud implements ClientModInitializer {
             while (!clicks.isEmpty() && clicks.peekFirst() < cutoff) clicks.pollFirst();
         });
 
-        HudRenderCallback.EVENT.register((ctx, tickCounter) -> {
+        registerHud();
+    }
+
+    /**
+     * Regista o HUD sem depender diretamente de nenhuma das duas APIs:
+     * HudRenderCallback foi depreciado na Fabric API 0.116 e a API de HUD
+     * foi totalmente reescrita em 1.21.6 (HudElementRegistry). Por
+     * reflexao usa-se a nova onde existir e a antiga nas restantes,
+     * para o mesmo fonte compilar de 1.20.1 a 1.21.11.
+     */
+    private void registerHud() {
+        InvocationHandler handler = (proxy, method, args) -> {
+            if (method.getName().equals("hashCode")) return System.identityHashCode(proxy);
+            if (method.getName().equals("equals")) return proxy == args[0];
+            if (method.getName().equals("toString")) return "CaoAtrevidoHud";
             MinecraftClient client = MinecraftClient.getInstance();
-            if (!hudVisible || client.player == null || client.options.hudHidden) return;
-            renderHud(ctx, client);
-        });
+            if (hudVisible && client.player != null && !client.options.hudHidden
+                    && args != null && args.length > 0 && args[0] instanceof DrawContext ctx) {
+                renderHud(ctx, client);
+            }
+            return null;
+        };
+        try {
+            Class<?> registry = Class.forName(
+                "net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry");
+            Class<?> element = Class.forName(
+                "net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement");
+            Object listener = Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] { element }, handler);
+            registry.getMethod("addLast", Identifier.class, element)
+                .invoke(null, Identifier.tryParse("cao_atrevido_hud:hud"), listener);
+            return;
+        } catch (Exception ignored) {
+            // versao antiga: cai para o HudRenderCallback abaixo
+        }
+        try {
+            Class<?> callback = Class.forName(
+                "net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback");
+            Object listener = Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] { callback }, handler);
+            Object event = callback.getField("EVENT").get(null);
+            for (Method m : event.getClass().getMethods()) {
+                if (m.getName().equals("register") && m.getParameterCount() == 1) {
+                    m.invoke(event, listener);
+                    return;
+                }
+            }
+            throw new IllegalStateException("HudRenderCallback.EVENT.register nao encontrado");
+        } catch (Exception e) {
+            throw new IllegalStateException("API de HUD desconhecida", e);
+        }
+    }
+
+    /** Screens.getButtons (Yarn antigo) / getWidgets (novo), por reflexao. */
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private static void addScreenButton(Object screen, ButtonWidget button) {
+        try {
+            Class<?> screens = Class.forName(
+                "net.fabricmc.fabric.api.client.screen.v1.Screens");
+            for (String name : new String[] { "getButtons", "getWidgets" }) {
+                try {
+                    Object list = screens.getMethod(name,
+                        net.minecraft.client.gui.screen.Screen.class).invoke(null, screen);
+                    ((java.util.List) list).add(button);
+                    return;
+                } catch (NoSuchMethodException ignored) {
+                    // tenta o outro nome
+                }
+            }
+        } catch (Exception ignored) {
+            // sem botao extra no ecra classico; F7 continua a funcionar
+        }
     }
 
 
-    /** KeyBinding muda em 1.21.9 (categoria String -> objeto Category): construir por reflexao. */
+    private static Object keyCategory;
+
+    /**
+     * KeyBinding muda em 1.21.9 (categoria String -> objeto Category):
+     * construir por reflexao. A categoria cria-se UMA vez (create, nao
+     * register — e registar a mesma categoria duas vezes da excecao,
+     * por isso fica em cache para as 4 teclas).
+     */
     private static KeyBinding makeKey(String translationKey, int code) {
         try {
             for (java.lang.reflect.Constructor<?> c : KeyBinding.class.getConstructors()) {
                 Class<?>[] t = c.getParameterTypes();
                 if (t.length != 4 || t[0] != String.class || t[2] != int.class) continue;
-                Object category = t[3] == String.class ? "Cao_Atrevido"
-                    : t[3].getMethod("register", Identifier.class)
-                        .invoke(null, Identifier.tryParse("cao_atrevido_hud:main"));
+                Object category;
+                if (t[3] == String.class) {
+                    category = "Cao_Atrevido";
+                } else {
+                    if (keyCategory == null) {
+                        Identifier id = Identifier.tryParse("cao_atrevido_hud:main");
+                        try {
+                            keyCategory = t[3].getMethod("create", Identifier.class)
+                                .invoke(null, id);
+                        } catch (NoSuchMethodException e) {
+                            keyCategory = t[3].getMethod("register", Identifier.class)
+                                .invoke(null, id);
+                        }
+                    }
+                    category = keyCategory;
+                }
                 return (KeyBinding) c.newInstance(translationKey, InputUtil.Type.KEYSYM, code, category);
             }
         } catch (Exception e) {

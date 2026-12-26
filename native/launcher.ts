@@ -17,7 +17,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "2.2.3";
+export const VERSION = "2.2.4";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -116,6 +116,8 @@ export interface Config {
   optimizeByDefault: boolean;
   glassEnabled: boolean; // Liquid Glass transparente na janela nativa
   glassOpacity: number; // 0.70-1.00
+  autoUpdate: boolean; // auto-update ao abrir (2.2.4)
+  lastTab: string; // ultima aba aberta na janela (2.2.4)
 }
 
 export function defaultGameDir(p = process.platform, home = homedir()): string {
@@ -143,6 +145,8 @@ export function defaultConfig(): Config {
     optimizeByDefault: true,
     glassEnabled: true,
     glassOpacity: 0.9,
+    autoUpdate: true,
+    lastTab: "inicio",
   };
 }
 
@@ -181,6 +185,9 @@ export function mergeConfig(raw: any): Config {
   cfg.optimizeByDefault = cfg.optimizeByDefault !== false;
   cfg.glassEnabled = cfg.glassEnabled !== false;
   cfg.glassOpacity = Math.min(1, Math.max(0.7, Number(cfg.glassOpacity) || d.glassOpacity));
+  cfg.autoUpdate = cfg.autoUpdate !== false;
+  if (!["inicio","perfis","versoes","servidores","mods","definicoes"].includes(cfg.lastTab))
+    cfg.lastTab = "inicio";
   // Legacy/secret fields from older versions never survive in config.
   for (const k of Object.keys(cfg)) if (/falix|apiKey/i.test(k)) delete (cfg as any)[k];
   return cfg;
@@ -2451,7 +2458,8 @@ export function windowsUninstallKey(): string {
 
 /** Instala/atualiza o programa no PC. Devolve onde ficou. */
 export function installApp(opts: { execPath?: string; platform?: string;
-    env?: Record<string, string | undefined>; home?: string } = {}) {
+    env?: Record<string, string | undefined>; home?: string; version?: string } = {}) {
+  const version = opts.version ?? VERSION;
   const p = opts.platform ?? process.platform;
   const env = opts.env ?? process.env;
   const self = opts.execPath ?? process.execPath;
@@ -2497,21 +2505,21 @@ export function installApp(opts: { execPath?: string; platform?: string;
       ["add", key, "/v", name, "/t", "REG_SZ", "/d", value, "/f"],
       { timeout: 15000, windowsHide: true });
     reg("DisplayName", "C_A Launcher");
-    reg("DisplayVersion", VERSION);
+    reg("DisplayVersion", version);
     reg("Publisher", "C_A Studios");
     reg("InstallLocation", paths.dir);
     reg("DisplayIcon", paths.exe);
     reg("UninstallString", `"${paths.exe}" --uninstall-app`);
     reg("QuietUninstallString", `"${paths.exe}" --uninstall-app`);
   } else if (p === "darwin") {
-    writeFileSync(join(paths.dir, "Contents", "Info.plist"), macInfoPlist());
+    writeFileSync(join(paths.dir, "Contents", "Info.plist"), macInfoPlist(version));
   } else {
     mkdirSync(dirname(paths.desktopShortcut), { recursive: true });
     writeFileSync(paths.desktopShortcut, linuxDesktopEntry(paths.exe));
     try { chmodSync(paths.desktopShortcut, 0o755); } catch { /* */ }
     shortcuts.push(paths.desktopShortcut);
   }
-  return { installed: true, version: VERSION, dir: paths.dir, exe: paths.exe,
+  return { installed: true, version, dir: paths.dir, exe: paths.exe,
     shortcuts, dataDir: configDir(),
     note: "Launcher instalado no PC (sem admin). Os dados ficam em " +
       `${configDir()} e nao sao apagados ao atualizar. ` +
@@ -2565,6 +2573,177 @@ export function maybeSelfInstallAndRelaunch(argv: string[]): boolean {
   } catch (e: any) {
     console.error(`Nao consegui instalar no PC (${e?.message ?? e}). ` +
       "A abrir na mesma (portatil); os dados continuam guardados.");
+    return false;
+  }
+}
+
+// ---------- auto-update ao abrir (2.2.4) ----------
+// Ao abrir a janela (fechar e abrir chega), procura a Release mais
+// recente no GitHub. Se houver versao maior: descarrega o binario da
+// plataforma, verifica SHA-256 contra o SHA256SUMS.txt da Release,
+// instala por cima da copia instalada (dados intactos) e relanca ja
+// atualizado. Sem rede / erro / ja atualizado: abre normalmente,
+// nunca fica pendurado. Desligavel em Definicoes (autoUpdate),
+// --no-auto-update ou CA_LAUNCHER_NO_AUTO_UPDATE=1. Portatil e
+// instalacao de sistema (C_A OS) nao se auto-atualizam: o C_A Update
+// trata desses. So o binario compilado se atualiza (dev .ts nao).
+
+export const UPDATE_REPO = "JeronymusAnonymus/C_A-Launcher";
+export const UPDATE_API =
+  `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`;
+
+export function compareVersions(a: string, b: string): number {
+  const pa = String(a).replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
+  }
+  return 0;
+}
+
+export function updateAssetName(p = process.platform, arch = process.arch): string {
+  if (p === "win32") return "C_A-Launcher-windows-x64.exe";
+  if (p === "darwin") return arch === "arm64"
+    ? "C_A-Launcher-macos-arm64" : "C_A-Launcher-macos-x64";
+  return "C_A-Launcher-linux-x64";
+}
+
+/** Release JSON do GitHub -> update disponivel ou null. Puro/testavel. */
+export function pickUpdate(release: any, current = VERSION,
+    p = process.platform, arch = process.arch) {
+  const tag = String(release?.tag_name ?? "");
+  const version = tag.replace(/^v/i, "");
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return null;
+  if (compareVersions(version, current) <= 0) return null;
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+  const name = updateAssetName(p, arch);
+  const asset = assets.find((a: any) => a?.name === name &&
+    typeof a?.browser_download_url === "string" &&
+    a.browser_download_url.startsWith("https://github.com/"));
+  if (!asset) return null;
+  const sums = assets.find((a: any) => a?.name === "SHA256SUMS.txt" &&
+    typeof a?.browser_download_url === "string");
+  return { version, tag, assetName: name, url: asset.browser_download_url,
+    size: Number(asset.size) || 0,
+    sumsUrl: sums?.browser_download_url ?? "" };
+}
+
+export function sha256FromSums(text: string, assetName: string): string {
+  for (const line of String(text).split(/\r?\n/)) {
+    const m = line.trim().match(/^([a-f0-9]{64})\s+\*?(.+)$/i);
+    if (m && m[2].trim() === assetName) return m[1].toLowerCase();
+  }
+  return "";
+}
+
+export function shouldAutoUpdate(opts: { argv?: string[];
+    env?: Record<string, string | undefined>; argv1?: string;
+    execPath?: string; config?: { autoUpdate?: boolean } }): boolean {
+  const env = opts.env ?? process.env;
+  if (env.CA_LAUNCHER_NO_AUTO_UPDATE === "1") return false;
+  if (env.CA_LAUNCHER_JUST_UPDATED === "1") return false; // anti-loop
+  if ((opts.argv ?? []).includes("--no-auto-update")) return false;
+  if ((opts.argv ?? []).includes("--portable")) return false;
+  if (env.CA_LAUNCHER_PORTABLE === "1") return false;
+  if (opts.config && opts.config.autoUpdate === false) return false;
+  if (!opts.argv1 || opts.argv1.endsWith(".ts")) return false; // dev
+  if (/^\/(usr|opt|etc)\//.test(opts.execPath ?? process.execPath)) return false;
+  return true;
+}
+
+async function fetchWithTimeout(url: string, ms: number): Promise<Response> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url, { signal: ctl.signal, headers: {
+      "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}`,
+      Accept: "application/vnd.github+json" } });
+  } finally { clearTimeout(timer); }
+}
+
+export function updateFromTag(tag: string, current = VERSION,
+    p = process.platform, arch = process.arch) {
+  const version = String(tag).replace(/^v/i, "");
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return null;
+  if (compareVersions(version, current) <= 0) return null;
+  const name = updateAssetName(p, arch);
+  const base = `https://github.com/${UPDATE_REPO}/releases/download/v${version}`;
+  return { version, tag: `v${version}`, assetName: name,
+    url: `${base}/${name}`, size: 0, sumsUrl: `${base}/SHA256SUMS.txt` };
+}
+
+export function latestLauncherTagFromAtom(atom: string): string {
+  const tags = [...String(atom).matchAll(/releases\/tag\/(v\d+\.\d+\.\d+)/g)]
+    .map((m) => m[1]);
+  tags.sort((a, b) => compareVersions(b, a));
+  return tags[0] ?? "";
+}
+
+export async function checkForUpdate(current = VERSION) {
+  // Sem API (rate limit 60/h por IP partilhado) e sem releases/latest
+  // (a Release do HUD podia ser a mais recente): feed atom das
+  // releases, maior tag vX.Y.Z do Launcher.
+  const r = await fetchWithTimeout(
+    `https://github.com/${UPDATE_REPO}/releases.atom`, 8000);
+  if (!r.ok) throw new Error(`GitHub respondeu ${r.status}`);
+  const tag = latestLauncherTagFromAtom(await r.text());
+  if (!tag) throw new Error("sem release do Launcher no feed");
+  const update = updateFromTag(tag, current);
+  return { current, latest: tag.replace(/^v/i, ""),
+    updateAvailable: !!update, update };
+}
+
+/** Descarrega + verifica + instala. Devolve o exe instalado.
+ *  fetchImpl injetavel para testes sem rede. */
+export async function downloadAndInstallUpdate(update: any,
+    fetchImpl: typeof fetch = fetch) {
+  const dir = join(configDir(), "update");
+  mkdirSync(dir, { recursive: true });
+  const dest = join(dir, update.assetName);
+  const r = await fetchImpl(update.url, { headers: {
+    "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` } });
+  if (!r.ok) throw new Error(`download do update falhou (${r.status})`);
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length < 1024 * 1024) throw new Error("update descarregado demasiado pequeno");
+  if (update.size && buf.length !== update.size)
+    throw new Error("update incompleto (tamanho nao bate)");
+  if (update.sumsUrl) {
+    const sr = await fetchImpl(update.sumsUrl, { headers: {
+      "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` } });
+    if (sr.ok) {
+      const want = sha256FromSums(await sr.text(), update.assetName);
+      const got = createHash("sha256").update(buf).digest("hex");
+      if (want && want !== got) throw new Error("SHA-256 do update nao bate - nao instalo");
+    }
+  }
+  writeFileSync(dest, buf);
+  try { chmodSync(dest, 0o755); } catch { /* windows */ }
+  const installed = installApp({ execPath: dest, version: update.version });
+  return { ...installed, downloaded: dest };
+}
+
+/** Na abertura: se houver update, instala e relanca atualizado.
+ *  Devolve true se relancou (esta copia deve sair). */
+export async function maybeAutoUpdateAndRelaunch(argv: string[],
+    cfg: Config): Promise<boolean> {
+  if (!shouldAutoUpdate({ argv, argv1: process.argv[1], config: cfg }))
+    return false;
+  try {
+    const { update } = await checkForUpdate();
+    if (!update) return false;
+    console.log(`C_A Launcher: nova versao ${update.version} ` +
+      `(tens a ${VERSION}). A descarregar e atualizar sozinho...`);
+    const r = await downloadAndInstallUpdate(update);
+    console.log(`Atualizado para ${update.version}. A abrir ja atualizado...`);
+    const child = spawn(r.exe, argv.filter((a) => a !== "--no-auto-update"),
+      { detached: true, stdio: "ignore",
+        env: { ...process.env, CA_LAUNCHER_JUST_UPDATED: "1",
+          CA_LAUNCHER_INSTALLED_LAUNCH: "1" } });
+    child.unref();
+    return true;
+  } catch (e: any) {
+    console.error(`Auto-update nao deu (${e?.message ?? e}). ` +
+      "A abrir na mesma com a versao atual.");
     return false;
   }
 }
@@ -2757,6 +2936,7 @@ Uso:
   ca-launcher --import-profile <pasta> [--mc <v>]   pasta de instancia de outro launcher -> perfil
   ca-launcher --list-profiles / --create-profile <nome> <versao> / --select-profile <nome> / --delete-profile <nome> [--apagar-ficheiros]
   ca-launcher --install-app   instala/atualiza o Launcher no PC (sem admin); --uninstall-app [--apagar-dados]; --portable nao instala
+  ca-launcher --check-update  procura versao nova no GitHub (JSON); --update-now descarrega/instala/relanca; --no-auto-update abre sem atualizar
   ca-launcher --install-ca-hud   HUD Cao_Atrevido para a versao selecionada
   ca-launcher --host <v>      Fabric + e4mc oficial
   ca-launcher --help
@@ -2775,6 +2955,18 @@ export async function main(argv = process.argv.slice(2)) {
   if (argv.includes("--uninstall-app")) {
     console.log(JSON.stringify(uninstallApp(
       { apagarDados: argv.includes("--apagar-dados") }), null, 2)); return;
+  }
+  if (argv.includes("--check-update")) {
+    console.log(JSON.stringify(await checkForUpdate(), null, 2)); return;
+  }
+  if (argv.includes("--update-now")) {
+    const { update } = await checkForUpdate();
+    if (!update) { console.log(JSON.stringify({ updated: false, current: VERSION,
+      note: "Ja tens a versao mais recente." }, null, 2)); return; }
+    const r = await downloadAndInstallUpdate(update);
+    console.log(JSON.stringify({ updated: true, version: update.version,
+      exe: r.exe, note: "Atualizado. Abre o C_A Launcher outra vez." }, null, 2));
+    return;
   }
   if (argv.includes("--list-profiles")) {
     console.log(JSON.stringify(listProfiles(cfg), null, 2)); return;
@@ -2915,8 +3107,9 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(JSON.stringify({ launched: true, version, optimization, ...r }, null, 2));
     return;
   }
-  // Sem argumentos (ou --gui): instala no PC se preciso (2.2.3) e abre a
-  // janela nativa da copia instalada. Nada de HTML/browser/servidor.
+  // Sem argumentos (ou --gui): auto-update ao abrir (2.2.4), instala no
+  // PC se preciso e abre a janela nativa. Nada de HTML/browser/servidor.
+  if (await maybeAutoUpdateAndRelaunch(argv, cfg)) return;
   if (maybeSelfInstallAndRelaunch(argv)) return;
   process.exitCode = await openGui();
 }

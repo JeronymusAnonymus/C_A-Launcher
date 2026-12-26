@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("2.2.3");
+  expect(VERSION).toBe("2.2.4");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("2.2.3");
+  expect(VERSION).toBe("2.2.4");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("2.2.3");
+  expect(VERSION).toBe("2.2.4");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("2.2.3");
+  expect(VERSION).toBe("2.2.4");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -649,4 +649,58 @@ test("2.2.3 importar zip CurseForge/Prism/generico cria perfil (sem rede)", asyn
     { mcVersion: "1.21.4" }, { ...hooks, baseDir: base4 });
   expect(r5.mods).toBe(1);
   expect(existsFs(joinPath(folder, "mods/c.jar"))).toBe(true); // original intacta
+});
+
+import { compareVersions, pickUpdate, sha256FromSums, shouldAutoUpdate,
+  updateAssetName, mergeConfig as mergeCfg224 } from "./launcher.ts";
+import { createHash as hash224 } from "node:crypto";
+
+test("2.2.4 auto-update: versoes, asset da plataforma, pickUpdate", () => {
+  expect(compareVersions("2.2.4", "2.2.3")).toBeGreaterThan(0);
+  expect(compareVersions("v2.2.4", "2.2.4")).toBe(0);
+  expect(compareVersions("2.2.3", "2.2.4")).toBeLessThan(0);
+  expect(updateAssetName("win32", "x64")).toBe("C_A-Launcher-windows-x64.exe");
+  expect(updateAssetName("darwin", "arm64")).toBe("C_A-Launcher-macos-arm64");
+  expect(updateAssetName("linux", "x64")).toBe("C_A-Launcher-linux-x64");
+  const rel = { tag_name: "v9.9.9", assets: [
+    { name: "C_A-Launcher-windows-x64.exe", size: 123,
+      browser_download_url: "https://github.com/x/y/releases/download/v9.9.9/C_A-Launcher-windows-x64.exe" },
+    { name: "SHA256SUMS.txt",
+      browser_download_url: "https://github.com/x/y/releases/download/v9.9.9/SHA256SUMS.txt" }] };
+  const up: any = pickUpdate(rel, "2.2.4", "win32", "x64");
+  expect(up.version).toBe("9.9.9");
+  expect(up.sumsUrl).toContain("SHA256SUMS.txt");
+  expect(pickUpdate(rel, "9.9.9", "win32", "x64")).toBeNull(); // ja atualizado
+  expect(pickUpdate({ tag_name: "hud-v1.4.0", assets: [] }, "2.2.4")).toBeNull();
+  const h = hash224("sha256").update("abc").digest("hex");
+  expect(sha256FromSums(`${h}  C_A-Launcher-windows-x64.exe\n`, "C_A-Launcher-windows-x64.exe")).toBe(h);
+  expect(sha256FromSums(`${h}  outro\n`, "C_A-Launcher-windows-x64.exe")).toBe("");
+});
+
+test("2.2.4 auto-update: quando nao atualizar + config", () => {
+  const base = { argv: [] as string[], env: {}, argv1: "/home/u/C_A-Launcher",
+    execPath: "/home/u/.local/share/ca-launcher/C_A-Launcher",
+    config: { autoUpdate: true } };
+  expect(shouldAutoUpdate(base)).toBe(true);
+  expect(shouldAutoUpdate({ ...base, argv: ["--no-auto-update"] })).toBe(false);
+  expect(shouldAutoUpdate({ ...base, argv: ["--portable"] })).toBe(false);
+  expect(shouldAutoUpdate({ ...base, env: { CA_LAUNCHER_JUST_UPDATED: "1" } })).toBe(false);
+  expect(shouldAutoUpdate({ ...base, config: { autoUpdate: false } })).toBe(false);
+  expect(shouldAutoUpdate({ ...base, argv1: "native/launcher.ts" })).toBe(false);
+  expect(shouldAutoUpdate({ ...base, execPath: "/usr/bin/ca-launcher" })).toBe(false);
+  const cfg = mergeCfg224({ autoUpdate: false, lastTab: "mods" });
+  expect(cfg.autoUpdate).toBe(false);
+  expect(cfg.lastTab).toBe("mods");
+  expect(mergeCfg224({ lastTab: "bogus" }).lastTab).toBe("inicio");
+  expect(mergeCfg224({}).autoUpdate).toBe(true);
+});
+
+import { latestLauncherTagFromAtom, updateFromTag } from "./launcher.ts";
+test("2.2.4 auto-update: feed atom ignora release do HUD", () => {
+  const atom = "releases/tag/hud-v1.4.0 releases/tag/v2.2.3 releases/tag/v2.2.4";
+  expect(latestLauncherTagFromAtom(atom)).toBe("v2.2.4");
+  const up: any = updateFromTag("v2.2.5", "2.2.4", "win32", "x64");
+  expect(up.url).toContain("/releases/download/v2.2.5/C_A-Launcher-windows-x64.exe");
+  expect(up.sumsUrl).toContain("SHA256SUMS.txt");
+  expect(updateFromTag("v2.2.4", "2.2.4")).toBeNull();
 });
