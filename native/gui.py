@@ -18,7 +18,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
-VERSION = "2.2.5"
+VERSION = "2.2.6"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -358,11 +358,16 @@ class LauncherApp(tk.Tk):
         self.ram_label.pack(anchor="w")
         self.ram.trace_add("write", lambda *_: self.ram_label.config(
             text=str(int(self.ram.get())) + " MB"))
+        self.turbo_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(p, text="🚀 Modo Turbo — FPS máximo (ativado por defeito, objetivo 1000 FPS)",
+                        variable=self.turbo_var).pack(anchor="w", pady=(10, 2))
+        ttk.Label(p, text="Render 6, sem vsync, FPS ilimitado, JVM Turbo + mods de performance. Sem garantia — depende do PC.",
+                  style="Muted.TLabel").pack(anchor="w")
         self.optimize_var = tk.BooleanVar(value=True)
         ttk.Checkbutton(p, text="Otimização por defeito (Fabric + mods de performance)",
                         variable=self.optimize_var).pack(anchor="w", pady=10)
         ttk.Label(p, text="Preset de FPS:").pack(anchor="w")
-        self.preset = ttk.Combobox(p, values=["qualidade", "equilibrado", "fps-maximo"],
+        self.preset = ttk.Combobox(p, values=["qualidade", "equilibrado", "fps-maximo", "turbo"],
                                    state="readonly", width=20)
         self.preset.pack(anchor="w", pady=4)
         self.auto_update_var = tk.BooleanVar(value=True)
@@ -433,7 +438,8 @@ class LauncherApp(tk.Tk):
                                    else "Java não encontrado — instala Java 21 para jogar.")
             self.ram.set(int(cfg.get("ramMb", 4096)))
             self.optimize_var.set(bool(cfg.get("optimizeByDefault", True)))
-            self.preset.set(cfg.get("fpsPreset", "equilibrado"))
+            self.turbo_var.set(cfg.get("turboMode", True) is not False)
+            self.preset.set(cfg.get("fpsPreset", "turbo"))
             self.auto_update_var.set(cfg.get("autoUpdate", True) is not False)
             if not self._tab_loaded:
                 self._tab_loaded = True
@@ -705,7 +711,8 @@ class LauncherApp(tk.Tk):
     def save_settings(self):
         self._save({"ramMb": int(self.ram.get()),
                     "optimizeByDefault": bool(self.optimize_var.get()),
-                    "fpsPreset": self.preset.get() or "equilibrado",
+                    "turboMode": bool(self.turbo_var.get()),
+                    "fpsPreset": "turbo" if self.turbo_var.get() else (self.preset.get() or "fps-maximo"),
                     "activeAccount": self.account.get(),
                     "selectedVersion": self.version.get(),
                     "autoUpdate": bool(self.auto_update_var.get()),

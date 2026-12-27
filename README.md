@@ -2,7 +2,7 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (2.2.5), sem HTML, Liquid Glass transparente**: janela própria de desktop
+**Aplicação nativa normal (2.2.6), sem HTML, Liquid Glass transparente**: janela própria de desktop
 (Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
 Perfis / Versões / Servidores / Mods / Definições, botão **JOGAR**) — não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
@@ -12,14 +12,22 @@ Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; 
 
 ## ⬇️ Descarregar
 
-- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.5/C_A-Launcher-windows-x64.exe
-- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.5/C_A-Launcher-linux-x64
-- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.5/C_A-Launcher-macos-arm64
-- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.5/C_A-Launcher-macos-x64
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.6/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.6/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.6/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.6/C_A-Launcher-macos-x64
 - Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
 
 No Windows não é preciso instalar Python: o Python+Tkinter vai embutido dentro do .exe e é extraído só para a pasta do Launcher na primeira abertura (não instala nada no sistema, não descarrega nada). Binários sem assinatura: o SmartScreen pode
 avisar — "Mais informações" → "Executar mesmo assim".
+
+**2.2.6 — 🚀 Modo Turbo FPS máximo por defeito**: ativado sozinho
+(incluindo configs antigas), preset **Turbo** (render distance 6, simulação
+5, gráficos rápidos, partículas mínimas, sem vsync/nuvens/sombras/AO,
+`maxFps` ilimitado) + JVM Turbo (G1GC Aikar + AlwaysPreTouch) + Fabric e
+mods de performance já existentes. Objetivo do Miguel: **1000 FPS** — sem
+garantia, depende do PC/mundo/servidor. Desligável em Definições →
+**Modo Turbo** (aí volta ao preset escolhido).
 
 **2.2.5 — HUD 26.3 + HUD obrigatório por defeito**: jar HUD próprio para
 **Minecraft 26.3** (fonte `mods/cao-atrevido-hud/src26_3/`, API diferente da

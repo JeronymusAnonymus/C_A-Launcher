@@ -48,9 +48,9 @@ test("mergeConfig sanitizes and clamps", () => {
   const cfg = mergeConfig({ ramMb: 999999, fpsPreset: "bogus", accounts: [{ name: "Steve" }],
     activeAccount: "Nobody", performance: "performance" });
   expect(cfg.ramMb).toBe(65536);
-  expect(cfg.fpsPreset).toBe("equilibrado");
+  expect(cfg.fpsPreset).toBe("turbo"); // 2.2.6 Turbo por defeito
   expect(cfg.activeAccount).toBe("Steve");
-  expect(cfg.performance).toBe("performance");
+  expect(cfg.performance).toBe("turbo");
   expect(mergeConfig(null).accounts[0].name).toBe("Cao_Atrevido");
 });
 
@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("2.2.5");
+  expect(VERSION).toBe("2.2.6");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("2.2.5");
+  expect(VERSION).toBe("2.2.6");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("2.2.5");
+  expect(VERSION).toBe("2.2.6");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("2.2.5");
+  expect(VERSION).toBe("2.2.6");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -748,4 +748,32 @@ test("2.2.5 HUD obrigatorio: entra sozinho, reativa, sem desligar", async () => 
   // Forge nao carrega mod Fabric: skipped honesto, sem tocar
   const r3: any = await ensureCaHudMandatory(cfg, { mc: "26.3", gameDir: dir2, loader: "forge" });
   expect(r3.ok).toBe(false); expect(r3.skipped).toBe("loader");
+});
+
+test("2.2.6 Modo Turbo FPS maximo ativado por defeito", () => {
+  const d = defaultConfig();
+  expect(d.turboMode).toBe(true);
+  expect(d.fpsPreset).toBe("turbo");
+  expect(d.performance).toBe("turbo");
+  expect(d.optimizeByDefault).toBe(true);
+  // config antiga sem turboMode migra para Turbo mesmo em equilibrado
+  const old = mergeConfig({ fpsPreset: "equilibrado", performance: "balanced" });
+  expect(old.turboMode).toBe(true);
+  expect(old.fpsPreset).toBe("turbo");
+  expect(old.performance).toBe("turbo");
+  // desligar mesmo respeita a escolha
+  const off = mergeConfig({ turboMode: false, fpsPreset: "qualidade", performance: "balanced" });
+  expect(off.turboMode).toBe(false);
+  expect(off.fpsPreset).toBe("qualidade");
+  expect(off.performance).toBe("balanced");
+  const out = optionsForPreset("turbo", "renderDistance:32\nenableVsync:true\ncustomKey:hello\n");
+  expect(out).toContain("renderDistance:6");
+  expect(out).toContain("simulationDistance:5");
+  expect(out).toContain("enableVsync:false");
+  expect(out).toContain("maxFps:260");
+  expect(out).toContain("clouds:false");
+  expect(out).toContain("customKey:hello");
+  expect(FPS_PRESETS["turbo"].jvm).toBe("turbo");
+  expect(performanceFlags("turbo")).toContain("-XX:+AlwaysPreTouch");
+  expect(performanceFlags("turbo")).toContain("-XX:+UseG1GC");
 });

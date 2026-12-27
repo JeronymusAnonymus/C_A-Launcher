@@ -18,7 +18,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "2.2.5";
+export const VERSION = "2.2.6";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -82,7 +82,7 @@ export function mavenPath(coord: string): string {
 }
 
 export function performanceFlags(preset: string): string[] {
-  if (preset === "performance") {
+  if (preset === "turbo" || preset === "performance") {
     return [
       "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200",
       "-XX:+UnlockExperimentalVMOptions", "-XX:+DisableExplicitGC",
@@ -92,6 +92,7 @@ export function performanceFlags(preset: string): string[] {
       "-XX:InitiatingHeapOccupancyPercent=15", "-XX:G1MixedGCLiveThresholdPercent=90",
       "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32",
       "-XX:+PerfDisableSharedMem", "-XX:MaxTenuringThreshold=1",
+      ...(preset === "turbo" ? ["-XX:+AlwaysPreTouch", "-XX:+UseStringDeduplication"] : []),
     ];
   }
   if (preset === "balanced") return ["-XX:+UseG1GC", "-XX:MaxGCPauseMillis=200"];
@@ -108,8 +109,9 @@ export interface Config {
   width: number;
   height: number;
   jvmArgs: string;
-  performance: string; // off | balanced | performance
-  fpsPreset: string; // qualidade | equilibrado | fps-maximo
+  performance: string; // off | balanced | performance | turbo
+  fpsPreset: string; // qualidade | equilibrado | fps-maximo | turbo
+  turboMode: boolean; // Modo Turbo FPS maximo, ativado por defeito (2.2.6)
   instances: { name: string; version: string; modpack?: string; modpackVersion?: string;
     loader?: string; minecraft?: string; source?: string }[];
   activeInstance: string;
@@ -138,8 +140,9 @@ export function defaultConfig(): Config {
     width: 1280,
     height: 720,
     jvmArgs: "",
-    performance: "balanced",
-    fpsPreset: "equilibrado",
+    performance: "turbo",
+    fpsPreset: "turbo",
+    turboMode: true,
     instances: [],
     activeInstance: "",
     servers: [{ name: "Umasimplescasa4ever (Aternos)", address: "Umasimplescasa4ever.aternos.me" }],
@@ -162,8 +165,12 @@ export function mergeConfig(raw: any): Config {
   cfg.ramMb = Math.min(65536, Math.max(512, Number(cfg.ramMb) || d.ramMb));
   cfg.width = Math.min(7680, Math.max(320, Number(cfg.width) || d.width));
   cfg.height = Math.min(4320, Math.max(240, Number(cfg.height) || d.height));
-  if (!["off", "balanced", "performance"].includes(cfg.performance)) cfg.performance = "balanced";
-  if (!["qualidade", "equilibrado", "fps-maximo"].includes(cfg.fpsPreset)) cfg.fpsPreset = "equilibrado";
+  if (!["off", "balanced", "performance", "turbo"].includes(cfg.performance)) cfg.performance = "turbo";
+  if (!["qualidade", "equilibrado", "fps-maximo", "turbo"].includes(cfg.fpsPreset)) cfg.fpsPreset = "turbo";
+  // 2.2.6: Modo Turbo ativado por defeito. Config antiga (sem turboMode)
+  // migra para Turbo; so fica desligado se o utilizador o desligar mesmo.
+  cfg.turboMode = raw.turboMode !== false;
+  if (cfg.turboMode) { cfg.fpsPreset = "turbo"; cfg.performance = "turbo"; }
   if (!Array.isArray(cfg.instances)) cfg.instances = [];
   cfg.instances = cfg.instances
     .filter((i: any) => i && typeof i.name === "string" && i.name.trim() && typeof i.version === "string")
@@ -1215,6 +1222,13 @@ export const FPS_PRESETS: Record<string, any> = {
       entityDistanceScaling: 0.75, enableVsync: false, maxFps: 260, biomeBlendRadius: 1,
       mipmapLevels: 2, ao: true, entityShadows: false, clouds: "fast" },
   },
+  "turbo": {
+    label: "🚀 Turbo — FPS Máximo", jvm: "turbo",
+    options: { renderDistance: 6, simulationDistance: 5, graphicsMode: 0, particles: 2,
+      entityDistanceScaling: 0.5, enableVsync: false, maxFps: 260, biomeBlendRadius: 0,
+      mipmapLevels: 0, ao: false, entityShadows: false, clouds: "false",
+      fancyGraphics: false, viewBobbing: false, menuBackgroundBlurriness: 0 },
+  },
   "fps-maximo": {
     label: "FPS Máximo", jvm: "performance",
     options: { renderDistance: 8, simulationDistance: 6, graphicsMode: 0, particles: 2,
@@ -1234,7 +1248,7 @@ export function suggestRamMb(totalBytes = totalmem()): number {
 
 /** Build options.txt lines for a preset, preserving unknown existing keys. */
 export function optionsForPreset(preset: string, existing = ""): string {
-  const p = FPS_PRESETS[preset] ?? FPS_PRESETS["equilibrado"];
+  const p = FPS_PRESETS[preset] ?? FPS_PRESETS["turbo"];
   const map = new Map<string, string>();
   for (const line of existing.split(/\r?\n/)) {
     const i = line.indexOf(":");
@@ -1345,7 +1359,7 @@ export async function installFpsBoost(cfg: Config, mcVersion: string, preset = c
       requiredJava(loadProfile(cfg.gameDir, mcVersion)).major);
     const { backup } = applyOptionsProfile(instanceGameDir(cfg), preset);
     job.done++;
-    cfg.performance = FPS_PRESETS[preset]?.jvm ?? "performance";
+    cfg.performance = FPS_PRESETS[preset]?.jvm ?? "turbo";
     cfg.selectedVersion = profileId;
     saveConfig(cfg);
     job.label = "Otimização FPS pronta";
@@ -2388,7 +2402,7 @@ export async function ensureOptimization(cfg: Config, profileId: string) {
   const mc = mcVersionOf(profileId);
   const result = await installFpsBoost(cfg, mc, cfg.fpsPreset);
   return { ...result, mcVersion: mc,
-    note: "Otimização ativa por defeito: Fabric + mods de performance (créditos nos Mods). Sem garantia de FPS — depende do PC. Desliga em Definições se preferires vanilla puro." };
+    note: "🚀 Modo Turbo ativo por defeito: FPS máximo (render 6, sem vsync, maxFps ilimitado, JVM Turbo) + Fabric + mods de performance (créditos nos Mods). Objetivo 1000 FPS. Sem garantia de FPS — depende do PC/mundo. Desliga o Turbo em Definições se preferires qualidade." };
 }
 
 // ---------- estado + CLI ----------
@@ -2985,7 +2999,7 @@ Uso:
   ca-launcher --list-versions lista versoes oficiais Mojang
   ca-launcher --install <v>   instala versao oficial (piston-meta, SHA1)
   ca-launcher --install-fabric <v>
-  ca-launcher --fps-boost <v> [--preset qualidade|equilibrado|fps-maximo]
+  ca-launcher --fps-boost <v> [--preset qualidade|equilibrado|fps-maximo|turbo]
   ca-launcher --launch <v> [--offline <nome>] [--join <servidor>] [--dry-run]
   ca-launcher --launch-smart <v>  como --launch, com otimizacao por defeito
   ca-launcher --servers / --server-status [endereco]
