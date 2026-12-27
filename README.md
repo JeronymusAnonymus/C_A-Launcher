@@ -12,14 +12,16 @@ Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; 
 
 ## ⬇️ Descarregar
 
-- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.11/C_A-Launcher-windows-x64.exe
-- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.11/C_A-Launcher-linux-x64
-- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.11/C_A-Launcher-macos-arm64
-- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.11/C_A-Launcher-macos-x64
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.12/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.12/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.12/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.12/C_A-Launcher-macos-x64
 - Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
 
 No Windows não é preciso instalar Python: o Python+Tkinter vai embutido dentro do .exe e é extraído só para a pasta do Launcher na primeira abertura (não instala nada no sistema, não descarrega nada). Binários sem assinatura: o SmartScreen pode
 avisar — "Mais informações" → "Executar mesmo assim".
+
+**2.2.12 — Minecraft pendurado sem janela**: sem `AlwaysPreTouch` no Turbo, desligar o Turbo desliga mesmo as flags, jogo vivo sem janela tem retry sem Turbo e erro visível com o registo em vez de "nada".
 
 **2.2.11 — HUD já não é obrigatório**: a pedido do Miguel ("Tira o
 obrigatório"), o HUD Cao_Atrevido deixou de entrar sozinho em todos os

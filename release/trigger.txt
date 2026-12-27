@@ -1,1 +1,1 @@
-release 2.2.11 hud opcional tira obrigatorio nao entra sozinho da para desligar 2026-12-27
+release 2.2.12 minecraft pendurado sem janela sem alwayspretouch retry sem turbo erro visivel 2026-12-27

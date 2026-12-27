@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("2.2.11");
+  expect(VERSION).toBe("2.2.12");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("2.2.11");
+  expect(VERSION).toBe("2.2.12");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("2.2.11");
+  expect(VERSION).toBe("2.2.12");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("2.2.11");
+  expect(VERSION).toBe("2.2.12");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -787,7 +787,7 @@ test("2.2.6 Modo Turbo FPS maximo ativado por defeito", () => {
   expect(out).toContain("clouds:false");
   expect(out).toContain("customKey:hello");
   expect(FPS_PRESETS["turbo"].jvm).toBe("turbo");
-  expect(performanceFlags("turbo")).toContain("-XX:+AlwaysPreTouch");
+  expect(performanceFlags("turbo")).not.toContain("-XX:+AlwaysPreTouch"); // 2.2.12
   expect(performanceFlags("turbo")).toContain("-XX:+UseG1GC");
 });
 
@@ -923,4 +923,14 @@ test("2.2.10 vigia ate a janela existir, morte tardia nao passa em silencio", as
   const env = gameEnv({ PATH: "/usr/bin" }, "linux");
   if (existsSync("/tmp/.X11-unix/X0")) expect(env.DISPLAY).toBe(":0");
   expect(gameEnv({ DISPLAY: ":1" }, "linux").DISPLAY).toBe(":1");
+});
+
+test("2.2.12 sem AlwaysPreTouch e Turbo desligado desliga mesmo", () => {
+  expect(performanceFlags("turbo")).not.toContain("-XX:+AlwaysPreTouch");
+  const off = mergeConfig({ turboMode: false, performance: "turbo", fpsPreset: "turbo" });
+  expect(off.performance).toBe("performance");
+  expect(off.fpsPreset).toBe("fps-maximo");
+  const ts = readFileSync(join(import.meta.dir, "launcher.ts"), "utf8");
+  expect(ts).toContain("r.watch.timedOut");
+  expect(ts).toContain("pendurado invisivel");
 });

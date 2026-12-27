@@ -18,7 +18,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "2.2.11";
+export const VERSION = "2.2.12";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -92,7 +92,7 @@ export function performanceFlags(preset: string): string[] {
       "-XX:InitiatingHeapOccupancyPercent=15", "-XX:G1MixedGCLiveThresholdPercent=90",
       "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32",
       "-XX:+PerfDisableSharedMem", "-XX:MaxTenuringThreshold=1",
-      ...(preset === "turbo" ? ["-XX:+AlwaysPreTouch", "-XX:+UseStringDeduplication"] : []),
+      ...(preset === "turbo" ? ["-XX:+UseStringDeduplication"] : []), // 2.2.12: sem AlwaysPreTouch (tocava o heap todo no arranque e o jogo ficava sem janela em PC lento)
     ];
   }
   if (preset === "balanced") return ["-XX:+UseG1GC", "-XX:MaxGCPauseMillis=200"];
@@ -171,6 +171,10 @@ export function mergeConfig(raw: any): Config {
   // migra para Turbo; so fica desligado se o utilizador o desligar mesmo.
   cfg.turboMode = raw.turboMode !== false;
   if (cfg.turboMode) { cfg.fpsPreset = "turbo"; cfg.performance = "turbo"; }
+  else { // 2.2.12: desligar o Turbo desliga mesmo as flags/preset Turbo
+    if (cfg.performance === "turbo") cfg.performance = "performance";
+    if (cfg.fpsPreset === "turbo") cfg.fpsPreset = "fps-maximo";
+  }
   if (!Array.isArray(cfg.instances)) cfg.instances = [];
   cfg.instances = cfg.instances
     .filter((i: any) => i && typeof i.name === "string" && i.name.trim() && typeof i.version === "string")
@@ -1297,7 +1301,7 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
   const pidPath = join(configDir(), "game.pid.json");
   // 2.2.10: vigiar ate a janela existir (marcador no log), nao so 6s.
   const watchMs = Math.max(0, Number(
-    process.env.CA_LAUNCH_WATCH_MS ?? process.env.CA_LAUNCH_GRACE_MS ?? 120000) || 0);
+    process.env.CA_LAUNCH_WATCH_MS ?? process.env.CA_LAUNCH_GRACE_MS ?? 75000) || 0);
   // Instancia unica: clicar JOGAR outra vez com o jogo vivo (mas atras da
   // janela/dock) empilhava Javas invisiveis. Vivo com janela = avisar.
   // Vivo ha muito sem janela = pendurado invisivel: matar e arrancar de novo.
@@ -1307,7 +1311,7 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
       let alive = false;
       try { process.kill(prev.pid, 0); alive = true; } catch { /* morto */ }
       const ageMs = Date.now() - Number(prev.startedAt || 0);
-      if (alive && (prev.windowSeen || ageMs < watchMs + 30000)) {
+      if (alive && (prev.windowSeen || ageMs < 20000)) { // 2.2.12: vivo sem janela ha >20s = pendurado invisivel, mata e arranca de novo
         return { alreadyRunning: true, pid: prev.pid, versionId: prev.versionId,
           windowSeen: !!prev.windowSeen, logPath, hud, quarantined, dependencies };
       }
@@ -1331,14 +1335,19 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
   };
   let r = await attempt(cfg, `performance=${cfg.performance}`);
   let fallback = "";
-  if (r.watch.exited && !r.watch.windowSeen &&
+  if (!r.watch.windowSeen && (r.watch.exited || r.watch.timedOut) &&
       (cfg.performance === "turbo" || cfg.performance === "performance")) {
-    // Morreu antes da janela: pode ser flag JVM Turbo neste PC/Java.
+    // Morreu OU ficou pendurado sem janela: pode ser flag JVM Turbo
+    // neste PC/Java. Mata o pendurado e tenta sem flags Turbo (2.2.12:
+    // antes, pendurado vivo nunca tinha retry e ficava "nada").
+    if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* ja morto */ } }
     fallback = "sem-turbo";
     r = await attempt({ ...cfg, performance: "balanced" }, "retry sem flags Turbo");
   }
-  if (r.watch.exited && !r.watch.windowSeen) {
-    const why = r.watch.error || `codigo ${r.watch.code ?? r.watch.signal ?? "?"}`;
+  if ((r.watch.exited || r.watch.timedOut) && !r.watch.windowSeen) {
+    if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* ja morto */ } }
+    const why = r.watch.error || (r.watch.timedOut
+      ? "sem janela no registo dentro do limite" : `codigo ${r.watch.code ?? r.watch.signal ?? "?"}`);
     throw new Error(
       `Minecraft fechou ao arrancar (${why}) e nao abriu janela. ` +
       `Ultimas linhas de game.log:\n${gameLogTail(logPath, 14, 900)}`);
