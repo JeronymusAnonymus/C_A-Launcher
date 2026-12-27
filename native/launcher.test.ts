@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("2.2.6");
+  expect(VERSION).toBe("2.2.7");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("2.2.6");
+  expect(VERSION).toBe("2.2.7");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,15 +283,15 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("2.2.6");
+  expect(VERSION).toBe("2.2.7");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
-  pickJava, javaRuntimeOsKey, quarantineIncompatibleMods } from "./launcher.ts";
+  pickJava, javaRuntimeOsKey, quarantineIncompatibleMods, ensureModDependencies } from "./launcher.ts";
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("2.2.6");
+  expect(VERSION).toBe("2.2.7");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -776,4 +776,46 @@ test("2.2.6 Modo Turbo FPS maximo ativado por defeito", () => {
   expect(FPS_PRESETS["turbo"].jvm).toBe("turbo");
   expect(performanceFlags("turbo")).toContain("-XX:+AlwaysPreTouch");
   expect(performanceFlags("turbo")).toContain("-XX:+UseG1GC");
+});
+
+test("2.2.7 Sodium 26.4.x nao e desativado em 26.4.1 + dependencias garantidas", async () => {
+  // foto do Miguel: Sodium declara minecraft "26.4.x"; em 26.4.1 era
+  // desativado e Iris/Sodium Extra rebentavam com "sodium is missing"
+  expect(versionRangeAllows("26.4.x", "26.4.1")).toBe(true);
+  expect(versionRangeAllows("26.4.x", "26.4")).toBe(true);
+  expect(versionRangeAllows("26.4.x", "26.5")).toBe(false);
+  expect(versionRangeAllows("1.21.x", "1.21.11")).toBe(true);
+  expect(fabricModCompatible({ depends: { minecraft: "26.4.x" } }, "26.4.1", 25)).toBe(true);
+  const dir = mkdtempSync(join(tmpdir(), "ca-sodium-"));
+  const jar = (id: string, depends: any, version = "1.0") => zipStore([
+    { name: "fabric.mod.json", data: Buffer.from(JSON.stringify({ id, version, depends })) }]);
+  // Sodium desativado pela versao antiga + Iris ativo a depender dele
+  writeFileSync(join(dir, "sodium-fabric-0.9.4+mc26.4.jar.disabled"),
+    jar("sodium", { minecraft: "26.4.x" }, "0.9.4+mc26.4"));
+  writeFileSync(join(dir, "iris.jar"), jar("iris", { minecraft: "~26.4", sodium: ">=0.9.3-" }));
+  const q = quarantineIncompatibleMods(dir, "26.4.1", 25);
+  expect(q.enabled).toContain("sodium-fabric-0.9.4+mc26.4.jar.disabled");
+  expect(readdirSync(dir)).toContain("sodium-fabric-0.9.4+mc26.4.jar");
+  // Sodium apagado: ensure descarrega (fake) em vez de rebentar
+  const dir2 = mkdtempSync(join(tmpdir(), "ca-sodium2-"));
+  writeFileSync(join(dir2, "sodium-extra.jar"),
+    jar("sodium-extra", { minecraft: "~26.4", sodium: ">=0.9.4+mc26.4" }));
+  const r = await ensureModDependencies(dir2, "26.4.1", 25, {
+    resolveDep: async (slug: string) => slug === "sodium"
+      ? { url: "u", filename: "sodium-fabric-0.9.4+mc26.4.jar" } : null,
+    fetchFile: async (_u: string, dest: string) =>
+      writeFileSync(dest, jar("sodium", { minecraft: "26.4.x" }, "0.9.4+mc26.4")),
+  });
+  expect(r.installed).toContain("sodium-fabric-0.9.4+mc26.4.jar");
+  expect(r.disabledDependents).toEqual([]);
+  expect(readdirSync(dir2)).toContain("sodium-extra.jar");
+  // Sem rede e sem Sodium: dependente desativa, jogo abre na mesma
+  const dir3 = mkdtempSync(join(tmpdir(), "ca-sodium3-"));
+  writeFileSync(join(dir3, "iris.jar"), jar("iris", { sodium: ">=0.9.3-" }));
+  const r3 = await ensureModDependencies(dir3, "26.4.1", 25, {
+    resolveDep: async () => null,
+  });
+  expect(r3.missing).toContain("sodium");
+  expect(r3.disabledDependents).toContain("iris.jar");
+  expect(readdirSync(dir3)).toContain("iris.jar.disabled");
 });

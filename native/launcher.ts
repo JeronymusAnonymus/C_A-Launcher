@@ -18,7 +18,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "2.2.6";
+export const VERSION = "2.2.7";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -886,6 +886,20 @@ export function versionRangeAllows(range: any, version: string): boolean {
     const m = part.match(/^(>=|<=|>|<|~|\^|=)?(.+)$/);
     if (!m) return true;
     const op = m[1] ?? "=", want = m[2].replace(/-$/, "");
+    // Wildcards Fabric: "26.4.x" / "1.21.*" = qualquer patch dessa serie.
+    // Sem isto, o Sodium (minecraft "26.4.x") era desativado em 26.4.1 e os
+    // mods que dependem dele (Iris, Sodium Extra...) rebentavam o arranque.
+    if (/(^|\.)[xX*]$/.test(want)) {
+      const base = want.split(".").slice(0, -1).join(".");
+      const inSeries = version === base || version.startsWith(base + ".");
+      if (op === "=" || op === "~" || op === "^") return inSeries;
+      const cmpW = compareVersions(version, base);
+      if (op === ">=") return cmpW >= 0;
+      if (op === "<=") return inSeries || cmpW < 0;
+      if (op === ">") return cmpW > 0 && !inSeries;
+      if (op === "<") return cmpW < 0;
+      return inSeries;
+    }
     const cmp = compareVersions(version, want);
     if (op === ">=") return cmp >= 0;
     if (op === "<=") return cmp <= 0;
@@ -931,6 +945,119 @@ export function quarantineIncompatibleMods(modsDir: string, mcVersion: string, j
     } catch { /* ficheiro em uso: Fabric avisa, nao bloquear o arranque */ }
   }
   return { disabled, enabled };
+}
+
+
+// Dependencias em falta (2.2.7): se mods ativos dependem de um id que nao
+// esta ativo (ex.: Sodium desativado/apagado e Iris/Sodium Extra a pedir
+// sodium >=0.9.4), o Fabric mostra "Incompatible mods found" e nao abre.
+// Antes de jogar: reativa jar compativel desativado, senao descarrega do
+// Modrinth; se mesmo assim faltar (sem rede), desativa os dependentes
+// (reversivel) para o jogo abrir na mesma em vez de ficar pendurado.
+const DEP_IGNORE = new Set(["minecraft", "java", "fabricloader",
+  "quilt_loader", "quilted_fabric_api", "fabric-api-base"]);
+export function modrinthSlugForDep(id: string): string {
+  if (id === "fabric" || /^fabric-.*-api-v\d+$/.test(id) ||
+      id.startsWith("fabric-")) return "fabric-api";
+  if (id === "cloth-config2") return "cloth-config";
+  return id;
+}
+function providedModIds(jarPath: string, depth = 0): Map<string, string> {
+  const out = new Map<string, string>();
+  try {
+    const entries = unzipEntries(readFileSync(jarPath));
+    const main = entries.find((e) => e.name === "fabric.mod.json");
+    if (main) {
+      const j = JSON.parse(main.data.toString("utf8"));
+      if (j.id) out.set(String(j.id), String(j.version ?? ""));
+      for (const p of j.provides ?? []) out.set(String(p), String(j.version ?? ""));
+    }
+    if (depth < 2) for (const e of entries)
+      if (/^META-INF\/jars\/.*\.jar$/.test(e.name)) {
+        try {
+          const inner = unzipEntries(e.data)
+            .find((x) => x.name === "fabric.mod.json");
+          if (inner) {
+            const j = JSON.parse(inner.data.toString("utf8"));
+            if (j.id) out.set(String(j.id), String(j.version ?? ""));
+            for (const p of j.provides ?? []) out.set(String(p), String(j.version ?? ""));
+          }
+        } catch { /* jar interno ilegivel: ignorar */ }
+      }
+  } catch { /* jar ilegivel: nao mexer */ }
+  return out;
+}
+export async function ensureModDependencies(modsDir: string, mcVersion: string,
+    javaMajor: number, opts: {
+      resolveDep?: (slug: string, mc: string) => Promise<any>;
+      fetchFile?: (url: string, dest: string, sha1?: string) => Promise<void>;
+    } = {}) {
+  const installed: string[] = [], reactivated: string[] = [],
+    disabledDependents: string[] = [];
+  if (!existsSync(modsDir)) return { installed, reactivated, disabledDependents, missing: [] as string[] };
+  const scan = () => {
+    const provided = new Map<string, string>();
+    const active: { file: string; json: any }[] = [];
+    for (const file of readdirSync(modsDir)) {
+      if (!file.endsWith(".jar")) continue;
+      for (const [id, v] of providedModIds(join(modsDir, file))) provided.set(id, v);
+      const json = readFabricModJson(join(modsDir, file));
+      if (json) active.push({ file, json });
+    }
+    const missing = new Map<string, any>();
+    for (const { json } of active)
+      for (const [id, range] of Object.entries(json.depends ?? {})) {
+        if (DEP_IGNORE.has(id)) continue;
+        const have = provided.get(id);
+        if (have === undefined || (have && !versionRangeAllows(range, have)))
+          missing.set(id, range);
+      }
+    return { provided, active, missing };
+  };
+  for (let round = 0; round < 3; round++) {
+    const { missing } = scan();
+    if (!missing.size) break;
+    let progressed = false;
+    for (const id of missing.keys()) {
+      // 1) jar desativado compativel que fornece o id: reativar
+      let done = false;
+      for (const file of readdirSync(modsDir)) {
+        if (!file.endsWith(".jar.disabled")) continue;
+        const json = readFabricModJson(join(modsDir, file));
+        if (!json || !fabricModCompatible(json, mcVersion, javaMajor)) continue;
+        if (!providedModIds(join(modsDir, file)).has(id)) continue;
+        try {
+          renameSync(join(modsDir, file), join(modsDir, file.replace(/\.disabled$/, "")));
+          reactivated.push(file); done = true; progressed = true;
+        } catch { /* em uso */ }
+        break;
+      }
+      if (done) continue;
+      // 2) descarregar do Modrinth (slug = id na maioria dos mods)
+      try {
+        const slug = modrinthSlugForDep(id);
+        const file = opts.resolveDep ? await opts.resolveDep(slug, mcVersion)
+          : await resolvePerfMod(slug, mcVersion);
+        if (!file) continue;
+        const fetchFile = opts.fetchFile ??
+          ((url: string, d: string, sha1?: string) => download(url, d, sha1));
+        await fetchFile(file.url, join(modsDir, file.filename), file.sha1);
+        installed.push(file.filename); progressed = true;
+      } catch { /* sem rede/sem versao: tratado abaixo */ }
+    }
+    if (!progressed) break;
+  }
+  // 3) continua em falta: desativar dependentes p/ o jogo abrir
+  const { active, missing } = scan();
+  if (missing.size) for (const { file, json } of active) {
+    const needs = Object.keys(json.depends ?? {}).some((id) => missing.has(id));
+    if (!needs) continue;
+    try {
+      renameSync(join(modsDir, file), join(modsDir, `${file}.disabled`));
+      disabledDependents.push(file);
+    } catch { /* em uso */ }
+  }
+  return { installed, reactivated, disabledDependents, missing: [...missing.keys()] };
 }
 
 // HUD Cao_Atrevido multi-versao: um jar por versao do Minecraft, compilado
@@ -1041,12 +1168,15 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
      : /neoforge/i.test(versionId) ? "neoforge" : /forge/i.test(versionId) ? "forge" : "vanilla");
   const hud = await ensureCaHudMandatory(cfg,
     { mc, gameDir: instanceGameDir(cfg, instanceName), loader });
-  const quarantined = quarantineIncompatibleMods(
-    join(instanceGameDir(cfg, instanceName), "mods"), mc, java.major);
+  const modsDirLaunch = join(instanceGameDir(cfg, instanceName), "mods");
+  const quarantined = quarantineIncompatibleMods(modsDirLaunch, mc, java.major);
+  const dependencies = (loader === "fabric" || loader === "quilt")
+    ? await ensureModDependencies(modsDirLaunch, mc, java.major)
+    : { installed: [], reactivated: [], disabledDependents: [], missing: [] };
   try { applyOptionsProfile(instanceGameDir(cfg, instanceName), cfg.fpsPreset); } catch { /* non-fatal */ }
   const cmd = buildLaunchCommand(cfg, versionId, accountName, instanceName, serverAddress);
   const argv = [...cmd.jvmArgs, cmd.mainClass, ...cmd.gameArgs];
-  if (dryRun) return { java: java.path, javaVersion: java.version, hud, quarantined, argv, gameDir: cmd.gameDir };
+  if (dryRun) return { java: java.path, javaVersion: java.version, hud, quarantined, dependencies, argv, gameDir: cmd.gameDir };
   mkdirSync(configDir(), { recursive: true });
   const logPath = join(configDir(), "game.log");
   const log = createWriteStream(logPath, { flags: "a" });
@@ -1054,7 +1184,7 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
   const child = spawn(java.path, argv, { cwd: cmd.gameDir, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   child.stdout?.pipe(log); child.stderr?.pipe(log);
   child.unref();
-  return { java: java.path, javaVersion: java.version, hud, quarantined, argv, gameDir: cmd.gameDir, pid: child.pid, logPath };
+  return { java: java.path, javaVersion: java.version, hud, quarantined, dependencies, argv, gameDir: cmd.gameDir, pid: child.pid, logPath };
 }
 
 // ---------- mods & C_A exclusive content ----------
@@ -1303,7 +1433,12 @@ export async function resolvePerfMod(slug: string, mcVersion: string) {
     headers: { "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` },
   });
   if (!res.ok) throw new Error(`Modrinth indisponível para ${slug} (${res.status})`);
-  return pickModrinthFile(await res.json());
+  const picked = pickModrinthFile(await res.json());
+  if (picked) return picked;
+  // Patch novo (26.4.1) sem ficheiro proprio: o da serie (26.4) serve.
+  const m = mcVersion.match(/^(\d+)\.(\d+)\.\d+$/);
+  if (m && Number(m[1]) >= 26) return resolvePerfMod(slug, `${m[1]}.${m[2]}`);
+  return null;
 }
 
 /** Dependencias obrigatorias Modrinth (ex.: cloth-config) recursivas. */
@@ -1355,8 +1490,9 @@ export async function installFpsBoost(cfg: Config, mcVersion: string, preset = c
       job.done++;
       job.label = `Otimização: ${mod.name}`;
     }
-    quarantineIncompatibleMods(modsDir, mcVersion,
-      requiredJava(loadProfile(cfg.gameDir, mcVersion)).major);
+    const javaMajorBoost = requiredJava(loadProfile(cfg.gameDir, mcVersion)).major;
+    quarantineIncompatibleMods(modsDir, mcVersion, javaMajorBoost);
+    await ensureModDependencies(modsDir, mcVersion, javaMajorBoost);
     const { backup } = applyOptionsProfile(instanceGameDir(cfg), preset);
     job.done++;
     cfg.performance = FPS_PRESETS[preset]?.jvm ?? "turbo";
