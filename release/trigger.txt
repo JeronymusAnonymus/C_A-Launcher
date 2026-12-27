@@ -1,1 +1,1 @@
-release 3.0.1 crash class_2561 mods duplicados e era yarn quarentena 2026-12-27
+release 3.0.2 windows persistencia conta versao guardadas instalacao verificada 2026-12-27

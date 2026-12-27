@@ -18,7 +18,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.0.1";
+export const VERSION = "3.0.2";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -319,9 +319,23 @@ export function loadConfig(): Config {
   catch { return defaultConfig(); }
 }
 
+// 3.0.2: gravacao atomica (tmp + rename) — fechar a meio nunca deixa
+// config.json truncado. patchConfig relê do disco antes de aplicar,
+// para uma gravacao antiga (ex.: ultima aba em thread) nao sobrescrever
+// conta/versao guardadas entretanto por outro processo.
 export function saveConfig(cfg: Config) {
   mkdirSync(configDir(), { recursive: true });
-  writeFileSync(configPath(), JSON.stringify(cfg, null, 2));
+  const tmp = `${configPath()}.tmp-${process.pid}-${Date.now()}`;
+  writeFileSync(tmp, JSON.stringify(cfg, null, 2));
+  try { renameSync(tmp, configPath()); }
+  catch { writeFileSync(configPath(), JSON.stringify(cfg, null, 2));
+    try { rmSync(tmp, { force: true }); } catch { /* */ } }
+}
+
+export function patchConfig(patch: Partial<Config>): Config {
+  const next = mergeConfig({ ...loadConfig(), ...patch });
+  saveConfig(next);
+  return next;
 }
 
 export function instanceGameDir(cfg: Config, instanceName?: string): string {
@@ -2934,6 +2948,9 @@ function state(cfg: Config) {
     dawnUrl: DAWN_URL, aternosPanelUrl: ATERNOS_PANEL_URL, dawnHelpUrl: DAWN_HELP_URL,
     aternosPrompts: cfg.servers.map((sv) => aternosStartPrompt(sv.address)).filter(Boolean),
     job: { ...job },
+    install: (() => { const p = appInstallPaths();
+      return { exe: p.exe, dir: p.dir, dataDir: configDir(),
+        installed: existsSync(p.exe) }; })(),
   };
 }
 
@@ -2952,13 +2969,21 @@ function state(cfg: Config) {
 // --portable (ou CA_LAUNCHER_PORTABLE=1) nao instala. Se a instalacao
 // falhar, abre portatil na mesma e diz o erro - nunca fica pendurado.
 
+/** Ambiente de Trabalho real do Windows: com OneDrive, Desktop vive
+ *  dentro da pasta OneDrive (3.0.2 — atalho ia para pasta invisivel). */
+export function windowsDesktopDir(
+    env: Record<string, string | undefined> = process.env, home = homedir()): string {
+  const od = env.OneDriveConsumer || env.OneDrive || env.OneDriveCommercial;
+  return od ? join(od, "Desktop") : join(home, "Desktop");
+}
+
 export function appInstallPaths(p = process.platform,
     env: Record<string, string | undefined> = process.env, home = homedir()) {
   if (p === "win32") {
     const local = env.LOCALAPPDATA ?? join(home, "AppData", "Local");
     const dir = join(local, "Programs", "C_A-Launcher");
     return { dir, exe: join(dir, "C_A-Launcher.exe"),
-      desktopShortcut: join(home, "Desktop", "C_A Launcher.lnk"),
+      desktopShortcut: join(windowsDesktopDir(env, home), "C_A Launcher.lnk"),
       startMenuShortcut: join(env.APPDATA ?? join(home, "AppData", "Roaming"),
         "Microsoft", "Windows", "Start Menu", "Programs", "C_A Launcher.lnk") };
   }
@@ -3066,6 +3091,19 @@ export function installApp(opts: { execPath?: string; platform?: string;
     }
   }
   try { chmodSync(paths.exe, 0o755); } catch { /* windows */ }
+  // 3.0.2: verificar a copia instalada (existe + tamanho/hash iguais
+  // ao original) antes de dizer que instalou.
+  const verified = (() => {
+    try {
+      if (!existsSync(paths.exe)) return false;
+      if (self.replace(/\\/g, "/").toLowerCase() ===
+          paths.exe.replace(/\\/g, "/").toLowerCase()) return true;
+      return statSync(paths.exe).size === statSync(self).size &&
+        createHash("sha256").update(readFileSync(paths.exe)).digest("hex") ===
+        createHash("sha256").update(readFileSync(self)).digest("hex");
+    } catch { return false; }
+  })();
+  if (!verified) throw new Error("copia instalada nao verificou (hash/tamanho)");
   const shortcuts: string[] = [];
   if (p === "win32") {
     for (const lnk of [paths.desktopShortcut, paths.startMenuShortcut]) {
@@ -3099,7 +3137,9 @@ export function installApp(opts: { execPath?: string; platform?: string;
     try { chmodSync(paths.desktopShortcut, 0o755); } catch { /* */ }
     shortcuts.push(paths.desktopShortcut);
   }
-  return { installed: true, version, dir: paths.dir, exe: paths.exe,
+  try { devLog(`instalacao ${version} verificada: exe=${paths.exe} ` +
+    `atalhos=${JSON.stringify(shortcuts)} dados=${configDir()}`); } catch { /* */ }
+  return { installed: true, verified, version, dir: paths.dir, exe: paths.exe,
     shortcuts, dataDir: configDir(),
     note: "Launcher instalado no PC (sem admin). Os dados ficam em " +
       `${configDir()} e nao sao apagados ao atualizar. ` +
@@ -3144,7 +3184,19 @@ export function maybeSelfInstallAndRelaunch(argv: string[]): boolean {
   try {
     console.log("C_A Launcher: a instalar no PC (sem admin, os teus dados ficam)...");
     const r = installApp();
-    console.log(`Instalado em ${r.exe}. A abrir da copia instalada...`);
+    // 3.0.2: confirmar que a copia instalada arranca (--version) antes
+    // de sair; se falhar, abre portatil e mostra o erro em vez de
+    // desaparecer em silencio (amigo no Windows: "nao instalou").
+    const probe = spawnSync(r.exe, ["--version"],
+      { encoding: "utf8", timeout: 20000, windowsHide: true });
+    if (probe.status !== 0 || !String(probe.stdout ?? "").includes(VERSION)) {
+      console.error(`Copia instalada em ${r.exe} nao arrancou ` +
+        `(codigo ${probe.status}). A abrir portatil; dados em ${r.dataDir}.`);
+      try { devLog(`relancamento instalado FALHOU: ${r.exe} codigo=${probe.status}`); } catch { /* */ }
+      return false;
+    }
+    console.log(`Instalado e verificado em ${r.exe} (dados em ${r.dataDir}). ` +
+      "A abrir da copia instalada...");
     const child = spawn(r.exe, argv.filter((a) => a !== "--portable"),
       { detached: true, stdio: "ignore",
         env: { ...process.env, CA_LAUNCHER_INSTALLED_LAUNCH: "1" } });
@@ -3529,7 +3581,7 @@ Honesto: o Java certo por versao (26.x=25, 1.21=21) vem do runtime oficial Mojan
 
 export async function main(argv = process.argv.slice(2)) {
   const arg = (flag: string) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : undefined; };
-  const cfg = loadConfig();
+  let cfg = loadConfig();
   if (argv.includes("--help") || argv.includes("-h")) { console.log(HELP); return; }
   if (argv.includes("--version")) { console.log(VERSION); return; }
   if (argv.includes("--install-app")) {
@@ -3619,14 +3671,15 @@ export async function main(argv = process.argv.slice(2)) {
   }
   if (arg("--set-config")) {
     const patch = JSON.parse(arg("--set-config")!);
-    const next = mergeConfig({ ...cfg, ...patch });
-    saveConfig(next); console.log(JSON.stringify(state(next), null, 2)); return;
+    const next = patchConfig(patch);
+    console.log(JSON.stringify(state(next), null, 2)); return;
   }
   if (arg("--add-account")) {
     const name = String(arg("--add-account")).trim().slice(0, 16);
     if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) throw new Error("nome invalido (3-16 letras/numeros/_)");
-    if (!cfg.accounts.some((a) => a.name === name)) cfg.accounts.push({ name });
-    cfg.activeAccount = name; saveConfig(cfg);
+    const fresh = loadConfig();
+    if (!fresh.accounts.some((a) => a.name === name)) fresh.accounts.push({ name });
+    fresh.activeAccount = name; saveConfig(fresh); cfg = fresh;
     console.log(JSON.stringify(state(cfg), null, 2)); return;
   }
   if (arg("--add-server")) {
@@ -3675,6 +3728,11 @@ export async function main(argv = process.argv.slice(2)) {
   if (arg("--launch-smart")) {
     let version = String(arg("--launch-smart"));
     const name = arg("--offline") ?? cfg.activeAccount;
+    // 3.0.2: guardar conta+versao ANTES de jogar — fechar sem jogar
+    // (ou crash) ja nao perde a escolha (amigo no Windows).
+    cfg = patchConfig({ activeAccount: name, selectedVersion: version,
+      accounts: cfg.accounts.some((a) => a.name === name)
+        ? cfg.accounts : [...cfg.accounts, { name }] });
     let optimization: any = null;
     const activeInst = cfg.instances.find((i) => i.name === cfg.activeInstance);
     if (activeInst && version === activeInst.version &&
@@ -3688,7 +3746,7 @@ export async function main(argv = process.argv.slice(2)) {
         optimization = await ensureOptimization(cfg, version);
         devLog(`otimizacao pronta: perfil=${optimization.profileId}`);
         version = optimization.profileId;
-        cfg.selectedVersion = version; saveConfig(cfg);
+        cfg = patchConfig({ selectedVersion: version });
       } catch (e: any) {
         devLog(`otimizacao falhou: ${e?.message ?? e} — arranca sem ela`);
         optimization = { error: String(e?.message ?? e),

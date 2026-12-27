@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 # A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
 # launcher.ts ao abrir a janela): nunca mais fica presa numa versao
 # antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
-VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.1"
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.2"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -223,13 +223,19 @@ class LauncherApp(tk.Tk):
         ttk.Label(row, text="Conta offline:").pack(side="left")
         self.account = ttk.Combobox(row, width=20, state="readonly")
         self.account.pack(side="left", padx=8)
+        # 3.0.2: selecionar guarda logo (antes so o Perfil guardava).
+        self.account.bind("<<ComboboxSelected>>",
+                          lambda _e: self._save_selection())
         self.new_account = ttk.Entry(row, width=18)
         self.new_account.pack(side="left")
+        self.new_account.bind("<Return>", lambda _e: self.add_account())
         ttk.Button(row, text="Adicionar", command=self.add_account).pack(side="left", padx=6)
         row2 = ttk.Frame(p); row2.pack(anchor="w", pady=4)
         ttk.Label(row2, text="Versão:").pack(side="left")
         self.version = ttk.Combobox(row2, width=24, state="readonly")
         self.version.pack(side="left", padx=8)
+        self.version.bind("<<ComboboxSelected>>",
+                          lambda _e: self._save_selection())
         ttk.Button(row2, text="Instalar", command=lambda: self.install(False)).pack(side="left", padx=3)
         ttk.Button(row2, text="Instalar Fabric", command=lambda: self.install(True)).pack(side="left", padx=3)
         ttk.Button(row2, text="Otimizar", command=self.optimize).pack(side="left", padx=3)
@@ -384,6 +390,11 @@ class LauncherApp(tk.Tk):
         ttk.Label(p, text="Versão atual: " + VERSION +
                   ". Sem rede, abre na mesma com esta versão.",
                   style="Muted.TLabel").pack(anchor="w")
+        # 3.0.2: onde ficou instalado + onde estao os dados (preenchido
+        # no refresh a partir do estado do motor).
+        self.install_label = ttk.Label(p, text="", style="Muted.TLabel",
+                                       wraplength=640)
+        self.install_label.pack(anchor="w", pady=(2, 0))
         self.glass_var = tk.BooleanVar(value=True)
         ttk.Checkbutton(p, text="Liquid Glass transparente (vidro)",
                         variable=self.glass_var,
@@ -564,6 +575,13 @@ class LauncherApp(tk.Tk):
             self.version["values"] = values
             self.version.set(selected if selected in values else (values[0] if values else ""))
             java = self.state.get("java")
+            inst = self.state.get("install", {})
+            if inst:
+                self.install_label.config(text=(
+                    "Instalado em: " + str(inst.get("exe", "?")) +
+                    (" ✓" if inst.get("installed") else " (ainda não)") +
+                    "\nOs teus dados (conta, versão, perfis): " +
+                    str(inst.get("dataDir", "?"))))
             self.java_label.config(text=("Java: " + str(java.get("version"))) if java
                                    else "Java não encontrado — instala Java 21 para jogar.")
             self.ram.set(int(cfg.get("ramMb", 4096)))
@@ -602,6 +620,23 @@ class LauncherApp(tk.Tk):
                 name = mod.get("file") or mod.get("name") or str(mod)
                 self.mods.insert("end", ("● " if mod.get("enabled", True) else "○ ") + name)
         self.run_async("A carregar", lambda: self.engine.call("--check"), done)
+
+    def _save_selection(self):
+        # Guarda conta+versao sem refresh (nao mexe no que esta a ver).
+        patch = {}
+        if self.account.get().strip():
+            patch["activeAccount"] = self.account.get().strip()
+        if self.version.get().strip():
+            patch["selectedVersion"] = self.version.get().strip()
+        if patch:
+            threading.Thread(
+                target=lambda: self._save_quiet(patch), daemon=True).start()
+
+    def _save_quiet(self, patch):
+        try:
+            self.engine.call("--set-config", json.dumps(patch), timeout=30)
+        except Exception:
+            pass
 
     def _save(self, patch, label="A guardar"):
         self.run_async(label, lambda: self.engine.call(
@@ -660,6 +695,7 @@ class LauncherApp(tk.Tk):
             self.show("consola")
             self.refresh_dev_console()
         args = ["--launch-smart", version, "--offline", account]
+        self._save_selection()  # 3.0.2: grava antes de jogar
         if join:
             args += ["--join", join]
         def done(result):

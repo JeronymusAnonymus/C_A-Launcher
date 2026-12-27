@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("3.0.1");
+  expect(VERSION).toBe("3.0.2");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("3.0.1");
+  expect(VERSION).toBe("3.0.2");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("3.0.1");
+  expect(VERSION).toBe("3.0.2");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("3.0.1");
+  expect(VERSION).toBe("3.0.2");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -958,7 +958,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
     { pid: child.pid, startedAt: Date.now() - 5000, windowSeen: false,
       versionId: "fabric-26.4.1" }));
   const st = devConsoleState(cfg, dir);
-  expect(st.version).toBe("3.0.1");
+  expect(st.version).toBe("3.0.2");
   expect(st.game.alive).toBe(true);
   expect(st.game.windowSeen).toBe(false);
   expect(st.game.ageMs).toBeGreaterThanOrEqual(5000);
@@ -991,7 +991,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
 });
 
 test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", () => {
-  expect(VERSION).toBe("3.0.1");
+  expect(VERSION).toBe("3.0.2");
   const dir = mkdtempSync(join(tmpdir(), "ca-dup-"));
   const jar = (id: string, version: string, depends: any, cls = "") => zipStore([
     { name: "fabric.mod.json", data: Buffer.from(JSON.stringify({ id, version, depends })) },
@@ -1029,4 +1029,54 @@ test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", 
   const q2 = quarantineIncompatibleMods(dir, "26.4.1", 25);
   expect(q2.disabled).toEqual([]);
   expect(q2.enabled).toEqual([]);
+});
+
+test("3.0.2 Windows persistencia: conta/versao guardadas, config atomico, instalacao verificada", async () => {
+  expect(VERSION).toBe("3.0.2");
+  const { windowsDesktopDir, patchConfig, loadConfig, saveConfig } =
+    await import("./launcher.ts");
+  // Ambiente de Trabalho real com OneDrive redirecionado
+  expect(windowsDesktopDir({ OneDrive: "C:\\Users\\x\\OneDrive" }, "C:\\Users\\x"))
+    .toContain("OneDrive");
+  expect(windowsDesktopDir({}, "/home/x")).toBe(join("/home/x", "Desktop"));
+  const win = appInstallPaths("win32",
+    { LOCALAPPDATA: "C:\\L", APPDATA: "C:\\R", OneDrive: "C:\\Users\\x\\OneDrive" },
+    "C:\\Users\\x");
+  expect(win.desktopShortcut).toContain("OneDrive");
+  // config atomico + patch rele do disco (nao sobrescreve o recente)
+  const home = mkdtempSync(join(tmpdir(), "ca-cfg-"));
+  const prevXdg = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = home;
+  try {
+    patchConfig({ activeAccount: "AmigoWin", selectedVersion: "26.4.1",
+      accounts: [{ name: "AmigoWin" }] });
+    patchConfig({ lastTab: "mods" }); // gravacao antiga nao apaga conta/versao
+    const cfg = loadConfig();
+    expect(cfg.activeAccount).toBe("AmigoWin");
+    expect(cfg.selectedVersion).toBe("26.4.1");
+    expect(cfg.lastTab).toBe("mods");
+    saveConfig(cfg);
+    const leftovers = readdirSync(join(home, "ca-launcher"))
+      .filter((f) => f.includes(".tmp-"));
+    expect(leftovers).toEqual([]);
+  } finally {
+    if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = prevXdg;
+  }
+  // installApp verifica a copia (hash) e devolve verified+dataDir
+  const fakeExe = join(home, "fake-bin");
+  writeFileSync(fakeExe, "binario-falso-3.0.2");
+  const r = installApp({ execPath: fakeExe, platform: "linux", env: {}, home });
+  expect(r.verified).toBe(true);
+  expect(r.dataDir).toContain("ca-launcher");
+  // janela: selecionar conta/versao guarda, Enter adiciona, JOGAR grava antes
+  const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
+  expect(gui).toContain('self.account.bind("<<ComboboxSelected>>"');
+  expect(gui).toContain('self.version.bind("<<ComboboxSelected>>"');
+  expect(gui).toContain('self.new_account.bind("<Return>"');
+  expect(gui).toContain("self._save_selection()  # 3.0.2");
+  expect(gui).toContain("Instalado em: ");
+  const ts = readFileSync(join(import.meta.dir, "launcher.ts"), "utf8");
+  expect(ts).toContain("guardar conta+versao ANTES de jogar");
+  expect(ts).toContain('"--version"');
 });
