@@ -3,7 +3,8 @@
 # Release hud-v1.4.0 (o Launcher descarrega o jar certo por versao).
 # CORRIGIDO 25 Dez: Loom 1.19 exige JDK 25 + Gradle 9.8 para correr o build
 # em TODAS as versoes (java da matrix = alvo do jar). 1.20/1.21 usam Yarn
-# + plugin remap; 26.4 usa nomes Mojang (yarn=none, fonte src26/).
+# + plugin remap; 26.3/26.4 usam nomes Mojang (yarn=none;
+# fonte src26_3/ para 26.3, src26/ para 26.4 - a API difere).
 name: HUD matrix (todas as versoes)
 on:
   workflow_dispatch:
@@ -26,6 +27,7 @@ jobs:
           - { mc: "1.21.8", yarn: "1.21.8+build.1", api: "0.136.1+1.21.8", loader: "0.18.4", java: "21", gradle: "9.8.0", range: ">=1.21.5 <1.21.9" }
           - { mc: "1.21.10", yarn: "1.21.10+build.3", api: "0.138.4+1.21.10", loader: "0.18.4", java: "21", gradle: "9.8.0", range: ">=1.21.9 <1.21.11" }
           - { mc: "1.21.11", yarn: "1.21.11+build.6", api: "0.141.7+1.21.11", loader: "0.18.4", java: "21", gradle: "9.8.0", range: ">=1.21.11 <1.22-" }
+          - { mc: "26.3", yarn: "none", api: "0.169.4+26.3", loader: "0.20.1", java: "25", gradle: "9.8.0", range: "~26.3" }
           - { mc: "26.4", yarn: "none", api: "0.169.4+26.4", loader: "0.20.1", java: "25", gradle: "9.8.0", range: "~26.4" }
     steps:
       - uses: actions/checkout@v4
@@ -67,6 +69,6 @@ jobs:
           ls -la jars || true
           gh release create hud-v1.4.0 --repo "$GITHUB_REPOSITORY" \
             --title "Cao_Atrevido HUD 1.4.0 (todas as versoes + wallpaper rotativo)" \
-            --notes "Jar do HUD por versao do Minecraft (inclui 26.4/26.4.1). O C_A Launcher descarrega o certo automaticamente." \
+            --notes "Jar do HUD por versao do Minecraft (inclui 26.3 e 26.4/26.4.1). O C_A Launcher descarrega o certo automaticamente." \
             || true
           gh release upload hud-v1.4.0 jars/*.jar --repo "$GITHUB_REPOSITORY" --clobber
