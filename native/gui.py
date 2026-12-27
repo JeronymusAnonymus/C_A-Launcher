@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 # A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
 # launcher.ts ao abrir a janela): nunca mais fica presa numa versao
 # antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
-VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.3"
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.4"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -34,6 +34,59 @@ FONT_SMALL = ("Segoe UI", 9)
 # descarrega a escolhida; as instaladas entram a frente destas.
 FALLBACK_VERSIONS = ["26.4.1", "26.4", "26.3", "1.21.11", "1.21.10",
                      "1.21.8", "1.21.4", "1.21.1", "1.20.6", "1.20.1"]
+
+
+def local_config_dir():
+    """Mesma pasta de dados do motor (launcher.ts configDir)."""
+    home = os.path.expanduser("~")
+    if sys.platform.startswith("win"):
+        return os.path.join(os.environ.get("APPDATA") or
+                            os.path.join(home, "AppData", "Roaming"),
+                            "C_A-Launcher")
+    if sys.platform == "darwin":
+        return os.path.join(home, "Library", "Application Support",
+                            "C_A-Launcher")
+    return os.path.join(os.environ.get("XDG_CONFIG_HOME") or
+                        os.path.join(home, ".config"), "ca-launcher")
+
+
+def read_local_config():
+    try:
+        with open(os.path.join(local_config_dir(), "config.json"),
+                  encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def write_local_config(patch, add_account=None):
+    """3.0.4: a janela grava conta/versao DIRETAMENTE no config.json.
+
+    No Windows do amigo os seletores ficavam vazios e nada guardava:
+    dependiam do motor responder ao --check/--add-account, e se esse
+    spawn falhava/demorava, a janela nunca preenchia nem guardava.
+    Agora conta+versao persistem mesmo com o motor morto; o motor
+    continua a ser avisado em segundo plano (sincroniza o resto)."""
+    try:
+        cfg = read_local_config()
+        cfg.update(patch)
+        if add_account:
+            accounts = [a for a in cfg.get("accounts", [])
+                        if isinstance(a, dict) and a.get("name")]
+            if not any(a["name"] == add_account for a in accounts):
+                accounts.append({"name": add_account})
+            cfg["accounts"] = accounts
+            cfg["activeAccount"] = add_account
+        folder = local_config_dir()
+        os.makedirs(folder, exist_ok=True)
+        tmp = os.path.join(folder, "config.json.tmp-gui")
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(cfg, fh, indent=2)
+        os.replace(tmp, os.path.join(folder, "config.json"))
+        return True
+    except Exception:
+        return False
 
 
 def engine_cmd():
@@ -259,6 +312,24 @@ class LauncherApp(tk.Tk):
         self.version.pack(side="left", padx=8)
         self.version.bind("<<ComboboxSelected>>",
                           lambda _e: self._save_selection())
+        # 3.0.4: seletores preenchidos JA ao abrir, do config local —
+        # nunca esperar pelo motor (se o --check falhar no Windows,
+        # ficavam vazios/readonly e nao dava nem escolher versao).
+        _cfg = read_local_config()
+        _accounts = [a["name"] for a in _cfg.get("accounts", [])
+                     if isinstance(a, dict) and a.get("name")]
+        _active = _cfg.get("activeAccount") or ""
+        if _active and _active not in _accounts:
+            _accounts.append(_active)
+        if not _accounts:
+            _accounts = ["Cao_Atrevido"]
+        self.account["values"] = _accounts
+        self.account.set(_active if _active in _accounts else _accounts[0])
+        _selected = _cfg.get("selectedVersion") or ""
+        _versions = ([_selected] if _selected else []) + \
+            [v for v in FALLBACK_VERSIONS if v != _selected]
+        self.version["values"] = _versions
+        self.version.set(_versions[0])
         ttk.Button(row2, text="Instalar", command=lambda: self.install(False)).pack(side="left", padx=3)
         ttk.Button(row2, text="Instalar Fabric", command=lambda: self.install(True)).pack(side="left", padx=3)
         ttk.Button(row2, text="Otimizar", command=self.optimize).pack(side="left", padx=3)
@@ -570,7 +641,7 @@ class LauncherApp(tk.Tk):
             pass
         self.after(80, self._drain)
 
-    def run_async(self, label, fn, done=None, on_error=None):
+    def run_async(self, label, fn, done=None, on_error=None, quiet=False):
         self.status.set(label + "…")
 
         def work():
@@ -581,7 +652,8 @@ class LauncherApp(tk.Tk):
                     self.status.set("Erro")
                     if on_error:
                         on_error(e)
-                    messagebox.showerror("C_A Launcher", str(e))
+                    if not quiet:
+                        messagebox.showerror("C_A Launcher", str(e))
                 self._queue.put(fail)
                 return
             self._queue.put(lambda: (self.status.set(label + " ✓"),
@@ -598,7 +670,14 @@ class LauncherApp(tk.Tk):
             if gen != self._refresh_gen:
                 return  # chegou tarde: ja ha estado mais recente no ecra
             self._apply_state(state)
-        self.run_async("A carregar", lambda: self.engine.call("--check"), done)
+        # 3.0.4: refresh falhar nao apaga seletores nem abre modal —
+        # conta/versao ja estao no ecra e guardadas localmente.
+        self.run_async("A carregar",
+                       lambda: self.engine.call("--check", timeout=60), done,
+                       on_error=lambda _e: self.status.set(
+                           "Motor não respondeu — conta/versão guardadas "
+                           "neste PC ✓"),
+                       quiet=True)
 
     def _apply_state(self, state):
         # Estado aplicado diretamente invalida refreshes pendentes.
@@ -687,6 +766,7 @@ class LauncherApp(tk.Tk):
         if self.version.get().strip():
             patch["selectedVersion"] = self.version.get().strip()
         if patch:
+            write_local_config(patch)  # 3.0.4: local primeiro, ja
             threading.Thread(
                 target=lambda: self._save_quiet(patch), daemon=True).start()
 
@@ -716,7 +796,11 @@ class LauncherApp(tk.Tk):
         self.account["values"] = values
         self.account.set(name)
         self.new_account.delete(0, "end")
-        self.status.set("Conta " + name + " selecionada — a guardar…")
+        # 3.0.4: grava ja no config local (nao depende do motor).
+        write_local_config({"selectedVersion": self.version.get().strip()}
+                           if self.version.get().strip() else {},
+                           add_account=name)
+        self.status.set("Conta " + name + " guardada ✓")
 
         def done(result):
             if isinstance(result, dict) and result.get("config"):
@@ -729,7 +813,9 @@ class LauncherApp(tk.Tk):
             self.account.set(name)
             self.status.set("Conta " + name + " guardada ✓")
         self.run_async("Conta", lambda: self.engine.call("--add-account", name),
-                       done)
+                       done, quiet=True,
+                       on_error=lambda _e: self.status.set(
+                           "Conta " + name + " guardada neste PC ✓"))
 
     def _selected_version(self):
         sel = self.versions.curselection()

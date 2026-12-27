@@ -1,1 +1,1 @@
-release 3.0.3 seletor conta versao nunca vazio refresh nao apaga 2026-12-27
+release 3.0.4 janela guarda conta versao local sem motor 2026-12-27
