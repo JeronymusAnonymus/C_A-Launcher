@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("3.0.2");
+  expect(VERSION).toBe("3.0.3");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("3.0.2");
+  expect(VERSION).toBe("3.0.3");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("3.0.2");
+  expect(VERSION).toBe("3.0.3");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("3.0.2");
+  expect(VERSION).toBe("3.0.3");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -958,7 +958,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
     { pid: child.pid, startedAt: Date.now() - 5000, windowSeen: false,
       versionId: "fabric-26.4.1" }));
   const st = devConsoleState(cfg, dir);
-  expect(st.version).toBe("3.0.2");
+  expect(st.version).toBe("3.0.3");
   expect(st.game.alive).toBe(true);
   expect(st.game.windowSeen).toBe(false);
   expect(st.game.ageMs).toBeGreaterThanOrEqual(5000);
@@ -991,7 +991,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
 });
 
 test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", () => {
-  expect(VERSION).toBe("3.0.2");
+  expect(VERSION).toBe("3.0.3");
   const dir = mkdtempSync(join(tmpdir(), "ca-dup-"));
   const jar = (id: string, version: string, depends: any, cls = "") => zipStore([
     { name: "fabric.mod.json", data: Buffer.from(JSON.stringify({ id, version, depends })) },
@@ -1031,8 +1031,8 @@ test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", 
   expect(q2.enabled).toEqual([]);
 });
 
-test("3.0.2 Windows persistencia: conta/versao guardadas, config atomico, instalacao verificada", async () => {
-  expect(VERSION).toBe("3.0.2");
+test("3.0.3 Windows persistencia: conta/versao guardadas, config atomico, instalacao verificada", async () => {
+  expect(VERSION).toBe("3.0.3");
   const { windowsDesktopDir, patchConfig, loadConfig, saveConfig } =
     await import("./launcher.ts");
   // Ambiente de Trabalho real com OneDrive redirecionado
@@ -1065,7 +1065,7 @@ test("3.0.2 Windows persistencia: conta/versao guardadas, config atomico, instal
   }
   // installApp verifica a copia (hash) e devolve verified+dataDir
   const fakeExe = join(home, "fake-bin");
-  writeFileSync(fakeExe, "binario-falso-3.0.2");
+  writeFileSync(fakeExe, "binario-falso-3.0.3");
   const r = installApp({ execPath: fakeExe, platform: "linux", env: {}, home });
   expect(r.verified).toBe(true);
   expect(r.dataDir).toContain("ca-launcher");
@@ -1074,9 +1074,46 @@ test("3.0.2 Windows persistencia: conta/versao guardadas, config atomico, instal
   expect(gui).toContain('self.account.bind("<<ComboboxSelected>>"');
   expect(gui).toContain('self.version.bind("<<ComboboxSelected>>"');
   expect(gui).toContain('self.new_account.bind("<Return>"');
-  expect(gui).toContain("self._save_selection()  # 3.0.2");
+  expect(gui).toContain("self._save_selection()  # 3.0.3");
   expect(gui).toContain("Instalado em: ");
   const ts = readFileSync(join(import.meta.dir, "launcher.ts"), "utf8");
   expect(ts).toContain("guardar conta+versao ANTES de jogar");
   expect(ts).toContain('"--version"');
+});
+
+test("3.0.3 seletor nunca vazio: lock config, addAccount, fallback versoes", async () => {
+  expect(VERSION).toBe("3.0.3");
+  const { addAccount, patchConfig, loadConfig, mergeConfig } =
+    await import("./launcher.ts");
+  const home = mkdtempSync(join(tmpdir(), "ca-sel-"));
+  const prevXdg = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = home;
+  try {
+    // adicionar conta guarda + fica ativa; patch antigo nao a apaga
+    addAccount("AmigoWin");
+    patchConfig({ lastTab: "mods" });
+    patchConfig({ selectedVersion: "26.4.1" });
+    const cfg = loadConfig();
+    expect(cfg.accounts.map((a: any) => a.name)).toContain("AmigoWin");
+    expect(cfg.activeAccount).toBe("AmigoWin");
+    expect(cfg.selectedVersion).toBe("26.4.1");
+    expect(existsSync(join(home, "ca-launcher", "config.lock"))).toBe(false);
+  } finally {
+    if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = prevXdg;
+  }
+  // config estragada (contas vazias) nao deixa seletor vazio nem rebenta
+  const bad = mergeConfig({ accounts: [{ name: "  " }], activeAccount: null,
+    selectedVersion: null });
+  expect(bad.accounts.length).toBeGreaterThan(0);
+  expect(bad.activeAccount).toBe(bad.accounts[0].name);
+  expect(bad.selectedVersion).toBe("");
+  const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
+  expect(gui).toContain("FALLBACK_VERSIONS");
+  expect(gui).toContain("_refresh_gen");
+  expect(gui).toContain("fica logo no seletor");
+  expect(gui).toContain('encoding="utf-8"');
+  const ts = readFileSync(join(import.meta.dir, "launcher.ts"), "utf8");
+  expect(ts).toContain("withConfigLock");
+  expect(ts).toContain("patchConfig({ selectedVersion: profileId })");
 });

@@ -21,13 +21,19 @@ from tkinter import filedialog, messagebox, ttk
 # A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
 # launcher.ts ao abrir a janela): nunca mais fica presa numa versao
 # antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
-VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.2"
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.3"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
 GLASS_DEFAULT_OPACITY = 0.90  # 90% opaco: ve-se atraves, texto legivel
 FONT = ("Segoe UI", 10)
 FONT_SMALL = ("Segoe UI", 9)
+# 3.0.3: o seletor de versao nunca nasce vazio num PC novo (antes so
+# mostrava versoes ja instaladas, por isso no Windows do amigo estava
+# vazio e nao havia nada para selecionar/guardar). Instalar/JOGAR
+# descarrega a escolhida; as instaladas entram a frente destas.
+FALLBACK_VERSIONS = ["26.4.1", "26.4", "26.3", "1.21.11", "1.21.10",
+                     "1.21.8", "1.21.4", "1.21.1", "1.20.6", "1.20.1"]
 
 
 def engine_cmd():
@@ -52,12 +58,28 @@ def engine_cmd():
 
 
 class Engine:
+    # Escritas de config serializadas: varios motores ao mesmo tempo
+    # (aba/conta/versao) sobrescreviam-se e o seletor voltava vazio.
+    _write_lock = threading.Lock()
+    _WRITE_FLAGS = ("--set-config", "--add-account", "--add-server")
+
     def __init__(self):
         self.cmd = engine_cmd()
 
     def call(self, *args, timeout=1800):
+        if args and args[0] in self._WRITE_FLAGS:
+            with self._write_lock:
+                return self._call(*args, timeout=timeout)
+        return self._call(*args, timeout=timeout)
+
+    def _call(self, *args, timeout=1800):
+        kwargs = {}
+        if hasattr(subprocess, "CREATE_NO_WINDOW"):
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
         proc = subprocess.run(self.cmd + list(args), capture_output=True,
-                              text=True, timeout=timeout)
+                              text=True, encoding="utf-8", errors="replace",
+                              stdin=subprocess.DEVNULL, timeout=timeout,
+                              **kwargs)
         out = (proc.stdout or "").strip()
         if proc.returncode != 0:
             raise RuntimeError((proc.stderr or out or "motor falhou").strip()[-1500:])
@@ -79,6 +101,7 @@ class LauncherApp(tk.Tk):
         self._apply_glass()
         self.engine = Engine()
         self.state = {}
+        self._refresh_gen = 0
         self._queue = queue.Queue()
         self.after(80, self._drain)
         self._style()
@@ -223,7 +246,7 @@ class LauncherApp(tk.Tk):
         ttk.Label(row, text="Conta offline:").pack(side="left")
         self.account = ttk.Combobox(row, width=20, state="readonly")
         self.account.pack(side="left", padx=8)
-        # 3.0.2: selecionar guarda logo (antes so o Perfil guardava).
+        # 3.0.3: selecionar guarda logo (antes so o Perfil guardava).
         self.account.bind("<<ComboboxSelected>>",
                           lambda _e: self._save_selection())
         self.new_account = ttk.Entry(row, width=18)
@@ -390,7 +413,7 @@ class LauncherApp(tk.Tk):
         ttk.Label(p, text="Versão atual: " + VERSION +
                   ". Sem rede, abre na mesma com esta versão.",
                   style="Muted.TLabel").pack(anchor="w")
-        # 3.0.2: onde ficou instalado + onde estao os dados (preenchido
+        # 3.0.3: onde ficou instalado + onde estao os dados (preenchido
         # no refresh a partir do estado do motor).
         self.install_label = ttk.Label(p, text="", style="Muted.TLabel",
                                        wraplength=640)
@@ -547,79 +570,114 @@ class LauncherApp(tk.Tk):
             pass
         self.after(80, self._drain)
 
-    def run_async(self, label, fn, done=None):
+    def run_async(self, label, fn, done=None, on_error=None):
         self.status.set(label + "…")
 
         def work():
             try:
                 result = fn()
             except Exception as error:  # mostra, nunca crasha a janela
-                self._queue.put(lambda e=error: (
-                    self.status.set("Erro"),
-                    messagebox.showerror("C_A Launcher", str(e))))
+                def fail(e=error):
+                    self.status.set("Erro")
+                    if on_error:
+                        on_error(e)
+                    messagebox.showerror("C_A Launcher", str(e))
+                self._queue.put(fail)
                 return
             self._queue.put(lambda: (self.status.set(label + " ✓"),
                                      done(result) if done else None))
         threading.Thread(target=work, daemon=True).start()
 
     def refresh(self):
+        # 3.0.3: um refresh lento/antigo nunca sobrescreve um mais novo
+        # (era assim que o seletor voltava vazio depois de adicionar).
+        self._refresh_gen += 1
+        gen = self._refresh_gen
+
         def done(state):
-            self.state = state or {}
-            cfg = self.state.get("config", {})
-            accounts = [a.get("name", "") for a in cfg.get("accounts", [])]
-            self.account["values"] = accounts
-            self.account.set(cfg.get("activeAccount", accounts[0] if accounts else ""))
-            profiles = [p.get("id", "") for p in self.state.get("profiles", [])]
-            selected = cfg.get("selectedVersion", "")
-            values = profiles or ([selected] if selected else [])
-            self.version["values"] = values
-            self.version.set(selected if selected in values else (values[0] if values else ""))
-            java = self.state.get("java")
-            inst = self.state.get("install", {})
-            if inst:
-                self.install_label.config(text=(
-                    "Instalado em: " + str(inst.get("exe", "?")) +
-                    (" ✓" if inst.get("installed") else " (ainda não)") +
-                    "\nOs teus dados (conta, versão, perfis): " +
-                    str(inst.get("dataDir", "?"))))
-            self.java_label.config(text=("Java: " + str(java.get("version"))) if java
-                                   else "Java não encontrado — instala Java 21 para jogar.")
-            self.ram.set(int(cfg.get("ramMb", 4096)))
-            self.optimize_var.set(bool(cfg.get("optimizeByDefault", True)))
-            self.turbo_var.set(cfg.get("turboMode", True) is not False)
-            self.preset.set(cfg.get("fpsPreset", "turbo"))
-            self.auto_update_var.set(cfg.get("autoUpdate", True) is not False)
-            self.dev_on_play_var.set(cfg.get("devConsoleOnPlay", True) is not False)
-            if not self._tab_loaded:
-                self._tab_loaded = True
-                self.show(cfg.get("lastTab", "inicio"))
-            self.glass_var.set(cfg.get("glassEnabled", True) is not False)
-            try:
-                self.glass_scale.set(int(round(float(
-                    cfg.get("glassOpacity", GLASS_DEFAULT_OPACITY)) * 100)))
-            except (TypeError, ValueError):
-                self.glass_scale.set(int(GLASS_DEFAULT_OPACITY * 100))
-            self._glass_changed()
-            self.servers.delete(*self.servers.get_children())
-            for server in cfg.get("servers", []):
-                self.servers.insert("", "end", values=(server.get("name", ""),
-                                                        server.get("address", ""), ""))
-            instances = cfg.get("instances", [])
-            names = ["Principal"] + [i.get("name", "") for i in instances]
-            self.instance["values"] = names
-            self.instance.set(cfg.get("activeInstance") or "Principal")
-            self._instances = instances
-            self.profiles.delete(*self.profiles.get_children())
-            for prof in cfg.get("instances", []):
-                mark = "● " if prof.get("name") == cfg.get("activeInstance") else ""
-                self.profiles.insert("", "end", values=(
-                    mark + prof.get("name", ""), prof.get("minecraft", ""),
-                    prof.get("loader", ""), prof.get("source", "modrinth")))
-            self.mods.delete(0, "end")
-            for mod in self.state.get("mods", []):
-                name = mod.get("file") or mod.get("name") or str(mod)
-                self.mods.insert("end", ("● " if mod.get("enabled", True) else "○ ") + name)
+            if gen != self._refresh_gen:
+                return  # chegou tarde: ja ha estado mais recente no ecra
+            self._apply_state(state)
         self.run_async("A carregar", lambda: self.engine.call("--check"), done)
+
+    def _apply_state(self, state):
+        # Estado aplicado diretamente invalida refreshes pendentes.
+        self._refresh_gen += 1
+        self.state = state or {}
+        cfg = self.state.get("config", {}) or {}
+        # Conta: nunca apagar o que esta no seletor se o estado vier
+        # vazio/antigo; a conta acabada de adicionar fica visivel.
+        current_account = self.account.get().strip()
+        accounts = [a.get("name", "") for a in cfg.get("accounts", [])
+                    if isinstance(a, dict) and a.get("name")]
+        for name in (cfg.get("activeAccount", ""), current_account):
+            if name and name not in accounts:
+                accounts.append(name)
+        if not accounts:
+            accounts = ["Cao_Atrevido"]
+        self.account["values"] = accounts
+        active = cfg.get("activeAccount", "")
+        self.account.set(active if active in accounts else
+                         (current_account if current_account in accounts
+                          else accounts[0]))
+        # Versao: instaladas + guardada + conhecidas (nunca vazio).
+        current_version = self.version.get().strip()
+        selected = cfg.get("selectedVersion", "") or ""
+        values = []
+        for value in ([p.get("id", "") for p in self.state.get("profiles", [])
+                       if isinstance(p, dict)] +
+                      [selected, current_version] + FALLBACK_VERSIONS):
+            if value and value not in values:
+                values.append(value)
+        self.version["values"] = values
+        self.version.set(selected if selected in values else
+                         (current_version if current_version in values
+                          else values[0]))
+        java = self.state.get("java")
+        inst = self.state.get("install", {})
+        if inst:
+            self.install_label.config(text=(
+                "Instalado em: " + str(inst.get("exe", "?")) +
+                (" ✓" if inst.get("installed") else " (ainda não)") +
+                "\nOs teus dados (conta, versão, perfis): " +
+                str(inst.get("dataDir", "?"))))
+        self.java_label.config(text=("Java: " + str(java.get("version"))) if java
+                               else "Java não encontrado — instala Java 21 para jogar.")
+        self.ram.set(int(cfg.get("ramMb", 4096)))
+        self.optimize_var.set(bool(cfg.get("optimizeByDefault", True)))
+        self.turbo_var.set(cfg.get("turboMode", True) is not False)
+        self.preset.set(cfg.get("fpsPreset", "turbo"))
+        self.auto_update_var.set(cfg.get("autoUpdate", True) is not False)
+        self.dev_on_play_var.set(cfg.get("devConsoleOnPlay", True) is not False)
+        if not self._tab_loaded:
+            self._tab_loaded = True
+            self.show(cfg.get("lastTab", "inicio"))
+        self.glass_var.set(cfg.get("glassEnabled", True) is not False)
+        try:
+            self.glass_scale.set(int(round(float(
+                cfg.get("glassOpacity", GLASS_DEFAULT_OPACITY)) * 100)))
+        except (TypeError, ValueError):
+            self.glass_scale.set(int(GLASS_DEFAULT_OPACITY * 100))
+        self._glass_changed()
+        self.servers.delete(*self.servers.get_children())
+        for server in cfg.get("servers", []):
+            self.servers.insert("", "end", values=(server.get("name", ""),
+                                                    server.get("address", ""), ""))
+        instances = cfg.get("instances", [])
+        names = ["Principal"] + [i.get("name", "") for i in instances]
+        self.instance["values"] = names
+        self.instance.set(cfg.get("activeInstance") or "Principal")
+        self._instances = instances
+        self.profiles.delete(*self.profiles.get_children())
+        for prof in cfg.get("instances", []):
+            mark = "● " if prof.get("name") == cfg.get("activeInstance") else ""
+            self.profiles.insert("", "end", values=(
+                mark + prof.get("name", ""), prof.get("minecraft", ""),
+                prof.get("loader", ""), prof.get("source", "modrinth")))
+        self.mods.delete(0, "end")
+        for mod in self.state.get("mods", []):
+            name = mod.get("file") or mod.get("name") or str(mod)
+            self.mods.insert("end", ("● " if mod.get("enabled", True) else "○ ") + name)
 
     def _save_selection(self):
         # Guarda conta+versao sem refresh (nao mexe no que esta a ver).
@@ -640,15 +698,38 @@ class LauncherApp(tk.Tk):
 
     def _save(self, patch, label="A guardar"):
         self.run_async(label, lambda: self.engine.call(
-            "--set-config", json.dumps(patch)), lambda _r: self.refresh())
+            "--set-config", json.dumps(patch)),
+            lambda r: self._apply_state(r) if isinstance(r, dict) and r.get("config")
+            else self.refresh())
 
     def add_account(self):
         name = self.new_account.get().strip()
         if not re.fullmatch(r"[A-Za-z0-9_]{3,16}", name):
-            messagebox.showerror("C_A Launcher", "Nome inválido (3-16 letras/números/_).")
+            messagebox.showerror("C_A Launcher",
+                                 "Nome inválido (3-16 letras/números/_, sem espaços).")
             return
+        # 3.0.3: fica logo no seletor (nao espera pelo motor/refresh,
+        # que no Windows e lento e fazia parecer que nao guardou).
+        values = list(self.account["values"] or [])
+        if name not in values:
+            values.append(name)
+        self.account["values"] = values
+        self.account.set(name)
+        self.new_account.delete(0, "end")
+        self.status.set("Conta " + name + " selecionada — a guardar…")
+
+        def done(result):
+            if isinstance(result, dict) and result.get("config"):
+                self._apply_state(result)
+            # Garante que continua selecionada mesmo se o estado vier antigo.
+            vals = list(self.account["values"] or [])
+            if name not in vals:
+                vals.append(name)
+                self.account["values"] = vals
+            self.account.set(name)
+            self.status.set("Conta " + name + " guardada ✓")
         self.run_async("Conta", lambda: self.engine.call("--add-account", name),
-                       lambda _r: self.refresh())
+                       done)
 
     def _selected_version(self):
         sel = self.versions.curselection()
@@ -667,8 +748,10 @@ class LauncherApp(tk.Tk):
         if not version:
             messagebox.showinfo("C_A Launcher", "Escolhe uma versão primeiro (separador Versões).")
             return
+        self.version.set(version)
+        self._save_selection()  # 3.0.3: guarda a escolha antes de instalar
         flag = "--install-fabric" if fabric else "--install"
-        mc = re.search(r"1\.\d+(?:\.\d+)?", version)
+        mc = re.search(r"\d+\.\d+(?:\.\d+)?", version)
         target = mc.group(0) if fabric and mc else version
         self.run_async("A instalar " + target,
                        lambda: self.engine.call(flag, target),
@@ -676,7 +759,7 @@ class LauncherApp(tk.Tk):
 
     def optimize(self):
         version = self.version.get().strip()
-        mc = re.search(r"1\.\d+(?:\.\d+)?", version or "")
+        mc = re.search(r"\d+\.\d+(?:\.\d+)?", version or "")
         if not mc:
             messagebox.showinfo("C_A Launcher", "Escolhe/instala uma versão primeiro.")
             return
@@ -689,13 +772,17 @@ class LauncherApp(tk.Tk):
             messagebox.showinfo("C_A Launcher",
                                 "Instala uma versão primeiro (separador Versões).")
             return
-        account = self.account.get().strip() or "Cao_Atrevido"
+        account = (self.account.get().strip() or
+                   self.new_account.get().strip() or "Cao_Atrevido")
+        if account not in list(self.account["values"] or []):
+            self.account["values"] = list(self.account["values"] or []) + [account]
+        self.account.set(account)
         # 3.0.0: JOGAR abre a consola dev para ver o arranque ao vivo.
         if self.dev_on_play_var.get():
             self.show("consola")
             self.refresh_dev_console()
         args = ["--launch-smart", version, "--offline", account]
-        self._save_selection()  # 3.0.2: grava antes de jogar
+        self._save_selection()  # 3.0.3: grava antes de jogar
         if join:
             args += ["--join", join]
         def done(result):
@@ -765,7 +852,7 @@ class LauncherApp(tk.Tk):
         self.run_async("Mods C_A", work, lambda _r: self.refresh())
 
     def host(self):
-        mc = re.search(r"1\.\d+(?:\.\d+)?", self.version.get() or "")
+        mc = re.search(r"\d+\.\d+(?:\.\d+)?", self.version.get() or "")
         if not mc:
             messagebox.showinfo("C_A Launcher", "Escolhe uma versão primeiro.")
             return
@@ -863,7 +950,7 @@ class LauncherApp(tk.Tk):
         query = self.mod_query.get().strip()
         if not query:
             return
-        mc = re.search(r"1\.\d+(?:\.\d+)?", self.version.get() or "")
+        mc = re.search(r"\d+\.\d+(?:\.\d+)?", self.version.get() or "")
 
         def done(data):
             self._mod_hits = data.get("hits", data if isinstance(data, list) else [])
@@ -879,7 +966,7 @@ class LauncherApp(tk.Tk):
         if not sel or sel[0] >= len(self._mod_hits):
             return
         hit = self._mod_hits[sel[0]]
-        mc = re.search(r"1\.\d+(?:\.\d+)?", self.version.get() or "")
+        mc = re.search(r"\d+\.\d+(?:\.\d+)?", self.version.get() or "")
         if self.mod_type.get() == "Modpacks" or hit.get("type") == "modpack":
             self.run_async("Modpack Modrinth", lambda: self.engine.call(
                 "--install-modpack", hit.get("slug", ""), timeout=3600),
@@ -898,16 +985,20 @@ class LauncherApp(tk.Tk):
             if self.glass_enabled else "Vidro desligado (janela opaca)"))
 
     def save_settings(self):
-        self._save({"ramMb": int(self.ram.get()),
-                    "optimizeByDefault": bool(self.optimize_var.get()),
-                    "turboMode": bool(self.turbo_var.get()),
-                    "fpsPreset": "turbo" if self.turbo_var.get() else (self.preset.get() or "fps-maximo"),
-                    "activeAccount": self.account.get(),
-                    "selectedVersion": self.version.get(),
-                    "autoUpdate": bool(self.auto_update_var.get()),
-                    "lastTab": self.current_tab,
-                    "glassEnabled": bool(self.glass_var.get()),
-                    "glassOpacity": int(self.glass_scale.get()) / 100.0})
+        patch = {"ramMb": int(self.ram.get()),
+                 "optimizeByDefault": bool(self.optimize_var.get()),
+                 "turboMode": bool(self.turbo_var.get()),
+                 "fpsPreset": "turbo" if self.turbo_var.get() else (self.preset.get() or "fps-maximo"),
+                 "autoUpdate": bool(self.auto_update_var.get()),
+                 "lastTab": self.current_tab,
+                 "glassEnabled": bool(self.glass_var.get()),
+                 "glassOpacity": int(self.glass_scale.get()) / 100.0}
+        # 3.0.3: nunca gravar conta/versao vazias por cima das guardadas.
+        if self.account.get().strip():
+            patch["activeAccount"] = self.account.get().strip()
+        if self.version.get().strip():
+            patch["selectedVersion"] = self.version.get().strip()
+        self._save(patch)
 
 
 def main():

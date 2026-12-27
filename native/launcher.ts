@@ -18,7 +18,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.0.2";
+export const VERSION = "3.0.3";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -163,6 +163,11 @@ export function mergeConfig(raw: any): Config {
   if (!Array.isArray(cfg.accounts) || cfg.accounts.length === 0) cfg.accounts = d.accounts;
   cfg.accounts = cfg.accounts.filter((a: any) => a && typeof a.name === "string" && a.name.trim())
     .map((a: any) => ({ name: a.name.trim().slice(0, 16) }));
+  // 3.0.3: contas so com nomes vazios nao podem deixar o seletor vazio
+  // (nem rebentar em accounts[0]).
+  if (cfg.accounts.length === 0) cfg.accounts = d.accounts;
+  if (typeof cfg.activeAccount !== "string") cfg.activeAccount = "";
+  if (typeof cfg.selectedVersion !== "string") cfg.selectedVersion = "";
   if (!cfg.accounts.some((a) => a.name === cfg.activeAccount)) cfg.activeAccount = cfg.accounts[0].name;
   cfg.ramMb = Math.min(65536, Math.max(512, Number(cfg.ramMb) || d.ramMb));
   cfg.width = Math.min(7680, Math.max(320, Number(cfg.width) || d.width));
@@ -319,11 +324,11 @@ export function loadConfig(): Config {
   catch { return defaultConfig(); }
 }
 
-// 3.0.2: gravacao atomica (tmp + rename) — fechar a meio nunca deixa
+// 3.0.3: gravacao atomica (tmp + rename) — fechar a meio nunca deixa
 // config.json truncado. patchConfig relê do disco antes de aplicar,
 // para uma gravacao antiga (ex.: ultima aba em thread) nao sobrescrever
 // conta/versao guardadas entretanto por outro processo.
-export function saveConfig(cfg: Config) {
+function saveConfigUnlocked(cfg: Config) {
   mkdirSync(configDir(), { recursive: true });
   const tmp = `${configPath()}.tmp-${process.pid}-${Date.now()}`;
   writeFileSync(tmp, JSON.stringify(cfg, null, 2));
@@ -332,10 +337,57 @@ export function saveConfig(cfg: Config) {
     try { rmSync(tmp, { force: true }); } catch { /* */ } }
 }
 
+// 3.0.3: lock entre processos. A janela lanca varios motores ao mesmo
+// tempo (guardar aba/conta/versao, adicionar conta, refresh); sem lock,
+// um processo lento gravava a config antiga por cima da conta/versao
+// acabadas de guardar e o seletor voltava vazio.
+export function withConfigLock<T>(fn: () => T): T {
+  mkdirSync(configDir(), { recursive: true });
+  const lock = join(configDir(), "config.lock");
+  const deadline = Date.now() + 10000;
+  let fd: number | null = null;
+  while (fd === null) {
+    try { fd = openSync(lock, "wx"); }
+    catch (e: any) {
+      if (e?.code !== "EEXIST") break;
+      try { // lock esquecido por um processo morto nao bloqueia para sempre
+        if (Date.now() - statSync(lock).mtimeMs > 10000) rmSync(lock, { force: true });
+      } catch { /* outro processo libertou */ }
+      if (Date.now() > deadline) break; // nunca ficar pendurado
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
+  try { return fn(); }
+  finally {
+    if (fd !== null) {
+      try { closeSync(fd); } catch { /* */ }
+      try { rmSync(lock, { force: true }); } catch { /* */ }
+    }
+  }
+}
+
+export function saveConfig(cfg: Config) {
+  withConfigLock(() => saveConfigUnlocked(cfg));
+}
+
 export function patchConfig(patch: Partial<Config>): Config {
-  const next = mergeConfig({ ...loadConfig(), ...patch });
-  saveConfig(next);
-  return next;
+  // Le + aplica + grava dentro do lock: nenhuma gravacao concorrente
+  // (aba, conta, versao) se perde.
+  return withConfigLock(() => {
+    const next = mergeConfig({ ...loadConfig(), ...patch });
+    saveConfigUnlocked(next);
+    return next;
+  });
+}
+
+export function addAccount(name: string): Config {
+  return withConfigLock(() => {
+    const fresh = loadConfig();
+    if (!fresh.accounts.some((a) => a.name === name)) fresh.accounts.push({ name });
+    fresh.activeAccount = name;
+    saveConfigUnlocked(fresh);
+    return fresh;
+  });
 }
 
 export function instanceGameDir(cfg: Config, instanceName?: string): string {
@@ -2970,7 +3022,7 @@ function state(cfg: Config) {
 // falhar, abre portatil na mesma e diz o erro - nunca fica pendurado.
 
 /** Ambiente de Trabalho real do Windows: com OneDrive, Desktop vive
- *  dentro da pasta OneDrive (3.0.2 — atalho ia para pasta invisivel). */
+ *  dentro da pasta OneDrive (3.0.3 — atalho ia para pasta invisivel). */
 export function windowsDesktopDir(
     env: Record<string, string | undefined> = process.env, home = homedir()): string {
   const od = env.OneDriveConsumer || env.OneDrive || env.OneDriveCommercial;
@@ -3091,7 +3143,7 @@ export function installApp(opts: { execPath?: string; platform?: string;
     }
   }
   try { chmodSync(paths.exe, 0o755); } catch { /* windows */ }
-  // 3.0.2: verificar a copia instalada (existe + tamanho/hash iguais
+  // 3.0.3: verificar a copia instalada (existe + tamanho/hash iguais
   // ao original) antes de dizer que instalou.
   const verified = (() => {
     try {
@@ -3184,7 +3236,7 @@ export function maybeSelfInstallAndRelaunch(argv: string[]): boolean {
   try {
     console.log("C_A Launcher: a instalar no PC (sem admin, os teus dados ficam)...");
     const r = installApp();
-    // 3.0.2: confirmar que a copia instalada arranca (--version) antes
+    // 3.0.3: confirmar que a copia instalada arranca (--version) antes
     // de sair; se falhar, abre portatil e mostra o erro em vez de
     // desaparecer em silencio (amigo no Windows: "nao instalou").
     const probe = spawnSync(r.exe, ["--version"],
@@ -3645,8 +3697,17 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(JSON.stringify({ latest: m.latest, versions: m.versions.slice(0, 50).map((v: any) => v.id) }, null, 2));
     return;
   }
-  if (arg("--install")) { await installVersion(cfg, arg("--install")!); console.log(job.label); return; }
-  if (arg("--install-fabric")) { console.log(await installFabric(cfg, arg("--install-fabric")!)); return; }
+  if (arg("--install")) {
+    const v = arg("--install")!;
+    await installVersion(cfg, v);
+    patchConfig({ selectedVersion: v }); // 3.0.3: seletor fica na instalada
+    console.log(job.label); return;
+  }
+  if (arg("--install-fabric")) {
+    const profileId = await installFabric(cfg, arg("--install-fabric")!);
+    patchConfig({ selectedVersion: profileId });
+    console.log(profileId); return;
+  }
   if (arg("--search")) {
     console.log(JSON.stringify(await searchModrinth(arg("--search")!, arg("--type") ?? "mod", arg("--mc") ?? ""), null, 2));
     return;
@@ -3657,6 +3718,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
   if (arg("--fps-boost")) {
     const r = await installFpsBoost(cfg, arg("--fps-boost")!, arg("--preset") ?? cfg.fpsPreset);
+    if (r?.profileId) patchConfig({ selectedVersion: r.profileId });
     console.log(JSON.stringify(r, null, 2)); return;
   }
   if (argv.includes("--servers")) { console.log(JSON.stringify(cfg.servers, null, 2)); return; }
@@ -3677,9 +3739,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (arg("--add-account")) {
     const name = String(arg("--add-account")).trim().slice(0, 16);
     if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) throw new Error("nome invalido (3-16 letras/numeros/_)");
-    const fresh = loadConfig();
-    if (!fresh.accounts.some((a) => a.name === name)) fresh.accounts.push({ name });
-    fresh.activeAccount = name; saveConfig(fresh); cfg = fresh;
+    cfg = addAccount(name);
     console.log(JSON.stringify(state(cfg), null, 2)); return;
   }
   if (arg("--add-server")) {
@@ -3728,7 +3788,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (arg("--launch-smart")) {
     let version = String(arg("--launch-smart"));
     const name = arg("--offline") ?? cfg.activeAccount;
-    // 3.0.2: guardar conta+versao ANTES de jogar — fechar sem jogar
+    // 3.0.3: guardar conta+versao ANTES de jogar — fechar sem jogar
     // (ou crash) ja nao perde a escolha (amigo no Windows).
     cfg = patchConfig({ activeAccount: name, selectedVersion: version,
       accounts: cfg.accounts.some((a) => a.name === name)
