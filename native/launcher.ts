@@ -13,12 +13,13 @@ import { spawn, spawnSync } from "node:child_process";
 import { inflateRawSync, deflateSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 import { CA_HUD_263_JAR_B64, CA_HUD_263_JAR_NAME } from "./ca-hud-jar-263.ts";
+import { CA_HUD_264_JAR_B64, CA_HUD_264_JAR_NAME } from "./ca-hud-jar-264.ts";
 import { PY_WIN_B64_1 } from "./python-win-1.ts";
 import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.0.4";
+export const VERSION = "3.0.5";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -1206,11 +1207,17 @@ export async function ensureModDependencies(modsDir: string, mcVersion: string,
 
 // HUD Cao_Atrevido multi-versao: um jar por versao do Minecraft, compilado
 // pela matrix do workflow (mods/cao-atrevido-hud/hud-matrix-workflow.txt) e
-// publicado na Release hud-v1.4.0. O jar 1.21.4 vai embutido no Launcher;
-// os outros descarregam da Release oficial. Sem build para a versao, o
-// datapack HUD (cao-atrevido-hud-datapack) funciona em qualquer versao.
-export const CA_HUD_VERSION = "1.4.0";
+// publicado na Release hud-v1.5.0. Os jars 26.3/26.4 vao embutidos no
+// Launcher (3.0.5, HUD 1.5: F8 modo, F9 copiar XYZ, bussola, velocidade,
+// relogio+dimensao, sessao, durabilidade, CPS LMB/RMB, keystrokes com
+// moldura+ESPACO, vida baixa); os outros descarregam da Release oficial,
+// com fallback para hud-v1.4.0 enquanto o workflow 1.5.0 nao for colado
+// (a matrix antiga recompila os jars 1.4.0 ja com as cenas novas).
+// Sem build para a versao, o datapack HUD funciona em qualquer versao.
+export const CA_HUD_VERSION = "1.5.0";
 export const CA_HUD_RELEASE =
+  "https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/hud-v1.5.0";
+export const CA_HUD_RELEASE_FALLBACK =
   "https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/hud-v1.4.0";
 export const CA_HUD_BUILDS = [
   { mc: "1.20.1", range: ">=1.20 <1.20.2" },
@@ -1221,7 +1228,7 @@ export const CA_HUD_BUILDS = [
   { mc: "1.21.10", range: ">=1.21.9 <1.21.11" },
   { mc: "1.21.11", range: ">=1.21.11 <1.22-" },
   { mc: "26.3", range: "~26.3", embedded: true },
-  { mc: "26.4", range: "~26.4" },
+  { mc: "26.4", range: "~26.4", embedded: true },
 ] as const;
 export function caHudBuildFor(mcVersion: string) {
   return CA_HUD_BUILDS.find((b) => versionRangeAllows(b.range, mcVersion)) ?? null;
@@ -1260,24 +1267,47 @@ export async function ensureCaHud(cfg: Config, opts: {
   const modsDir = join(opts.gameDir ?? instanceGameDir(cfg), "mods");
   mkdirSync(modsDir, { recursive: true });
   const embeddedB64 = build.mc === "26.3" ? CA_HUD_263_JAR_B64
+    : build.mc === "26.4" ? CA_HUD_264_JAR_B64
     : ("embedded" in build && build.embedded) ? CA_HUD_JAR_B64 : null;
   const file = build.mc === "26.3" ? CA_HUD_263_JAR_NAME
-    : embeddedB64 ? CA_HUD_JAR_NAME : caHudJarName(build.mc);
+    : build.mc === "26.4" ? CA_HUD_264_JAR_NAME
+    : caHudJarName(build.mc);
   const dest = join(modsDir, file);
   try {
+    // 3.0.5: instalar em Mods ATUALIZA o jar (antes, jar existente ficava
+    // para sempre e as cenas novas do HUD nunca chegavam a quem ja o tinha).
     let source = "ja-estava";
-    if (existsSync(dest) && statSync(dest).size > 0) {
-      // jar certo ja ativo: fica
-    } else if (existsSync(`${dest}.disabled`)) {
-      renameSync(`${dest}.disabled`, dest); // reativa a pedido do utilizador
-      source = "reativado";
-    } else if (embeddedB64) {
-      writeFileSync(dest, Buffer.from(embeddedB64, "base64"));
-      source = "embutido";
+    const wasDisabled = existsSync(`${dest}.disabled`);
+    if (build.mc === "26.3" || build.mc === "26.4") {
+      writeFileSync(dest, Buffer.from(embeddedB64!, "base64"));
+      source = wasDisabled ? "reativado" : "embutido";
+      if (wasDisabled) rmSync(`${dest}.disabled`, { force: true });
     } else {
       const fetchFile = opts.fetchFile ?? ((url: string, d: string) => download(url, d));
-      await fetchFile(`${CA_HUD_RELEASE}/${file}`, dest);
-      source = "release";
+      try {
+        await fetchFile(`${CA_HUD_RELEASE}/${file}`, dest);
+        source = "release";
+      } catch {
+        try {
+          // workflow 1.5.0 ainda nao colado: a matrix antiga publica os
+          // jars novos com nome 1.4.0 na Release hud-v1.4.0
+          await fetchFile(
+            `${CA_HUD_RELEASE_FALLBACK}/cao-atrevido-hud-1.4.0+mc${build.mc}.jar`, dest);
+          source = "release-fallback";
+        } catch (e) {
+          if (embeddedB64) { // 1.21.4 embutido, sem rede
+            writeFileSync(dest, Buffer.from(embeddedB64, "base64"));
+            source = "embutido";
+          } else if (existsSync(dest) && statSync(dest).size > 0) {
+            source = "ja-estava"; // sem rede: fica o que ja la estava
+          } else if (wasDisabled) {
+            renameSync(`${dest}.disabled`, dest);
+            source = "reativado";
+          } else throw e;
+        }
+      }
+      if (wasDisabled && source !== "reativado")
+        rmSync(`${dest}.disabled`, { force: true });
     }
     // Remove jars HUD de outras versoes (ativos ou nao) p/ nao rebentar.
     for (const f of readdirSync(modsDir))
@@ -1645,7 +1675,7 @@ export function toggleMod(gameDir: string, file: string): void {
 
 export const CA_MODS = [
   { id: "cao-atrevido-hud", name: "★ Cao_Atrevido Ecrã Inicial + HUD + Capa (mod in-game)", kind: "fabric-mod",
-    description: "Mod Fabric multi-versao OPCIONAL (1.20.1-1.21.11, 26.3 e 26.4/26.4.1, jar certo por versao; instala so se pedires em Mods e da para desligar) Cao_Atrevido: ecrã inicial C_A com wallpaper rotativo (5 temas) dentro do jogo (F7 volta ao clássico), HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde, capa personalizada desenhada no separador Criar. Requer Fabric + Fabric API (FPS Boost instala)." },
+    description: "Mod Fabric multi-versao OPCIONAL (1.20.1-1.21.11, 26.3 e 26.4/26.4.1, jar certo por versao; instala so se pedires em Mods e da para desligar) Cao_Atrevido: ecrã inicial C_A com wallpaper rotativo (5 temas) dentro do jogo (F7 volta ao clássico), HUD 1.5 FPS/coordenadas/bioma/CPS LMB/RMB, bussola, velocidade, relogio+dimensao, sessao, vida/armadura, aviso durabilidade, keystrokes WASD+rato+ESPACO, zoom manter C, toggle sprint V, F6 mostra/esconde, F8 modo Completo/Compacto/So FPS, F9 copia coordenadas, capa personalizada desenhada no separador Criar. Requer Fabric + Fabric API (FPS Boost instala)." },
   { id: "cao-hud-datapack", name: "★ Cao_Atrevido Coordenadas (datapack)", kind: "datapack",
     description: "Datapack Cao_Atrevido sem mods: /function cao_hud:coords mostra XYZ, boas-vindas douradas. Para vanilla/servidores." },
   { id: "ca-starter", name: "★ C_A Starter Pack", kind: "datapack",
@@ -1702,10 +1732,13 @@ export function installCaMod(cfg: Config, id: string, world?: string): string {
       "Nao foi instalado para nao rebentar o arranque (Incompatible mods).");
     if (!("embedded" in build && build.embedded)) throw new Error(
       `HUD para ${mc} descarrega da Release (usa --install-ca-hud).`);
-    const is263 = build.mc === "26.3";
-    const dest = join(gameDir, "mods", is263 ? CA_HUD_263_JAR_NAME : CA_HUD_JAR_NAME);
+    const embeddedName = build.mc === "26.3" ? CA_HUD_263_JAR_NAME
+      : build.mc === "26.4" ? CA_HUD_264_JAR_NAME : CA_HUD_JAR_NAME;
+    const embeddedB64 = build.mc === "26.3" ? CA_HUD_263_JAR_B64
+      : build.mc === "26.4" ? CA_HUD_264_JAR_B64 : CA_HUD_JAR_B64;
+    const dest = join(gameDir, "mods", embeddedName);
     mkdirSync(dirname(dest), { recursive: true });
-    writeFileSync(dest, Buffer.from(is263 ? CA_HUD_263_JAR_B64 : CA_HUD_JAR_B64, "base64"));
+    writeFileSync(dest, Buffer.from(embeddedB64, "base64"));
     return dest;
   }
   const zip = zipStore(caModFiles(id));

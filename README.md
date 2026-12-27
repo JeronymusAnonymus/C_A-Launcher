@@ -2,7 +2,7 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (3.0.4), sem HTML, Liquid Glass transparente**: janela própria de desktop
+**Aplicação nativa normal (3.0.5), sem HTML, Liquid Glass transparente**: janela própria de desktop
 (Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
 Perfis / Versões / Servidores / Mods / Definições / Consola dev, botão **JOGAR**) — não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
@@ -12,14 +12,27 @@ Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; 
 
 ## ⬇️ Descarregar
 
-- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.4/C_A-Launcher-windows-x64.exe
-- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.4/C_A-Launcher-linux-x64
-- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.4/C_A-Launcher-macos-arm64
-- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.4/C_A-Launcher-macos-x64
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.5/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.5/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.5/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.5/C_A-Launcher-macos-x64
 - Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
 
 No Windows não é preciso instalar Python: o Python+Tkinter vai embutido dentro do .exe e é extraído só para a pasta do Launcher na primeira abertura (não instala nada no sistema, não descarrega nada). Binários sem assinatura: o SmartScreen pode
 avisar — "Mais informações" → "Executar mesmo assim".
+
+**3.0.5 — HUD 1.5.0 com cenas novas** 🔥: o mod Cao_Atrevido ganhou
+**F8** modo do HUD (Completo/Compacto/Só FPS), **F9** copiar coordenadas,
+**bússola** no topo, **velocidade** m/s, **relógio do jogo + dimensão**,
+**tempo de sessão**, vida/armadura, **aviso de durabilidade baixa**, CPS
+esquerdo/direito, keystrokes com moldura (LMB/RMB largos + **ESPAÇO**),
+FPS com cores e moldura vermelha com vida baixa — nas três eras
+(1.20/1.21, 26.3, 26.4/26.4.1). Os jars 26.3/26.4 vão **embutidos** no
+Launcher e instalar o HUD em Mods **atualiza** o jar (antes ficava o
+velho para sempre); as outras versões descarregam da Release
+`hud-v1.5.0`, com fallback para `hud-v1.4.0` enquanto o workflow novo
+não for colado. Teclas: **F6** HUD, **F7** ecrã C_A, **F8** modo,
+**F9** copiar XYZ, **C** zoom, **V** sprint.
 
 **3.0.4 — Conta/versão guardam mesmo sem motor** 🔧: os seletores
 nascem preenchidos do config local ao abrir a janela e adicionar

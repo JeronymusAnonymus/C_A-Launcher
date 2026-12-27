@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("3.0.4");
+  expect(VERSION).toBe("3.0.5");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("3.0.4");
+  expect(VERSION).toBe("3.0.5");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("3.0.4");
+  expect(VERSION).toBe("3.0.5");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("3.0.4");
+  expect(VERSION).toBe("3.0.5");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -427,7 +427,7 @@ test("2.1.0 HUD todas as versoes: jar certo por versao", () => {
   expect(caHudBuildFor("26.4.1")?.mc).toBe("26.4");
   expect(caHudBuildFor("26.3")?.mc).toBe("26.3"); // 2.2.5: jar 26.3 proprio
   expect(caHudCompatible("26.3")).toBe(true);
-  expect(caHudJarName("1.21.8")).toBe("cao-atrevido-hud-1.4.0+mc1.21.8.jar");
+  expect(caHudJarName("1.21.8")).toBe("cao-atrevido-hud-1.5.0+mc1.21.8.jar");
   expect(CA_HUD_BUILDS.length).toBe(9);
 });
 
@@ -717,18 +717,18 @@ test("2.2.11 HUD opcional: instala a pedido, da para desligar", async () => {
   mk225(mods, { recursive: true });
   writeFs225(join(mods, "fabric-api-0.169.4+26.3.jar"), "api");
   // jar certo desativado + jar de outra versao: reativa o certo, remove o outro
-  writeFs225(join(mods, "cao-atrevido-hud-1.4.0+mc26.3.jar.disabled"), "hud263");
+  writeFs225(join(mods, "cao-atrevido-hud-1.5.0+mc26.3.jar.disabled"), "hud263");
   writeFs225(join(mods, "cao-atrevido-hud-1.4.0+mc1.21.4.jar"), "velho");
   const r: any = await ensureCaHud(cfg, { mc: "26.3", gameDir: dir, loader: "fabric" });
   expect(r.ok).toBe(true); expect(r.source).toBe("reativado"); expect(r.mandatory).toBe(false);
   expect(readDir225(mods).sort()).toEqual(
-    ["cao-atrevido-hud-1.4.0+mc26.3.jar", "fabric-api-0.169.4+26.3.jar"]);
+    ["cao-atrevido-hud-1.5.0+mc26.3.jar", "fabric-api-0.169.4+26.3.jar"]);
   // 2.2.11: da para desligar (e religar) como qualquer mod
-  toggleMod(dir, "cao-atrevido-hud-1.4.0+mc26.3.jar");
-  expect(existsSync(join(mods, "cao-atrevido-hud-1.4.0+mc26.3.jar"))).toBe(false);
-  expect(existsSync(join(mods, "cao-atrevido-hud-1.4.0+mc26.3.jar.disabled"))).toBe(true);
-  toggleMod(dir, "cao-atrevido-hud-1.4.0+mc26.3.jar.disabled");
-  expect(existsSync(join(mods, "cao-atrevido-hud-1.4.0+mc26.3.jar"))).toBe(true);
+  toggleMod(dir, "cao-atrevido-hud-1.5.0+mc26.3.jar");
+  expect(existsSync(join(mods, "cao-atrevido-hud-1.5.0+mc26.3.jar"))).toBe(false);
+  expect(existsSync(join(mods, "cao-atrevido-hud-1.5.0+mc26.3.jar.disabled"))).toBe(true);
+  toggleMod(dir, "cao-atrevido-hud-1.5.0+mc26.3.jar.disabled");
+  expect(existsSync(join(mods, "cao-atrevido-hud-1.5.0+mc26.3.jar"))).toBe(true);
   // falta o jar: descarrega da Release (fetch falso)
   const dir2 = mkdtempSync(join(tmpdir(), "ca-hud225b-"));
   mk225(join(dir2, "mods"), { recursive: true });
@@ -738,7 +738,7 @@ test("2.2.11 HUD opcional: instala a pedido, da para desligar", async () => {
     loader: "quilt", fetchFile: async (url, dest) => { urls.push(url); writeFs225(dest, "hud"); } });
   expect(r2.ok).toBe(true); expect(r2.source).toBe("embutido"); // 26.3 vai dentro do Launcher
   expect(urls.length).toBe(0);
-  expect(readFileSync(join(dir2, "mods", "cao-atrevido-hud-1.4.0+mc26.3.jar"))
+  expect(readFileSync(join(dir2, "mods", "cao-atrevido-hud-1.5.0+mc26.3.jar"))
     .subarray(0, 2).toString()).toBe("PK");
   // versao sem jar embutido: descarrega da Release
   const dir3 = mkdtempSync(join(tmpdir(), "ca-hud225c-"));
@@ -747,7 +747,7 @@ test("2.2.11 HUD opcional: instala a pedido, da para desligar", async () => {
   const r4: any = await ensureCaHud(cfg, { mc: "1.21.11", gameDir: dir3,
     loader: "fabric", fetchFile: async (url, dest) => { urls.push(url); writeFs225(dest, "hud"); } });
   expect(r4.ok).toBe(true); expect(r4.source).toBe("release");
-  expect(urls[0]).toContain("hud-v1.4.0/cao-atrevido-hud-1.4.0+mc1.21.11.jar");
+  expect(urls[0]).toContain("hud-v1.5.0/cao-atrevido-hud-1.5.0+mc1.21.11.jar");
   // Forge nao carrega mod Fabric: skipped honesto, sem tocar
   const r3: any = await ensureCaHud(cfg, { mc: "26.3", gameDir: dir2, loader: "forge" });
   expect(r3.ok).toBe(false); expect(r3.skipped).toBe("loader");
@@ -958,7 +958,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
     { pid: child.pid, startedAt: Date.now() - 5000, windowSeen: false,
       versionId: "fabric-26.4.1" }));
   const st = devConsoleState(cfg, dir);
-  expect(st.version).toBe("3.0.4");
+  expect(st.version).toBe("3.0.5");
   expect(st.game.alive).toBe(true);
   expect(st.game.windowSeen).toBe(false);
   expect(st.game.ageMs).toBeGreaterThanOrEqual(5000);
@@ -991,7 +991,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
 });
 
 test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", () => {
-  expect(VERSION).toBe("3.0.4");
+  expect(VERSION).toBe("3.0.5");
   const dir = mkdtempSync(join(tmpdir(), "ca-dup-"));
   const jar = (id: string, version: string, depends: any, cls = "") => zipStore([
     { name: "fabric.mod.json", data: Buffer.from(JSON.stringify({ id, version, depends })) },
@@ -1032,7 +1032,7 @@ test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", 
 });
 
 test("3.0.3 Windows persistencia: conta/versao guardadas, config atomico, instalacao verificada", async () => {
-  expect(VERSION).toBe("3.0.4");
+  expect(VERSION).toBe("3.0.5");
   const { windowsDesktopDir, patchConfig, loadConfig, saveConfig } =
     await import("./launcher.ts");
   // Ambiente de Trabalho real com OneDrive redirecionado
@@ -1082,7 +1082,7 @@ test("3.0.3 Windows persistencia: conta/versao guardadas, config atomico, instal
 });
 
 test("3.0.3 seletor nunca vazio: lock config, addAccount, fallback versoes", async () => {
-  expect(VERSION).toBe("3.0.4");
+  expect(VERSION).toBe("3.0.5");
   const { addAccount, patchConfig, loadConfig, mergeConfig } =
     await import("./launcher.ts");
   const home = mkdtempSync(join(tmpdir(), "ca-sel-"));
@@ -1119,7 +1119,7 @@ test("3.0.3 seletor nunca vazio: lock config, addAccount, fallback versoes", asy
 });
 
 test("3.0.4 janela guarda conta/versao local sem motor", () => {
-  expect(VERSION).toBe("3.0.4");
+  expect(VERSION).toBe("3.0.5");
   const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
   // seletores preenchidos ao abrir do config local, nao do --check
   expect(gui).toContain("write_local_config");
@@ -1127,4 +1127,41 @@ test("3.0.4 janela guarda conta/versao local sem motor", () => {
   expect(gui).toContain("seletores preenchidos JA ao abrir");
   expect(gui).toContain("quiet=True");
   expect(gui).toContain('"C_A-Launcher"');
+});
+
+test("3.0.5 HUD 1.5: instalar atualiza jar, 26.4 embutido, fallback 1.4.0", async () => {
+  const cfg = defaultConfig();
+  const { mkdirSync: mk305 } = await import("node:fs");
+  // 26.4.1: jar 1.5.0 embutido, substitui o 1.4.0 que ja la estava
+  const dir = mkdtempSync(join(tmpdir(), "ca-hud305-"));
+  cfg.gameDir = dir; cfg.activeInstance = "";
+  mk305(join(dir, "mods"), { recursive: true });
+  writeFs225(join(dir, "mods", "fabric-api-x.jar"), "api");
+  writeFs225(join(dir, "mods", "cao-atrevido-hud-1.4.0+mc26.4.jar"), "velho");
+  const r: any = await ensureCaHud(cfg, { mc: "26.4.1", gameDir: dir, loader: "fabric" });
+  expect(r.ok).toBe(true); expect(r.source).toBe("embutido");
+  expect(r.file).toBe("cao-atrevido-hud-1.5.0+mc26.4.jar");
+  expect(existsSync(join(dir, "mods", "cao-atrevido-hud-1.4.0+mc26.4.jar"))).toBe(false);
+  expect(readFileSync(join(dir, "mods", r.file)).subarray(0, 2).toString()).toBe("PK");
+  // versao de Release: 1.5.0 falha (workflow por colar) -> fallback 1.4.0
+  const dir2 = mkdtempSync(join(tmpdir(), "ca-hud305b-"));
+  mk305(join(dir2, "mods"), { recursive: true });
+  writeFs225(join(dir2, "mods", "fabric-api-x.jar"), "api");
+  const urls: string[] = [];
+  const r2: any = await ensureCaHud(cfg, { mc: "1.21.11", gameDir: dir2, loader: "fabric",
+    fetchFile: async (url, dest) => {
+      urls.push(url);
+      if (url.includes("hud-v1.5.0")) throw new Error("404");
+      writeFs225(dest, "hud-novo-nome-velho");
+    } });
+  expect(r2.ok).toBe(true); expect(r2.source).toBe("release-fallback");
+  expect(urls[1]).toContain("hud-v1.4.0/cao-atrevido-hud-1.4.0+mc1.21.11.jar");
+  // fonte do mod tem as cenas novas nas tres eras
+  for (const src of ["src", "src26", "src26_3"]) {
+    const java = readFileSync(join(import.meta.dir, "..", "mods", "cao-atrevido-hud",
+      src, "main", "java", "pt", "caostudios", "caoatrevido", "CaoAtrevidoHud.java"), "utf8");
+    expect(java).toContain("hudMode");
+    expect(java).toContain("renderCompass");
+    expect(java).toContain("ESPAÇO");
+  }
 });

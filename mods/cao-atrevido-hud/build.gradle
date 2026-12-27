@@ -26,7 +26,7 @@ def javaVersion = (findProperty('java_version') ?: '21') as int
 def mcRange = findProperty('mc_range') ?: "~${mcVersion}"
 def mojmap = yarnVersion == 'none'
 apply plugin: mojmap ? 'net.fabricmc.fabric-loom' : 'net.fabricmc.fabric-loom-remap'
-version = (findProperty('hud_version') ?: '1.4.0') + "+mc${mcVersion}"
+version = (findProperty('hud_version') ?: '1.5.0') + "+mc${mcVersion}"
 group = 'pt.caostudios'
 base { archivesName = 'cao-atrevido-hud' }
 repositories {
