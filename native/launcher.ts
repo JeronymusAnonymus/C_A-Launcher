@@ -20,7 +20,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.0.6";
+export const VERSION = "3.0.7";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -124,6 +124,7 @@ export interface Config {
   autoUpdate: boolean; // auto-update ao abrir (2.2.4)
   lastTab: string; // ultima aba aberta na janela (2.2.4)
   devConsoleOnPlay: boolean; // 3.0.0: abrir a consola dev ao carregar JOGAR
+  caPoints: { total:number; counted:Record<string,number>; history:{id:string;points:number;origin:string;at:string}[] };
 }
 
 export function defaultGameDir(p = process.platform, home = homedir()): string {
@@ -155,6 +156,7 @@ export function defaultConfig(): Config {
     autoUpdate: true,
     lastTab: "inicio",
     devConsoleOnPlay: true,
+    caPoints: { total: 0, counted: {}, history: [] },
   };
 }
 
@@ -208,7 +210,8 @@ export function mergeConfig(raw: any): Config {
   cfg.glassOpacity = Math.min(1, Math.max(0.7, Number(cfg.glassOpacity) || d.glassOpacity));
   cfg.autoUpdate = cfg.autoUpdate !== false;
   cfg.devConsoleOnPlay = cfg.devConsoleOnPlay !== false; // 3.0.0
-  if (!["inicio","perfis","versoes","servidores","mods","definicoes","consola"].includes(cfg.lastTab))
+  const cp:any=cfg.caPoints; cfg.caPoints={total:Math.max(0,Number(cp?.total)||0),counted:(cp&&typeof cp.counted==="object"&&!Array.isArray(cp.counted))?Object.fromEntries(Object.entries(cp.counted).filter(([k,v])=>k.includes(":")&&Number(v)>0).map(([k,v])=>[k.slice(0,160),Number(v)])):{},history:Array.isArray(cp?.history)?cp.history.filter((h:any)=>h&&typeof h.id==="string").slice(-200):[]};
+  if (!["inicio","perfis","versoes","servidores","mods","definicoes","consola","datapacks","pontos"].includes(cfg.lastTab))
     cfg.lastTab = "inicio";
   // Legacy/secret fields from older versions never survive in config.
   for (const k of Object.keys(cfg)) if (/falix|apiKey/i.test(k)) delete (cfg as any)[k];
@@ -1780,7 +1783,7 @@ export function listWorlds(gameDir: string): string[] {
 // rede nem Release). Primeiro: C_A Totem, verificado em servidor
 // vanilla real 26.3/26.4.1. Instalar = copiar o zip (sem extrair)
 // para saves/<mundo>/datapacks/ do perfil ativo; descarregar = guardar
-// o zip (ex.: upload para o Aternos). Nunca apaga mundos nem outros packs.
+// o zip para a pasta datapacks de um servidor/mundo. Nunca apaga mundos nem outros packs.
 export const DATAPACK_CATALOG = [
   { id: "ca-totem", name: "C_A Totem", minecraft: "26.3-26.4.1",
     file: CA_TOTEM_DATAPACK_NAME, sha256: CA_TOTEM_DATAPACK_SHA256,
@@ -1859,7 +1862,47 @@ export function downloadDatapack(id: string,
   const dest = join(dir, pack.file);
   writeFileSync(dest, datapackBytes(id));
   return { ok: true, id, name: pack.name, path: dest,
-    note: "Zip pronto: poe sem extrair em <mundo>/datapacks/ (local ou Aternos Files) e faz /reload ou restart." };
+    note: "Zip pronto: poe sem extrair em <mundo>/datapacks/ e faz /reload ou restart." };
+}
+
+
+// ---------- Pontos C_A por advancements (3.0.7) ----------
+export const CA_UNLOCKS=[
+ {points:100,name:"Tema Liquid Glass Dourado"},
+ {points:250,name:"Capa C_A especial + título Explorador C_A"},
+ {points:500,name:"Ecrãs de título extra do HUD + moldura keystrokes especial"},
+ {points:1000,name:"Badge ★ no perfil + tema 1000 FPS"},
+ {points:2000,name:"Datapack C_A antecipado + wallpaper C_A OS especial"},
+ {points:5000,name:"Título Lenda C_A + capa lendária + Hall of Fame"}] as const;
+export function advancementPoints(id:string):{points:number;origin:string}{
+ const ns=id.split(":")[0];
+ if(ns==="cao_atrevido") return {points:15,origin:"HUD C_A"};
+ if(ns==="ca_totem"||ns.startsWith("ca_")) return {points:20,origin:"Datapack C_A"};
+ if(/adventure\/(kill_all_mobs|adventuring_time|hero_of_the_village)|end\/(kill_dragon|elytra)|nether\/(all_potions|create_full_beacon|explore_nether)|husbandry\/(complete_catalogue|balanced_diet)/.test(id)) return {points:50,origin:"Minecraft (desafio)"};
+ return {points:10,origin:"Minecraft"};
+}
+export function scanAdvancements(gameDir:string):string[]{
+ const ids=new Set<string>(); const saves=join(gameDir,"saves");
+ let worlds:string[]=[]; try{worlds=readdirSync(saves)}catch{return[]}
+ for(const w of worlds){const dir=join(saves,w,"advancements");let files:string[]=[];try{files=readdirSync(dir)}catch{continue}
+  for(const f of files.filter(x=>x.endsWith(".json"))){try{const data=JSON.parse(readFileSync(join(dir,f),"utf8"));
+   for(const [id,v] of Object.entries<any>(data)) if(v&&(v.done===true)) ids.add(id);}catch{}}}
+ return [...ids].sort();
+}
+export function syncCaPoints(cfg:Config,opts:{gameDir?:string;save?:boolean}={}){
+ const gameDir=opts.gameDir??instanceGameDir(cfg);
+ const found=scanAdvancements(gameDir); const counted={...cfg.caPoints.counted};
+ const fresh:{id:string;points:number;origin:string;at:string}[]=[];
+ for(const id of found){if(counted[id])continue;const a=advancementPoints(id);counted[id]=a.points;
+  fresh.push({id,points:a.points,origin:a.origin,at:new Date().toISOString()});}
+ const total=Object.values(counted).reduce((a,b)=>a+b,0);
+ const next={total,counted,history:[...cfg.caPoints.history,...fresh].slice(-200)};
+ if(opts.save!==false && fresh.length) patchConfig({caPoints:next});
+ const unlocks=CA_UNLOCKS.map(u=>({...u,unlocked:total>=u.points}));
+ return {total,found:found.length,newAdvancements:fresh,newPoints:fresh.reduce((a,x)=>a+x.points,0),
+  history:next.history.slice(-30).reverse(),unlocks,
+  nextUnlock:unlocks.find(u=>!u.unlocked)??null,gameDir,
+  note:"Conta advancements dos mundos locais do perfil ativo, uma vez cada. Servidores externos só contam se o mundo/registo estiver acessível ao Launcher."};
 }
 
 // ---------- Otimização / FPS Boost ----------
@@ -3748,7 +3791,8 @@ Uso:
   ca-launcher --install-ca-hud   HUD Cao_Atrevido para a versao selecionada
   ca-launcher --list-datapacks   zona Datapacks C_A (catalogo + mundos + instalados)
   ca-launcher --install-datapack <id> [--world <nome>]   instala no mundo (saves/<mundo>/datapacks/)
-  ca-launcher --download-datapack <id>   guarda o zip em Downloads (ex.: Aternos)
+  ca-launcher --download-datapack <id>   guarda o zip em Downloads
+  ca-launcher --points   sincroniza Pontos C_A dos advancements
   ca-launcher --remove-datapack <id> [--world <nome>]
   ca-launcher --dev-console      consola de dev JSON (dev.log + game.log + processo + mods)
   ca-launcher --kill-game        para o Minecraft registado (pendurado invisivel)
@@ -3809,6 +3853,9 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(JSON.stringify(await importProfileFolder(cfg,
       String(arg("--import-profile")), { mcVersion: arg("--mc") ?? "" }), null, 2));
     return;
+  }
+  if (argv.includes("--points")||argv.includes("--sync-points")) {
+    console.log(JSON.stringify(syncCaPoints(cfg), null, 2)); return;
   }
   if (argv.includes("--list-datapacks")) {
     console.log(JSON.stringify(datapacksState(cfg), null, 2)); return;

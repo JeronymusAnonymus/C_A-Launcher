@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 # A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
 # launcher.ts ao abrir a janela): nunca mais fica presa numa versao
 # antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
-VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.6"
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.7"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -238,7 +238,8 @@ class LauncherApp(tk.Tk):
                 ("servidores", "◉  Servidores"), ("mods", "✦  Mods"),
                 ("definicoes", "⚙  Definições"),
                 ("consola", ">_  Consola dev"),
-                ("datapacks", "🗿  Datapacks"))
+                ("datapacks", "🗿  Datapacks"),
+                ("pontos", "🏆  Pontos C_A"))
         for i, (key, label) in enumerate(tabs, start=1):
             btn = ttk.Button(side, text=label, style="Nav.TButton",
                              command=lambda k=key: self.show(k))
@@ -248,7 +249,7 @@ class LauncherApp(tk.Tk):
                           lambda _e, k=key: self.show(k))
             frame = ttk.Frame(self.body, padding=18)
             self.pages[key] = frame
-        ttk.Label(side, text="Ctrl+1…8 muda de aba.",
+        ttk.Label(side, text="Ctrl+1…9 muda de aba.",
                   style="Muted.TLabel", background=PANEL).pack(
                       anchor="w", padx=14, pady=(10, 0))
         ttk.Label(side, text="Liquid Glass.\nJanela nativa, sem HTML.", style="Muted.TLabel",
@@ -264,6 +265,7 @@ class LauncherApp(tk.Tk):
         self._page_definicoes()
         self._page_consola()
         self._page_datapacks()
+        self._page_pontos()
         self.show("inicio")
         self.after(1000, self._dev_poll)
 
@@ -281,6 +283,8 @@ class LauncherApp(tk.Tk):
         # sobrescrever a guardada com o arranque).
         if key == "datapacks" and hasattr(self, "datapacks"):
             self.refresh_datapacks()
+        if key == "pontos" and hasattr(self, "points_text"):
+            self.refresh_points()
         if getattr(self, "_tab_loaded", False):
             threading.Thread(target=self._save_tab, args=(key,),
                              daemon=True).start()
@@ -437,8 +441,6 @@ class LauncherApp(tk.Tk):
         row = ttk.Frame(p); row.pack(anchor="w")
         ttk.Button(row, text="Ligar/desligar selecionado",
                    command=self.toggle_mod).pack(side="left", padx=3)
-        ttk.Button(row, text="Mods exclusivos C_A",
-                   command=self.install_ca_mods).pack(side="left", padx=3)
         ttk.Button(row, text="Alojar mundo (e4mc)",
                    command=self.host).pack(side="left", padx=3)
         row2 = ttk.Frame(p); row2.pack(anchor="w", pady=8)
@@ -557,12 +559,12 @@ class LauncherApp(tk.Tk):
         """3.0.6 — Zona Datapacks C_A: descarregar/instalar os datapacks
         do Cao_Atrevido (C_A Totem e os proximos) sem sair do Launcher.
         Instalar copia o zip para saves/<mundo>/datapacks/ do perfil
-        ativo; descarregar guarda o zip (ex.: upload para o Aternos)."""
+        ativo; descarregar guarda o zip."""
         p = self.pages["datapacks"]
         ttk.Label(p, text="🗿 Datapacks C_A", style="H.TLabel").pack(anchor="w")
         ttk.Label(p, text="Os datapacks do Cao_Atrevido, prontos a instalar "
-                          "num mundo teu ou a descarregar para um servidor "
-                          "(Aternos). Novos datapacks aparecem aqui.",
+                          "num mundo teu ou a descarregar para um servidor. "
+                          "Novos datapacks aparecem aqui.",
                   style="Muted.TLabel", wraplength=640).pack(anchor="w", pady=(4, 10))
         self.datapacks = tk.Listbox(p, bg=CARD, fg=TEXT, font=FONT_SMALL,
                                     selectbackground=ACCENT, height=6,
@@ -588,7 +590,7 @@ class LauncherApp(tk.Tk):
         row2 = ttk.Frame(p); row2.pack(anchor="w", pady=8)
         ttk.Button(row2, text="Instalar no mundo selecionado",
                    command=self.install_datapack).pack(side="left", padx=3)
-        ttk.Button(row2, text="Só descarregar (Aternos)",
+        ttk.Button(row2, text="Só descarregar",
                    command=self.download_datapack).pack(side="left", padx=3)
         ttk.Button(row2, text="Abrir pasta datapacks",
                    command=self.open_datapacks_folder).pack(side="left", padx=3)
@@ -597,6 +599,26 @@ class LauncherApp(tk.Tk):
         self.datapack_status = ttk.Label(p, text="", style="Muted.TLabel",
                                          wraplength=640)
         self.datapack_status.pack(anchor="w", pady=6)
+
+    def _page_pontos(self):
+        p=self.pages["pontos"]
+        ttk.Label(p,text="🏆 Pontos C_A",style="H.TLabel").pack(anchor="w")
+        ttk.Label(p,text="Cada advancement novo dá pontos: Minecraft 10, desafio 50, HUD C_A 15, datapack C_A 20. Uma vez cada.",style="Muted.TLabel",wraplength=640).pack(anchor="w",pady=(4,10))
+        self.points_text=tk.Text(p,bg=CARD,fg=TEXT,font=FONT_SMALL,height=18,borderwidth=0,wrap="word")
+        self.points_text.pack(fill="both",expand=True,pady=6)
+        ttk.Button(p,text="Sincronizar agora",command=self.refresh_points).pack(anchor="w",pady=6)
+    def refresh_points(self):
+        def done(d):
+            lines=["Total: %s Pontos C_A"%d.get("total",0)]
+            if d.get("newPoints"): lines.append("+%s pontos — %s advancements novos"%(d["newPoints"],len(d.get("newAdvancements",[]))))
+            lines.append("")
+            for u in d.get("unlocks",[]): lines.append("%s %s pontos — %s"%("✓" if u.get("unlocked") else "🔒",u.get("points"),u.get("name")))
+            lines += ["","Histórico:"]
+            for h in d.get("history",[])[:15]: lines.append("+%s  %s  (%s)"%(h.get("points"),h.get("id"),h.get("origin")))
+            lines += ["",d.get("note","")]
+            self.points_text.delete("1.0","end");self.points_text.insert("end","\n".join(lines))
+        self.run_async("Pontos C_A",lambda:self.engine.call("--points",timeout=60),done,quiet=True,
+            on_error=lambda e:self.points_text.insert("end","Motor não respondeu."))
 
     def _selected_datapack(self):
         sel = self.datapacks.curselection()
@@ -630,7 +652,7 @@ class LauncherApp(tk.Tk):
                 "Ainda não instalado em nenhum mundo deste perfil."
                 if names else
                 "Sem mundos neste perfil — cria um mundo no Minecraft "
-                "primeiro, ou usa Só descarregar para o Aternos."))
+                "primeiro, ou usa Só descarregar."))
         self.run_async("Datapacks",
                        lambda: self.engine.call("--list-datapacks", timeout=60),
                        done, quiet=True,
@@ -653,8 +675,8 @@ class LauncherApp(tk.Tk):
     def download_datapack(self):
         def done(result):
             self.datapack_status.config(text=(
-                "Descarregado ✓ %s — no Aternos: Files → pasta do mundo → "
-                "datapacks → upload sem extrair → Restart." %
+                "Descarregado ✓ %s — põe sem extrair em <mundo>/datapacks/ "
+                "e faz /reload ou Restart." %
                 result.get("path", "?")))
         self.run_async("A descarregar datapack",
                        lambda: self.engine.call(

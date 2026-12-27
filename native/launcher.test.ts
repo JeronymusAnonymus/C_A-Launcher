@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("3.0.6");
+  expect(VERSION).toBe("3.0.7");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("3.0.6");
+  expect(VERSION).toBe("3.0.7");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("3.0.6");
+  expect(VERSION).toBe("3.0.7");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("3.0.6");
+  expect(VERSION).toBe("3.0.7");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -958,7 +958,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
     { pid: child.pid, startedAt: Date.now() - 5000, windowSeen: false,
       versionId: "fabric-26.4.1" }));
   const st = devConsoleState(cfg, dir);
-  expect(st.version).toBe("3.0.6");
+  expect(st.version).toBe("3.0.7");
   expect(st.game.alive).toBe(true);
   expect(st.game.windowSeen).toBe(false);
   expect(st.game.ageMs).toBeGreaterThanOrEqual(5000);
@@ -981,7 +981,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
   // janela: separador Consola dev, Ctrl+7, JOGAR abre a consola
   const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
   expect(gui).toContain('"consola", ">_  Consola dev"');
-  expect(gui).toContain("Ctrl+1…8");
+  expect(gui).toContain("Ctrl+1…9");
   expect(gui).toContain('self.show("consola")');
   expect(gui).toContain("--dev-console");
   expect(gui).toContain("--kill-game");
@@ -991,7 +991,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
 });
 
 test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", () => {
-  expect(VERSION).toBe("3.0.6");
+  expect(VERSION).toBe("3.0.7");
   const dir = mkdtempSync(join(tmpdir(), "ca-dup-"));
   const jar = (id: string, version: string, depends: any, cls = "") => zipStore([
     { name: "fabric.mod.json", data: Buffer.from(JSON.stringify({ id, version, depends })) },
@@ -1032,7 +1032,7 @@ test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", 
 });
 
 test("3.0.3 Windows persistencia: conta/versao guardadas, config atomico, instalacao verificada", async () => {
-  expect(VERSION).toBe("3.0.6");
+  expect(VERSION).toBe("3.0.7");
   const { windowsDesktopDir, patchConfig, loadConfig, saveConfig } =
     await import("./launcher.ts");
   // Ambiente de Trabalho real com OneDrive redirecionado
@@ -1082,7 +1082,7 @@ test("3.0.3 Windows persistencia: conta/versao guardadas, config atomico, instal
 });
 
 test("3.0.3 seletor nunca vazio: lock config, addAccount, fallback versoes", async () => {
-  expect(VERSION).toBe("3.0.6");
+  expect(VERSION).toBe("3.0.7");
   const { addAccount, patchConfig, loadConfig, mergeConfig } =
     await import("./launcher.ts");
   const home = mkdtempSync(join(tmpdir(), "ca-sel-"));
@@ -1119,7 +1119,7 @@ test("3.0.3 seletor nunca vazio: lock config, addAccount, fallback versoes", asy
 });
 
 test("3.0.4 janela guarda conta/versao local sem motor", () => {
-  expect(VERSION).toBe("3.0.6");
+  expect(VERSION).toBe("3.0.7");
   const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
   // seletores preenchidos ao abrir do config local, nao do --check
   expect(gui).toContain("write_local_config");
@@ -1166,8 +1166,8 @@ test("3.0.5 HUD 1.5: instalar atualiza jar, 26.4 embutido, fallback 1.4.0", asyn
   }
 });
 
-test("3.0.6 zona Datapacks: catalogo, zip embutido, instalar/remover/descarregar", async () => {
-  expect(VERSION).toBe("3.0.6");
+test("3.0.7 zona Datapacks: catalogo, zip embutido, instalar/remover/descarregar", async () => {
+  expect(VERSION).toBe("3.0.7");
   const { DATAPACK_CATALOG, datapackBytes, datapacksState, installDatapack,
     removeDatapack, downloadDatapack } = await import("./launcher.ts");
   const { mkdirSync: mk306, writeFileSync: wf306 } = await import("node:fs");
@@ -1205,7 +1205,7 @@ test("3.0.6 zona Datapacks: catalogo, zip embutido, instalar/remover/descarregar
     { world: "NaoExiste", gameDir: dir })).toThrow(/mundo nao encontrado/);
   expect(() => installDatapack(cfg, "ca-totem",
     { world: "../fora", gameDir: dir })).toThrow();
-  // remover + descarregar para pasta destino (Aternos)
+  // remover + descarregar para pasta destino
   expect(removeDatapack(cfg, "ca-totem", { world: "Lab", gameDir: dir }).removed)
     .toBe(true);
   const dl: any = downloadDatapack("ca-totem", { destDir: join(dir, "Downloads") });
@@ -1213,7 +1213,28 @@ test("3.0.6 zona Datapacks: catalogo, zip embutido, instalar/remover/descarregar
   // aba Datapacks Ctrl+8 na janela nativa
   const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
   expect(gui).toContain('("datapacks", "🗿  Datapacks")');
-  expect(gui).toContain("Ctrl+1…8");
+  expect(gui).toContain("Ctrl+1…9");
   expect(gui).toContain("--install-datapack");
   expect(gui).toContain("--download-datapack");
+});
+
+import { syncCaPoints, advancementPoints } from "./launcher.ts";
+test("3.0.7 Pontos C_A: advancements uma vez, desbloqueios, sem botao exclusivos/Aternos", () => {
+  expect(VERSION).toBe("3.0.7");
+  expect(advancementPoints("minecraft:story/root").points).toBe(10);
+  expect(advancementPoints("cao_atrevido:root").points).toBe(15);
+  expect(advancementPoints("ca_totem:salvou").points).toBe(20);
+  const cfg=defaultConfig(); const dir=mkdtempSync(join(tmpdir(),"ca-pts-"));
+  const adv=join(dir,"saves","Lab","advancements");
+  require("fs").mkdirSync(adv,{recursive:true});
+  require("fs").writeFileSync(join(adv,"u.json"),JSON.stringify({
+    "minecraft:story/root":{done:true},"cao_atrevido:root":{done:true},
+    "ca_totem:salvou":{done:true},"minecraft:story/mine_stone":{done:false}}));
+  const r:any=syncCaPoints(cfg,{gameDir:dir,save:false});
+  expect(r.total).toBe(45); expect(r.newPoints).toBe(45);
+  cfg.caPoints={total:45,counted:{"minecraft:story/root":10,"cao_atrevido:root":15,"ca_totem:salvou":20},history:[]};
+  expect(syncCaPoints(cfg,{gameDir:dir,save:false}).newPoints).toBe(0);
+  const gui=readFileSync(join(import.meta.dir,"gui.py"),"utf8");
+  expect(gui).toContain("Pontos C_A"); expect(gui).not.toContain("Mods exclusivos C_A");
+  expect(gui).not.toContain("Só descarregar (Aternos)");
 });

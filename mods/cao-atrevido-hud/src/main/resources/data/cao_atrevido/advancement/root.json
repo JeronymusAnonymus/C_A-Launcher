@@ -1,0 +1,19 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:golden_helmet"
+    },
+    "title": "C_A HUD",
+    "description": "Entraste no mundo com o HUD do Cao_Atrevido",
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false,
+    "background": "minecraft:textures/block/gold_block.png"
+  },
+  "criteria": {
+    "c": {
+      "trigger": "minecraft:tick"
+    }
+  }
+}
