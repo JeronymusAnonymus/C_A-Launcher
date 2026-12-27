@@ -1,1 +1,1 @@
-release 3.0.0 consola de dev ao vivo dev.log game.log parar minecraft pendurado 2026-12-27
+release 3.0.1 crash class_2561 mods duplicados e era yarn quarentena 2026-12-27

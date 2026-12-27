@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("3.0.0");
+  expect(VERSION).toBe("3.0.1");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("3.0.0");
+  expect(VERSION).toBe("3.0.1");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("3.0.0");
+  expect(VERSION).toBe("3.0.1");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("3.0.0");
+  expect(VERSION).toBe("3.0.1");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -958,7 +958,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
     { pid: child.pid, startedAt: Date.now() - 5000, windowSeen: false,
       versionId: "fabric-26.4.1" }));
   const st = devConsoleState(cfg, dir);
-  expect(st.version).toBe("3.0.0");
+  expect(st.version).toBe("3.0.1");
   expect(st.game.alive).toBe(true);
   expect(st.game.windowSeen).toBe(false);
   expect(st.game.ageMs).toBeGreaterThanOrEqual(5000);
@@ -988,4 +988,45 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
   const ts = readFileSync(join(import.meta.dir, "launcher.ts"), "utf8");
   expect(ts).toContain('"--dev-console"');
   expect(ts).toContain("devLog(`JOGAR pedido:");
+});
+
+test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", () => {
+  expect(VERSION).toBe("3.0.1");
+  const dir = mkdtempSync(join(tmpdir(), "ca-dup-"));
+  const jar = (id: string, version: string, depends: any, cls = "") => zipStore([
+    { name: "fabric.mod.json", data: Buffer.from(JSON.stringify({ id, version, depends })) },
+    ...(cls ? [{ name: "x/Main.class", data: Buffer.from(cls) }] : [])]);
+  // log real do Miguel 26.4.1: placeholder-api 1.21.3 chama class_2561
+  writeFileSync(join(dir, "placeholder-api-2.5.2+1.21.3.jar"),
+    jar("placeholder-api", "2.5.2+1.21.3", { minecraft: ">=1.21" },
+      "net/minecraft/class_2561"));
+  // duplicados ativos das duas series + krypton duas versoes
+  writeFileSync(join(dir, "cloth-config-fabric-26.3.172.jar"),
+    jar("cloth-config", "26.3.172", { minecraft: ">=26.3" }));
+  writeFileSync(join(dir, "cloth-config-fabric-26.4.173.jar"),
+    jar("cloth-config", "26.4.173", { minecraft: ">=26.4" }));
+  writeFileSync(join(dir, "dynamic-fps-3.11.11+minecraft-26.3.0-fabric.jar"),
+    jar("dynamic_fps", "3.11.11", { minecraft: ">=26.3" }));
+  writeFileSync(join(dir, "dynamic-fps-3.11.11+minecraft-26.4.0-fabric.jar"),
+    jar("dynamic_fps", "3.11.11", { minecraft: ">=26.4" }));
+  writeFileSync(join(dir, "krypton-0.3.2.jar"), jar("krypton", "0.3.2", { minecraft: "*" }));
+  writeFileSync(join(dir, "krypton-0.3.3.jar"), jar("krypton", "0.3.3", { minecraft: "*" }));
+  // mod 26 legitimo sem depends.minecraft e sem class_: fica
+  writeFileSync(join(dir, "sodium-fabric-0.9.4+mc26.4.jar"),
+    jar("sodium", "0.9.4+mc26.4", { minecraft: "26.4.x" }, "net/minecraft/network/chat/Component"));
+  const q = quarantineIncompatibleMods(dir, "26.4.1", 25);
+  const files = readdirSync(dir);
+  expect(q.disabled).toContain("placeholder-api-2.5.2+1.21.3.jar");
+  expect(files).toContain("cloth-config-fabric-26.4.173.jar");
+  expect(files).toContain("cloth-config-fabric-26.3.172.jar.disabled");
+  expect(files).toContain("dynamic-fps-3.11.11+minecraft-26.4.0-fabric.jar");
+  expect(files).toContain("dynamic-fps-3.11.11+minecraft-26.3.0-fabric.jar.disabled");
+  expect(files).toContain("krypton-0.3.3.jar");
+  expect(files).toContain("krypton-0.3.2.jar.disabled");
+  expect(files).toContain("sodium-fabric-0.9.4+mc26.4.jar");
+  expect(q.duplicates.length).toBe(3);
+  // idempotente: segunda passagem nao mexe em nada
+  const q2 = quarantineIncompatibleMods(dir, "26.4.1", 25);
+  expect(q2.disabled).toEqual([]);
+  expect(q2.enabled).toEqual([]);
 });

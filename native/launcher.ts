@@ -18,7 +18,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.0.0";
+export const VERSION = "3.0.1";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -928,6 +928,35 @@ export function fabricModCompatible(modJson: any, mcVersion: string, javaMajor: 
   return true;
 }
 
+// 3.0.1: crash class_2561 (foto/log do Miguel, 26.4.1). Mods da era
+// Yarn/intermediary (ex.: placeholder-api 2.5.2+1.21.3) declaram
+// minecraft ">=1.21" e passavam na quarentena, mas as classes chamam
+// net/minecraft/class_2561 (Text intermediary), que nao existe no
+// Minecraft 26.x (nomes Mojang, sem intermediary): ClassNotFoundException
+// no entrypoint, janela nunca abre. Se o alvo e 26+ e o mod nao declara
+// essa era, jar com referencias class_#### e incompativel.
+export function jarUsesIntermediaryNames(jarPath: string): boolean {
+  try {
+    for (const e of unzipEntries(readFileSync(jarPath))) {
+      if (!/\.(class|json)$/.test(e.name)) continue;
+      if (e.data.includes("net/minecraft/class_")) return true;
+    }
+  } catch { /* jar ilegivel: nao mexer */ }
+  return false;
+}
+
+export function modJarCompatible(jarPath: string, modJson: any,
+    mcVersion: string, javaMajor: number): boolean {
+  if (!fabricModCompatible(modJson, mcVersion, javaMajor)) return false;
+  const major = parseInt(String(mcVersion).split(".")[0]) || 0;
+  if (major >= 26) {
+    const declared = JSON.stringify(modJson?.depends?.minecraft ?? "");
+    if (!declared.includes(String(major)) && jarUsesIntermediaryNames(jarPath))
+      return false;
+  }
+  return true;
+}
+
 export function readFabricModJson(jarPath: string): any | null {
   try {
     const entry = unzipEntries(readFileSync(jarPath))
@@ -936,22 +965,64 @@ export function readFabricModJson(jarPath: string): any | null {
   } catch { return null; }
 }
 
-/** Desativa jars incompativeis e reativa os compativeis. Devolve o que mudou. */
+/** Desativa jars incompativeis e reativa os compativeis. Devolve o que mudou.
+ *  3.0.1: tambem deduplica o mesmo mod id ativo duas vezes (log do Miguel:
+ *  cloth-config 26.3+26.4, dynamic-fps 26.3+26.4, krypton 0.3.2+0.3.3,
+ *  moreculling 26.3+26.4 ao mesmo tempo, porque trocar de versao reativava
+ *  o jar antigo sem desligar o novo). Fica o jar da serie alvo / mais novo;
+ *  os outros vao para .disabled (reversivel, voltam ao trocar de versao). */
 export function quarantineIncompatibleMods(modsDir: string, mcVersion: string, javaMajor: number) {
-  const disabled: string[] = [], enabled: string[] = [];
-  if (!existsSync(modsDir)) return { disabled, enabled };
+  const disabled: string[] = [], enabled: string[] = [], duplicates: string[] = [];
+  if (!existsSync(modsDir)) return { disabled, enabled, duplicates };
+  // ids ja ativos e compativeis: nao reativar duplicado desativado deles
+  const activeIds = new Set<string>();
+  for (const file of readdirSync(modsDir)) {
+    if (!file.endsWith(".jar")) continue;
+    const j = readFabricModJson(join(modsDir, file));
+    if (j?.id && modJarCompatible(join(modsDir, file), j, mcVersion, javaMajor))
+      activeIds.add(String(j.id));
+  }
   for (const file of readdirSync(modsDir)) {
     const isJar = file.endsWith(".jar"), isOff = file.endsWith(".jar.disabled");
     if (!isJar && !isOff) continue;
     const modJson = readFabricModJson(join(modsDir, file));
     if (!modJson) continue; // sem fabric.mod.json legivel: nao mexer
-    const ok = fabricModCompatible(modJson, mcVersion, javaMajor);
+    const ok = modJarCompatible(join(modsDir, file), modJson, mcVersion, javaMajor);
     try {
       if (isJar && !ok) { renameSync(join(modsDir, file), join(modsDir, `${file}.disabled`)); disabled.push(file); }
-      else if (isOff && ok) { renameSync(join(modsDir, file), join(modsDir, file.replace(/\.disabled$/, ""))); enabled.push(file); }
+      else if (isOff && ok && !(modJson.id && activeIds.has(String(modJson.id)))) { renameSync(join(modsDir, file), join(modsDir, file.replace(/\.disabled$/, ""))); enabled.push(file); if (modJson.id) activeIds.add(String(modJson.id)); }
     } catch { /* ficheiro em uso: Fabric avisa, nao bloquear o arranque */ }
   }
-  return { disabled, enabled };
+  // Deduplicar: um so jar ativo por mod id.
+  const series = String(mcVersion).split(".").slice(0, 2).join(".");
+  const byId = new Map<string, { file: string; json: any }[]>();
+  for (const file of readdirSync(modsDir)) {
+    if (!file.endsWith(".jar")) continue;
+    const json = readFabricModJson(join(modsDir, file));
+    if (!json?.id) continue;
+    const list = byId.get(String(json.id)) ?? [];
+    list.push({ file, json }); byId.set(String(json.id), list);
+  }
+  const score = (file: string, json: any) => {
+    let n = 0;
+    const hay = `${file} ${json.version ?? ""}`;
+    if (hay.includes(mcVersion)) n += 200;
+    else if (hay.includes(series)) n += 100;
+    if (JSON.stringify(json.depends?.minecraft ?? "").includes(series)) n += 50;
+    return n;
+  };
+  for (const list of byId.values()) {
+    if (list.length < 2) continue;
+    list.sort((a, b) => score(b.file, b.json) - score(a.file, a.json) ||
+      compareVersions(String(b.json.version ?? "0"), String(a.json.version ?? "0")));
+    for (const { file } of list.slice(1)) {
+      try {
+        renameSync(join(modsDir, file), join(modsDir, `${file}.disabled`));
+        disabled.push(file); duplicates.push(file);
+      } catch { /* em uso */ }
+    }
+  }
+  return { disabled, enabled, duplicates };
 }
 
 
@@ -1031,7 +1102,7 @@ export async function ensureModDependencies(modsDir: string, mcVersion: string,
       for (const file of readdirSync(modsDir)) {
         if (!file.endsWith(".jar.disabled")) continue;
         const json = readFabricModJson(join(modsDir, file));
-        if (!json || !fabricModCompatible(json, mcVersion, javaMajor)) continue;
+        if (!json || !modJarCompatible(join(modsDir, file), json, mcVersion, javaMajor)) continue;
         if (!providedModIds(join(modsDir, file)).has(id)) continue;
         try {
           renameSync(join(modsDir, file), join(modsDir, file.replace(/\.disabled$/, "")));
