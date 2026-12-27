@@ -20,7 +20,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.0.7";
+export const VERSION = "3.0.8";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -1211,16 +1211,17 @@ export async function ensureModDependencies(modsDir: string, mcVersion: string,
 
 // HUD Cao_Atrevido multi-versao: um jar por versao do Minecraft, compilado
 // pela matrix do workflow (mods/cao-atrevido-hud/hud-matrix-workflow.txt) e
-// publicado na Release hud-v1.5.0. Os jars 26.3/26.4 vao embutidos no
-// Launcher (3.0.5, HUD 1.5: F8 modo, F9 copiar XYZ, bussola, velocidade,
+// publicado na Release hud-v1.6.0. Os jars 26.3/26.4 vao embutidos no
+// Launcher (3.0.8, HUD 1.6: comando /stopandexit desliga o servidor e
+// fecha o Minecraft; 1.5: F8 modo, F9 copiar XYZ, bussola, velocidade,
 // relogio+dimensao, sessao, durabilidade, CPS LMB/RMB, keystrokes com
 // moldura+ESPACO, vida baixa); os outros descarregam da Release oficial,
-// com fallback para hud-v1.4.0 enquanto o workflow 1.5.0 nao for colado
+// com fallback para hud-v1.4.0 enquanto o workflow 1.6.0 nao for colado
 // (a matrix antiga recompila os jars 1.4.0 ja com as cenas novas).
 // Sem build para a versao, o datapack HUD funciona em qualquer versao.
-export const CA_HUD_VERSION = "1.5.0";
+export const CA_HUD_VERSION = "1.6.0";
 export const CA_HUD_RELEASE =
-  "https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/hud-v1.5.0";
+  "https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/hud-v1.6.0";
 export const CA_HUD_RELEASE_FALLBACK =
   "https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/hud-v1.4.0";
 export const CA_HUD_BUILDS = [
@@ -1293,7 +1294,7 @@ export async function ensureCaHud(cfg: Config, opts: {
         source = "release";
       } catch {
         try {
-          // workflow 1.5.0 ainda nao colado: a matrix antiga publica os
+          // workflow 1.6.0 ainda nao colado: a matrix antiga publica os
           // jars novos com nome 1.4.0 na Release hud-v1.4.0
           await fetchFile(
             `${CA_HUD_RELEASE_FALLBACK}/cao-atrevido-hud-1.4.0+mc${build.mc}.jar`, dest);

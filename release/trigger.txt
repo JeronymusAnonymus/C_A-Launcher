@@ -1,1 +1,1 @@
-release 3.0.7 Pontos C_A advancements desbloqueios 2026-12-27
+release 3.0.8 HUD 1.6.0 comando /stopandexit desliga servidor e fecha Minecraft 2026-12-27

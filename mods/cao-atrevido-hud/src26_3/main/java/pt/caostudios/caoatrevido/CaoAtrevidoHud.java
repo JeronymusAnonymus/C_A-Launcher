@@ -1,6 +1,8 @@
 package pt.caostudios.caoatrevido;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -53,6 +55,7 @@ public class CaoAtrevidoHud implements ClientModInitializer {
     private static boolean wasUsePressed = false;
     private static double prevX = Double.NaN, prevZ = Double.NaN, speed = 0;
     private static long sessionStart = 0;
+    private static int stopCountdown = -1; // /stopandexit: ticks ate fechar
 
     @Override
     public void onInitializeClient() {
@@ -72,6 +75,14 @@ public class CaoAtrevidoHud implements ClientModInitializer {
         copyKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.cao_atrevido_hud.copy_coords", InputConstants.Type.KEYBOARD, InputConstants.KEY_F9, category));
 
+        // /stopandexit (pedido do Miguel): desliga o servidor e fecha o
+        // Minecraft. Multiplayer: envia /stop (so desliga se tiveres OP;
+        // sem OP o servidor recusa e o jogo fecha na mesma). Singleplayer:
+        // o servidor integrado guarda e desliga ao fechar.
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
+            dispatcher.register(ClientCommands.literal("stopandexit")
+                .executes(ctx -> { stopAndExit(Minecraft.getInstance()); return 1; })));
+
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof TitleScreen) {
                 Screens.getWidgets(screen).add(Button.builder(
@@ -82,6 +93,7 @@ public class CaoAtrevidoHud implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (stopCountdown > 0 && --stopCountdown == 0) client.stop();
             zooming = zoomKey.isDown();
             while (sprintKey.consumeClick()) {
                 toggleSprint = !toggleSprint;
@@ -151,6 +163,19 @@ public class CaoAtrevidoHud implements ClientModInitializer {
     public static void openClassicTitle(Minecraft client) {
         bypassTitleOnce = true;
         client.gui.setScreen(new TitleScreen());
+    }
+
+    private static void stopAndExit(Minecraft client) {
+        if (client == null || stopCountdown >= 0) return;
+        if (client.player != null && !client.hasSingleplayerServer()) {
+            client.player.connection.sendCommand("stop");
+            client.player.sendSystemMessage(Component.literal(
+                "§6[Cao_Atrevido] §fA desligar o servidor e fechar o Minecraft..."));
+        } else if (client.player != null) {
+            client.player.sendSystemMessage(Component.literal(
+                "§6[Cao_Atrevido] §fA guardar o mundo e fechar o Minecraft..."));
+        }
+        stopCountdown = 20; // 1s p/ o /stop sair antes de fechar
     }
 
     private static String modeName() {

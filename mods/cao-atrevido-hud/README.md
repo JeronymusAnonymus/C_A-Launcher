@@ -1,4 +1,4 @@
-# ★ Cao_Atrevido Ecrã Inicial + HUD 1.5.0 — mod in-game (Fabric, todas as versões)
+# ★ Cao_Atrevido Ecrã Inicial + HUD 1.6.0 — mod in-game (Fabric, todas as versões)
 
 Mod cliente exclusivo **Cao_Atrevido / C_A Studios**, instalado pelo C_A Launcher
 (botão nos Mods exclusivos) ou manualmente na pasta `mods/` com Fabric Loader + Fabric API.
@@ -19,6 +19,9 @@ Mod cliente exclusivo **Cao_Atrevido / C_A Studios**, instalado pelo C_A Launche
 - **Modo do HUD**: **F8** (Completo → Compacto → Só FPS)
 - **Copiar coordenadas**: **F9**
 - **Vida baixa**: moldura vermelha a pulsar
+- **/stopandexit**: desliga o servidor e fecha o Minecraft (multiplayer
+  envia `/stop` — só desliga se tiveres OP; singleplayer guarda o mundo
+  e desliga o servidor integrado)
 - Config guardada em `config/cao-atrevido-hud.json`
 
 ## Compilar

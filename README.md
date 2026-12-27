@@ -2,7 +2,7 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (3.0.7), sem HTML, Liquid Glass transparente**: janela própria de desktop
+**Aplicação nativa normal (3.0.8), sem HTML, Liquid Glass transparente**: janela própria de desktop
 (Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
 Perfis / Versões / Servidores / Mods / Definições / Consola dev / Datapacks, botão **JOGAR**) — não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
@@ -12,14 +12,23 @@ Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; 
 
 ## ⬇️ Descarregar
 
-- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.7/C_A-Launcher-windows-x64.exe
-- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.7/C_A-Launcher-linux-x64
-- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.7/C_A-Launcher-macos-arm64
-- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.7/C_A-Launcher-macos-x64
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.8/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.8/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.8/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.8/C_A-Launcher-macos-x64
 - Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
 
 No Windows não é preciso instalar Python: o Python+Tkinter vai embutido dentro do .exe e é extraído só para a pasta do Launcher na primeira abertura (não instala nada no sistema, não descarrega nada). Binários sem assinatura: o SmartScreen pode
 avisar — "Mais informações" → "Executar mesmo assim".
+
+**3.0.8 — HUD 1.6.0 com /stopandexit** 🛑: dentro do jogo, o comando
+`/stopandexit` do mod Cao_Atrevido **desliga o servidor e fecha o
+Minecraft** — em multiplayer envia `/stop` (só desliga mesmo se tiveres
+OP; sem OP o servidor recusa e o jogo fecha na mesma), em singleplayer
+guarda o mundo, desliga o servidor integrado e fecha. Jars 26.3/26.4
+embutidos atualizados (com os advancements C_A); outras versões pela
+Release `hud-v1.6.0` com fallback `hud-v1.4.0`. Instala/atualiza o HUD
+em **Mods** para receberes o comando.
 
 **3.0.7 — Pontos C_A** 🏆: advancements dão pontos (Minecraft 10, desafio 50, HUD 15, datapack 20), desbloqueios cosméticos, aba Pontos (Ctrl+9); botão Mods exclusivos removido e descarregar datapack sem rótulo de servidor. **3.0.6 — Zona Datapacks C_A** 🗿: novo separador **Datapacks**
 (Ctrl+8) para descarregar/instalar os datapacks do Cao_Atrevido sem
@@ -44,7 +53,7 @@ Launcher e instalar o HUD em Mods **atualiza** o jar (antes ficava o
 velho para sempre); as outras versões descarregam da Release
 `hud-v1.5.0`, com fallback para `hud-v1.4.0` enquanto o workflow novo
 não for colado. Teclas: **F6** HUD, **F7** ecrã C_A, **F8** modo,
-**F9** copiar XYZ, **C** zoom, **V** sprint.
+**F9** copiar XYZ, **C** zoom, **V** sprint, `/stopandexit` desliga o servidor e fecha o jogo.
 
 **3.0.4 — Conta/versão guardam mesmo sem motor** 🔧: os seletores
 nascem preenchidos do config local ao abrir a janela e adicionar
