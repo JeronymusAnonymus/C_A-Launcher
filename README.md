@@ -2,7 +2,7 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (2.2.7), sem HTML, Liquid Glass transparente**: janela própria de desktop
+**Aplicação nativa normal (2.2.8), sem HTML, Liquid Glass transparente**: janela própria de desktop
 (Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
 Perfis / Versões / Servidores / Mods / Definições, botão **JOGAR**) — não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
@@ -12,14 +12,22 @@ Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; 
 
 ## ⬇️ Descarregar
 
-- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.7/C_A-Launcher-windows-x64.exe
-- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.7/C_A-Launcher-linux-x64
-- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.7/C_A-Launcher-macos-arm64
-- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.7/C_A-Launcher-macos-x64
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.8/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.8/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.8/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.8/C_A-Launcher-macos-x64
 - Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
 
 No Windows não é preciso instalar Python: o Python+Tkinter vai embutido dentro do .exe e é extraído só para a pasta do Launcher na primeira abertura (não instala nada no sistema, não descarrega nada). Binários sem assinatura: o SmartScreen pode
 avisar — "Mais informações" → "Executar mesmo assim".
+
+**2.2.8 — Minecraft não inicia sem erro: corrigido**: o Launcher
+lançava o Java e dizia "ok" logo, mesmo se o jogo fechasse no segundo
+seguinte sem janela nem erro. Agora o registo vai direto para
+`game.log`, o arranque é vigiado uns segundos, se morrer logo tenta
+outra vez sem flags Turbo e, se morrer outra vez, mostra o erro com o
+fim do registo. Downloads de rede têm timeout para nunca ficar
+pendurado em silêncio antes de jogar.
 
 **2.2.7 — Sodium em falta corrigido (26.4.1)**: o Sodium declara
 `minecraft: 26.4.x` e o Launcher desativava-o em 26.4.1, deixando Iris,

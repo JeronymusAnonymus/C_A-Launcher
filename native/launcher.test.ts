@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("2.2.7");
+  expect(VERSION).toBe("2.2.8");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("2.2.7");
+  expect(VERSION).toBe("2.2.8");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("2.2.7");
+  expect(VERSION).toBe("2.2.8");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("2.2.7");
+  expect(VERSION).toBe("2.2.8");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -818,4 +818,37 @@ test("2.2.7 Sodium 26.4.x nao e desativado em 26.4.1 + dependencias garantidas",
   expect(r3.missing).toContain("sodium");
   expect(r3.disabledDependents).toContain("iris.jar");
   expect(readdirSync(dir3)).toContain("iris.jar.disabled");
+});
+
+import { watchLaunchProcess, gameLogTail } from "./launcher.ts";
+import { spawn as spawn228 } from "node:child_process";
+
+test("2.2.8 jogo que morre logo nao passa em silencio", async () => {
+  // processo que sai ja com erro: detetado dentro da graca
+  const dead = spawn228(process.execPath,
+    ["-e", "console.error('boom arranque'); process.exit(3)"],
+    { stdio: ["ignore", "pipe", "pipe"] });
+  const w1 = await watchLaunchProcess(dead, 5000);
+  expect(w1.exited).toBe(true);
+  expect(w1.code).toBe(3);
+  // processo vivo apos a graca: arranque considerado bom
+  const alive = spawn228(process.execPath,
+    ["-e", "setTimeout(() => {}, 30000)"],
+    { stdio: ["ignore", "pipe", "pipe"] });
+  const w2 = await watchLaunchProcess(alive, 300);
+  expect(w2.exited).toBe(false);
+  alive.kill();
+  // java inexistente: erro de spawn tambem conta como morte
+  const noJava = spawn228("/nao/existe/java-cao", [], { stdio: "ignore" });
+  const w3 = await watchLaunchProcess(noJava, 5000);
+  expect(w3.exited).toBe(true);
+  expect(w3.error.length).toBeGreaterThan(0);
+  // fim do game.log para a caixa de erro
+  const dir = mkdtempSync(join(tmpdir(), "ca-log-"));
+  const logPath = join(dir, "game.log");
+  writeFileSync(logPath, Array.from({ length: 30 }, (_, i) => `linha ${i}`).join("\n"));
+  const tail = gameLogTail(logPath);
+  expect(tail).toContain("linha 29");
+  expect(tail).not.toContain("linha 0\n");
+  expect(gameLogTail(join(dir, "nada.log"))).toBe("(sem registo)");
 });

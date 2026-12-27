@@ -6,7 +6,7 @@
 // Java is still required to run Minecraft itself (the game is a Java program).
 // @ts-nocheck
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, statSync, createWriteStream, chmodSync, rmSync, symlinkSync, copyFileSync, lstatSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, statSync, createWriteStream, chmodSync, rmSync, symlinkSync, copyFileSync, lstatSync, openSync, closeSync, writeSync } from "node:fs";
 import { homedir, platform as osPlatform, arch as osArch, totalmem } from "node:os";
 import { join, dirname, delimiter, basename } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -18,7 +18,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "2.2.7";
+export const VERSION = "2.2.8";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -443,7 +443,7 @@ async function download(url: string, dest: string, expectedSha1?: string): Promi
   if (existsSync(dest) && expectedSha1) {
     if (sha1(readFileSync(dest)) === expectedSha1) return;
   } else if (existsSync(dest) && statSync(dest).size > 0 && !expectedSha1) return;
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(60000) });
   if (!res.ok) throw new Error(`download falhou (${res.status}): ${url}`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (expectedSha1 && sha1(buf) !== expectedSha1) throw new Error(`SHA1 não confere: ${url}`);
@@ -454,7 +454,7 @@ async function download(url: string, dest: string, expectedSha1?: string): Promi
 let manifestCache: any = null;
 export async function fetchManifest(): Promise<any> {
   if (manifestCache) return manifestCache;
-  const res = await fetch(MANIFEST_URL);
+  const res = await fetch(MANIFEST_URL, { signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`manifesto Mojang indisponível (${res.status})`);
   manifestCache = await res.json();
   return manifestCache;
@@ -1158,6 +1158,38 @@ export async function ensureCaHudMandatory(cfg: Config, opts: {
   }
 }
 
+/**
+ * 2.2.8: o jogo deixou de poder morrer em silencio. Antes o Launcher
+ * lancava o Java detached, devolvia "ok" logo e a janela dizia ✓ mesmo
+ * se o processo fechasse no segundo seguinte sem janela nem erro (o
+ * stdout ia por pipe para um processo que ja tinha saido). Agora o log
+ * vai direto para ficheiro (fd), esperamos uns segundos a ver se o
+ * processo vive, se morrer logo tentamos outra vez sem flags Turbo e,
+ * se morrer outra vez, o erro aparece com o fim do game.log.
+ */
+export function watchLaunchProcess(child: any, graceMs = 6000):
+    Promise<{ exited: boolean; code: number | null; signal: string | null; error: string }> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (r: any) => { if (!done) { done = true; clearTimeout(t); resolve(r); } };
+    const t = setTimeout(() =>
+      finish({ exited: false, code: null, signal: null, error: "" }), graceMs);
+    child.once("error", (e: any) =>
+      finish({ exited: true, code: null, signal: null, error: String(e?.message ?? e) }));
+    child.once("exit", (code: number | null, signal: string | null) =>
+      finish({ exited: true, code, signal, error: "" }));
+  });
+}
+
+export function gameLogTail(logPath: string, maxLines = 8, maxChars = 450): string {
+  try {
+    const lines = readFileSync(logPath, "utf8").trimEnd().split(/\r?\n/)
+      .filter((l) => l.trim()).slice(-maxLines);
+    const tail = lines.join("\n");
+    return tail.length > maxChars ? "…" + tail.slice(-maxChars) : tail;
+  } catch { return "(sem registo)"; }
+}
+
 export async function launchGame(cfg: Config, versionId: string, accountName: string, instanceName?: string, dryRun = false, serverAddress?: string) {
   const profile = loadProfile(cfg.gameDir, versionId);
   const java = await ensureJava(cfg, profile);
@@ -1178,13 +1210,38 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
   const argv = [...cmd.jvmArgs, cmd.mainClass, ...cmd.gameArgs];
   if (dryRun) return { java: java.path, javaVersion: java.version, hud, quarantined, dependencies, argv, gameDir: cmd.gameDir };
   mkdirSync(configDir(), { recursive: true });
+  mkdirSync(cmd.gameDir, { recursive: true });
   const logPath = join(configDir(), "game.log");
-  const log = createWriteStream(logPath, { flags: "a" });
-  log.write(`\n=== C_A Launcher ${VERSION} · ${versionId} · ${accountName} · ${new Date().toISOString()} ===\n`);
-  const child = spawn(java.path, argv, { cwd: cmd.gameDir, detached: true, stdio: ["ignore", "pipe", "pipe"] });
-  child.stdout?.pipe(log); child.stderr?.pipe(log);
-  child.unref();
-  return { java: java.path, javaVersion: java.version, hud, quarantined, dependencies, argv, gameDir: cmd.gameDir, pid: child.pid, logPath };
+  const graceMs = Math.max(0, Number(process.env.CA_LAUNCH_GRACE_MS ?? 6000) || 0);
+  const attempt = async (attemptCfg: Config, label: string) => {
+    const c = buildLaunchCommand(attemptCfg, versionId, accountName, instanceName, serverAddress);
+    const a = [...c.jvmArgs, c.mainClass, ...c.gameArgs];
+    const fd = openSync(logPath, "a");
+    try {
+      writeSync(fd, `\n=== C_A Launcher ${VERSION} · ${versionId} · ${accountName} · ${label} · ${new Date().toISOString()} ===\n`);
+      const child = spawn(java.path, a,
+        { cwd: c.gameDir, detached: true, stdio: ["ignore", fd, fd] });
+      const watch = await watchLaunchProcess(child, graceMs);
+      if (!watch.exited) child.unref();
+      return { child, watch, argv: a, gameDir: c.gameDir };
+    } finally { try { closeSync(fd); } catch { /* ja fechado */ } }
+  };
+  let r = await attempt(cfg, `performance=${cfg.performance}`);
+  let fallback = "";
+  if (r.watch.exited && (cfg.performance === "turbo" || cfg.performance === "performance")) {
+    // Morreu logo: pode ser flag JVM Turbo neste PC/Java. Tenta seguro.
+    fallback = "sem-turbo";
+    r = await attempt({ ...cfg, performance: "balanced" }, "retry sem flags Turbo");
+  }
+  if (r.watch.exited) {
+    const why = r.watch.error || `codigo ${r.watch.code ?? r.watch.signal ?? "?"}`;
+    throw new Error(
+      `Minecraft fechou logo ao arrancar (${why}) e nao abriu janela. ` +
+      `Ultimas linhas de game.log:\n${gameLogTail(logPath)}`);
+  }
+  return { java: java.path, javaVersion: java.version, hud, quarantined, dependencies,
+    argv: r.argv, gameDir: r.gameDir, pid: r.child.pid, logPath,
+    ...(fallback ? { fallback } : {}) };
 }
 
 // ---------- mods & C_A exclusive content ----------
@@ -1431,6 +1488,7 @@ export async function resolvePerfMod(slug: string, mcVersion: string) {
   });
   const res = await fetch(`https://api.modrinth.com/v2/project/${slug}/version?${q}`, {
     headers: { "User-Agent": `C_A-Studios/C_A-Launcher/${VERSION}` },
+    signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) throw new Error(`Modrinth indisponível para ${slug} (${res.status})`);
   const picked = pickModrinthFile(await res.json());

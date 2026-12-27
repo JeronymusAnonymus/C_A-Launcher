@@ -57,7 +57,7 @@ class Engine:
                               text=True, timeout=timeout)
         out = (proc.stdout or "").strip()
         if proc.returncode != 0:
-            raise RuntimeError((proc.stderr or out or "motor falhou").strip()[-600:])
+            raise RuntimeError((proc.stderr or out or "motor falhou").strip()[-1500:])
         try:
             return json.loads(out) if out else {}
         except ValueError:
@@ -527,8 +527,15 @@ class LauncherApp(tk.Tk):
         args = ["--launch-smart", version, "--offline", account]
         if join:
             args += ["--join", join]
+        def done(result):
+            self.status.set("Minecraft a arrancar ✓")
+            if isinstance(result, dict) and result.get("fallback"):
+                messagebox.showinfo(
+                    "C_A Launcher",
+                    "O Minecraft fechou com as flags Turbo neste PC, "
+                    "por isso arrancou outra vez sem elas.")
         self.run_async("A arrancar Minecraft",
-                       lambda: self.engine.call(*args, timeout=900))
+                       lambda: self.engine.call(*args, timeout=900), done)
 
     def add_server(self):
         addr = self.server_addr.get().strip()
