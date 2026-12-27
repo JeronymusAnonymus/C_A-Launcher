@@ -14,12 +14,13 @@ import { inflateRawSync, deflateSync } from "node:zlib";
 import { CA_HUD_JAR_B64, CA_HUD_JAR_NAME } from "./ca-hud-jar.ts";
 import { CA_HUD_263_JAR_B64, CA_HUD_263_JAR_NAME } from "./ca-hud-jar-263.ts";
 import { CA_HUD_264_JAR_B64, CA_HUD_264_JAR_NAME } from "./ca-hud-jar-264.ts";
+import { CA_TOTEM_DATAPACK_B64, CA_TOTEM_DATAPACK_NAME, CA_TOTEM_DATAPACK_SHA256 } from "./ca-datapack-totem.ts";
 import { PY_WIN_B64_1 } from "./python-win-1.ts";
 import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.0.5";
+export const VERSION = "3.0.6";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -1773,6 +1774,94 @@ export function listWorlds(gameDir: string): string[] {
   });
 }
 
+// ---------- Zona Datapacks C_A (3.0.6) ----------
+// Catalogo extensivel (datapacks/catalog.json no repo): os proximos
+// datapacks entram com uma entrada nova + zip embutido (pequenos, sem
+// rede nem Release). Primeiro: C_A Totem, verificado em servidor
+// vanilla real 26.3/26.4.1. Instalar = copiar o zip (sem extrair)
+// para saves/<mundo>/datapacks/ do perfil ativo; descarregar = guardar
+// o zip (ex.: upload para o Aternos). Nunca apaga mundos nem outros packs.
+export const DATAPACK_CATALOG = [
+  { id: "ca-totem", name: "C_A Totem", minecraft: "26.3-26.4.1",
+    file: CA_TOTEM_DATAPACK_NAME, sha256: CA_TOTEM_DATAPACK_SHA256,
+    description: "Totem dourado do Cao_Atrevido: segurar da Resistencia + " +
+      "Regeneracao; se te salvar da morte, poder extra. Receita: totem no " +
+      "centro, blocos de ouro nos cantos, netherite nos lados. " +
+      "Com cheats: /function ca_totem:give" },
+] as const;
+export function datapackById(id: string) {
+  const pack = DATAPACK_CATALOG.find((d) => d.id === id);
+  if (!pack) throw new Error(`datapack desconhecido: ${id} (ve --list-datapacks)`);
+  return pack;
+}
+export function datapackBytes(id: string): Buffer {
+  datapackById(id);
+  const bytes = Buffer.from(CA_TOTEM_DATAPACK_B64, "base64");
+  const sha = createHash("sha256").update(bytes).digest("hex");
+  if (sha !== CA_TOTEM_DATAPACK_SHA256)
+    throw new Error("datapack embutido corrompido (SHA-256 nao confere)");
+  return bytes;
+}
+/** Mundos do perfil ativo + datapacks C_A ja instalados em cada um. */
+export function datapacksState(cfg: Config, gameDir = instanceGameDir(cfg)) {
+  const worlds = listWorlds(gameDir).map((world) => {
+    const dir = join(gameDir, "saves", world, "datapacks");
+    let installed: string[] = [];
+    try { installed = readdirSync(dir).filter((f) => f.endsWith(".zip")); }
+    catch { /* mundo sem pasta datapacks ainda */ }
+    return { world, datapacksDir: dir, installed,
+      caInstalled: DATAPACK_CATALOG.filter((d) => installed.includes(d.file))
+        .map((d) => d.id) };
+  });
+  return { catalog: DATAPACK_CATALOG.map((d) => ({ ...d })), gameDir, worlds };
+}
+function safeWorldDir(gameDir: string, world: string): string {
+  const name = String(world ?? "").trim();
+  if (!name || name.includes("/") || name.includes("\\") || name === "." || name === "..")
+    throw new Error("nome de mundo invalido");
+  const dir = join(gameDir, "saves", name);
+  if (!existsSync(dir) || !statSync(dir).isDirectory())
+    throw new Error(`mundo nao encontrado: ${name} (mundos: ${listWorlds(gameDir).join(", ") || "nenhum — cria um mundo primeiro"})`);
+  return dir;
+}
+export function installDatapack(cfg: Config, id: string,
+    opts: { world?: string; gameDir?: string } = {}) {
+  const pack = datapackById(id);
+  const gameDir = opts.gameDir ?? instanceGameDir(cfg);
+  const worlds = listWorlds(gameDir);
+  const world = opts.world ?? worlds[0];
+  if (!world) throw new Error("sem mundos neste perfil — cria/abre um mundo no Minecraft primeiro, ou usa --download-datapack");
+  const dir = join(safeWorldDir(gameDir, world), "datapacks");
+  mkdirSync(dir, { recursive: true });
+  const dest = join(dir, pack.file);
+  const already = existsSync(dest);
+  writeFileSync(dest, datapackBytes(id));
+  devLog(`datapack ${id} instalado no mundo ${world}: ${dest}`);
+  return { ok: true, id, name: pack.name, world, path: dest, updated: already,
+    note: "Entra no mundo e faz /reload (ou reentra). Confirma com /datapack list." };
+}
+export function removeDatapack(cfg: Config, id: string,
+    opts: { world?: string; gameDir?: string } = {}) {
+  const pack = datapackById(id);
+  const gameDir = opts.gameDir ?? instanceGameDir(cfg);
+  const world = opts.world ?? listWorlds(gameDir)[0];
+  if (!world) throw new Error("sem mundos neste perfil");
+  const dest = join(safeWorldDir(gameDir, world), "datapacks", pack.file);
+  const existed = existsSync(dest);
+  if (existed) rmSync(dest, { force: true });
+  return { ok: true, id, world, removed: existed, path: dest };
+}
+export function downloadDatapack(id: string,
+    opts: { destDir?: string } = {}) {
+  const pack = datapackById(id);
+  const dir = opts.destDir ?? join(homedir(), "Downloads");
+  mkdirSync(dir, { recursive: true });
+  const dest = join(dir, pack.file);
+  writeFileSync(dest, datapackBytes(id));
+  return { ok: true, id, name: pack.name, path: dest,
+    note: "Zip pronto: poe sem extrair em <mundo>/datapacks/ (local ou Aternos Files) e faz /reload ou restart." };
+}
+
 // ---------- Otimização / FPS Boost ----------
 // Performance mods are third-party open-source projects, downloaded from the
 // official Modrinth API. Credits: Sodium (CaffeineMC), Lithium (CaffeineMC),
@@ -3030,6 +3119,7 @@ function state(cfg: Config) {
     vtTypes: VT_TYPES,
     presets: FPS_PRESETS,
     worlds: listWorlds(cfg.gameDir),
+    datapacks: datapacksState(cfg),
     dawnUrl: DAWN_URL, aternosPanelUrl: ATERNOS_PANEL_URL, dawnHelpUrl: DAWN_HELP_URL,
     aternosPrompts: cfg.servers.map((sv) => aternosStartPrompt(sv.address)).filter(Boolean),
     job: { ...job },
@@ -3656,6 +3746,10 @@ Uso:
   ca-launcher --install-app   instala/atualiza o Launcher no PC (sem admin); --uninstall-app [--apagar-dados]; --portable nao instala
   ca-launcher --check-update  procura versao nova no GitHub (JSON); --update-now descarrega/instala/relanca; --no-auto-update abre sem atualizar
   ca-launcher --install-ca-hud   HUD Cao_Atrevido para a versao selecionada
+  ca-launcher --list-datapacks   zona Datapacks C_A (catalogo + mundos + instalados)
+  ca-launcher --install-datapack <id> [--world <nome>]   instala no mundo (saves/<mundo>/datapacks/)
+  ca-launcher --download-datapack <id>   guarda o zip em Downloads (ex.: Aternos)
+  ca-launcher --remove-datapack <id> [--world <nome>]
   ca-launcher --dev-console      consola de dev JSON (dev.log + game.log + processo + mods)
   ca-launcher --kill-game        para o Minecraft registado (pendurado invisivel)
   ca-launcher --host <v>      Fabric + e4mc oficial
@@ -3714,6 +3808,24 @@ export async function main(argv = process.argv.slice(2)) {
   if (arg("--import-profile")) {
     console.log(JSON.stringify(await importProfileFolder(cfg,
       String(arg("--import-profile")), { mcVersion: arg("--mc") ?? "" }), null, 2));
+    return;
+  }
+  if (argv.includes("--list-datapacks")) {
+    console.log(JSON.stringify(datapacksState(cfg), null, 2)); return;
+  }
+  if (arg("--install-datapack")) {
+    console.log(JSON.stringify(installDatapack(cfg,
+      String(arg("--install-datapack")), { world: arg("--world") }), null, 2));
+    return;
+  }
+  if (arg("--download-datapack")) {
+    console.log(JSON.stringify(downloadDatapack(
+      String(arg("--download-datapack"))), null, 2));
+    return;
+  }
+  if (arg("--remove-datapack")) {
+    console.log(JSON.stringify(removeDatapack(cfg,
+      String(arg("--remove-datapack")), { world: arg("--world") }), null, 2));
     return;
   }
   if (argv.includes("--check")) { console.log(JSON.stringify(state(cfg), null, 2)); return; }

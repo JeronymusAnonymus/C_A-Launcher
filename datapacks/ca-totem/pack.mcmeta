@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "C_A Totem — o totem do Cao Atrevido (MC 26.3-26.4)",
+    "min_format": [
+      121,
+      0
+    ],
+    "max_format": [
+      129,
+      0
+    ]
+  }
+}

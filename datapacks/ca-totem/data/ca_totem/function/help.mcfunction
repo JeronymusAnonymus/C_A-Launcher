@@ -1,0 +1,5 @@
+tellraw @s [{"text":"=== C_A Totem ===","color":"gold","bold":true}]
+tellraw @s [{"text":"Receita: ","color":"yellow"},{"text":"totem no centro, 4 blocos de ouro nos cantos, 4 lingotes de netherite nos lados.","color":"gray"}]
+tellraw @s [{"text":"Segurar: ","color":"yellow"},{"text":"Resistência I + Regeneração I.","color":"gray"}]
+tellraw @s [{"text":"Ao salvar-te: ","color":"yellow"},{"text":"Absorção + Força + Velocidade + Resistência ao Fogo.","color":"gray"}]
+tellraw @s [{"text":"Dar um: ","color":"yellow"},{"text":"/function ca_totem:give","color":"aqua"}]

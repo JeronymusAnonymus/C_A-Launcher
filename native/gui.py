@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 # A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
 # launcher.ts ao abrir a janela): nunca mais fica presa numa versao
 # antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
-VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.5"
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.6"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -237,7 +237,8 @@ class LauncherApp(tk.Tk):
                 ("versoes", "⬇  Versões"),
                 ("servidores", "◉  Servidores"), ("mods", "✦  Mods"),
                 ("definicoes", "⚙  Definições"),
-                ("consola", ">_  Consola dev"))
+                ("consola", ">_  Consola dev"),
+                ("datapacks", "🗿  Datapacks"))
         for i, (key, label) in enumerate(tabs, start=1):
             btn = ttk.Button(side, text=label, style="Nav.TButton",
                              command=lambda k=key: self.show(k))
@@ -247,7 +248,7 @@ class LauncherApp(tk.Tk):
                           lambda _e, k=key: self.show(k))
             frame = ttk.Frame(self.body, padding=18)
             self.pages[key] = frame
-        ttk.Label(side, text="Ctrl+1…7 muda de aba.",
+        ttk.Label(side, text="Ctrl+1…8 muda de aba.",
                   style="Muted.TLabel", background=PANEL).pack(
                       anchor="w", padx=14, pady=(10, 0))
         ttk.Label(side, text="Liquid Glass.\nJanela nativa, sem HTML.", style="Muted.TLabel",
@@ -262,6 +263,7 @@ class LauncherApp(tk.Tk):
         self._page_mods()
         self._page_definicoes()
         self._page_consola()
+        self._page_datapacks()
         self.show("inicio")
         self.after(1000, self._dev_poll)
 
@@ -277,6 +279,8 @@ class LauncherApp(tk.Tk):
                           else "Nav.TButton")
         # Guarda a ultima aba (so depois de carregar, para nao
         # sobrescrever a guardada com o arranque).
+        if key == "datapacks" and hasattr(self, "datapacks"):
+            self.refresh_datapacks()
         if getattr(self, "_tab_loaded", False):
             threading.Thread(target=self._save_tab, args=(key,),
                              daemon=True).start()
@@ -547,6 +551,150 @@ class LauncherApp(tk.Tk):
         ttk.Checkbutton(row, text="Abrir consola ao jogar",
                         variable=self.dev_on_play_var,
                         command=self._dev_on_play_changed).pack(side="left", padx=3)
+
+
+    def _page_datapacks(self):
+        """3.0.6 — Zona Datapacks C_A: descarregar/instalar os datapacks
+        do Cao_Atrevido (C_A Totem e os proximos) sem sair do Launcher.
+        Instalar copia o zip para saves/<mundo>/datapacks/ do perfil
+        ativo; descarregar guarda o zip (ex.: upload para o Aternos)."""
+        p = self.pages["datapacks"]
+        ttk.Label(p, text="🗿 Datapacks C_A", style="H.TLabel").pack(anchor="w")
+        ttk.Label(p, text="Os datapacks do Cao_Atrevido, prontos a instalar "
+                          "num mundo teu ou a descarregar para um servidor "
+                          "(Aternos). Novos datapacks aparecem aqui.",
+                  style="Muted.TLabel", wraplength=640).pack(anchor="w", pady=(4, 10))
+        self.datapacks = tk.Listbox(p, bg=CARD, fg=TEXT, font=FONT_SMALL,
+                                    selectbackground=ACCENT, height=6,
+                                    borderwidth=0)
+        self.datapacks.pack(fill="both", expand=True, pady=6)
+        self._datapack_ids = ["ca-totem"]
+        self.datapacks.insert(
+            "end", "🗿 C_A Totem — Minecraft 26.3–26.4.1 — totem dourado: "
+                   "segurar dá Resistência + Regeneração; salvar-te dá poder extra")
+        self.datapacks.selection_set(0)
+        self.datapack_desc = ttk.Label(
+            p, text="Receita: totem no centro, blocos de ouro nos cantos, "
+                    "lingotes de netherite nos lados. Com cheats: "
+                    "/function ca_totem:give",
+            style="Muted.TLabel", wraplength=640)
+        self.datapack_desc.pack(anchor="w", pady=(2, 8))
+        row = ttk.Frame(p); row.pack(anchor="w", pady=4)
+        ttk.Label(row, text="Mundo:").pack(side="left")
+        self.datapack_world = ttk.Combobox(row, width=28, state="readonly")
+        self.datapack_world.pack(side="left", padx=8)
+        ttk.Button(row, text="Atualizar mundos",
+                   command=self.refresh_datapacks).pack(side="left", padx=3)
+        row2 = ttk.Frame(p); row2.pack(anchor="w", pady=8)
+        ttk.Button(row2, text="Instalar no mundo selecionado",
+                   command=self.install_datapack).pack(side="left", padx=3)
+        ttk.Button(row2, text="Só descarregar (Aternos)",
+                   command=self.download_datapack).pack(side="left", padx=3)
+        ttk.Button(row2, text="Abrir pasta datapacks",
+                   command=self.open_datapacks_folder).pack(side="left", padx=3)
+        ttk.Button(row2, text="Remover do mundo",
+                   command=self.remove_datapack).pack(side="left", padx=3)
+        self.datapack_status = ttk.Label(p, text="", style="Muted.TLabel",
+                                         wraplength=640)
+        self.datapack_status.pack(anchor="w", pady=6)
+
+    def _selected_datapack(self):
+        sel = self.datapacks.curselection()
+        idx = sel[0] if sel else 0
+        return self._datapack_ids[idx] if idx < len(self._datapack_ids) else "ca-totem"
+
+    def refresh_datapacks(self):
+        def done(data):
+            catalog = data.get("catalog", []) if isinstance(data, dict) else []
+            if catalog:
+                self._datapack_ids = [d.get("id", "") for d in catalog]
+                self.datapacks.delete(0, "end")
+                for d in catalog:
+                    self.datapacks.insert(
+                        "end", "🗿 %s — Minecraft %s — %s" % (
+                            d.get("name", "?"), d.get("minecraft", "?"),
+                            (d.get("description", "") or "")[:90]))
+                self.datapacks.selection_set(0)
+            worlds = data.get("worlds", []) if isinstance(data, dict) else []
+            names = [w.get("world", "") for w in worlds if w.get("world")]
+            current = self.datapack_world.get()
+            self.datapack_world["values"] = names
+            if names:
+                self.datapack_world.set(current if current in names else names[0])
+            installed = []
+            for w in worlds:
+                for pid in w.get("caInstalled", []):
+                    installed.append("%s em %s ✓" % (pid, w.get("world")))
+            self.datapack_status.config(text=(
+                "Instalado: " + ", ".join(installed) if installed else
+                "Ainda não instalado em nenhum mundo deste perfil."
+                if names else
+                "Sem mundos neste perfil — cria um mundo no Minecraft "
+                "primeiro, ou usa Só descarregar para o Aternos."))
+        self.run_async("Datapacks",
+                       lambda: self.engine.call("--list-datapacks", timeout=60),
+                       done, quiet=True,
+                       on_error=lambda _e: self.datapack_status.config(
+                           text="Motor não respondeu — tenta Atualizar mundos."))
+
+    def install_datapack(self):
+        world = self.datapack_world.get().strip()
+        args = ["--install-datapack", self._selected_datapack()]
+        if world:
+            args += ["--world", world]
+        def done(result):
+            self.datapack_status.config(text=(
+                "Instalado ✓ no mundo %s. Entra no mundo e faz /reload "
+                "(confirma com /datapack list)." % result.get("world", "?")))
+            self.refresh_datapacks()
+        self.run_async("A instalar datapack",
+                       lambda: self.engine.call(*args, timeout=60), done)
+
+    def download_datapack(self):
+        def done(result):
+            self.datapack_status.config(text=(
+                "Descarregado ✓ %s — no Aternos: Files → pasta do mundo → "
+                "datapacks → upload sem extrair → Restart." %
+                result.get("path", "?")))
+        self.run_async("A descarregar datapack",
+                       lambda: self.engine.call(
+                           "--download-datapack", self._selected_datapack(),
+                           timeout=60), done)
+
+    def remove_datapack(self):
+        world = self.datapack_world.get().strip()
+        args = ["--remove-datapack", self._selected_datapack()]
+        if world:
+            args += ["--world", world]
+        self.run_async("A remover datapack",
+                       lambda: self.engine.call(*args, timeout=60),
+                       lambda _r: self.refresh_datapacks())
+
+    def open_datapacks_folder(self):
+        world = self.datapack_world.get().strip()
+        def done(data):
+            worlds = data.get("worlds", []) if isinstance(data, dict) else []
+            folder = ""
+            for w in worlds:
+                if w.get("world") == world:
+                    folder = w.get("datapacksDir", "")
+            if not folder and worlds:
+                folder = worlds[0].get("datapacksDir", "")
+            if folder:
+                os.makedirs(folder, exist_ok=True)
+                if sys.platform.startswith("win"):
+                    os.startfile(folder)  # noqa: S606 - pasta do utilizador
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", folder])
+                else:
+                    subprocess.Popen(["xdg-open", folder])
+                self.datapack_status.config(text="Pasta: " + folder)
+            else:
+                self.datapack_status.config(
+                    text="Sem mundos neste perfil ainda.")
+        self.run_async("Datapacks",
+                       lambda: self.engine.call("--list-datapacks", timeout=60),
+                       done, quiet=True)
 
     def _dev_on_play_changed(self):
         self._save({"devConsoleOnPlay": bool(self.dev_on_play_var.get())})

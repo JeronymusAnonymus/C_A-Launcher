@@ -1,0 +1,2 @@
+give @s minecraft:totem_of_undying[minecraft:custom_name={text:"C_A Totem",color:"gold",bold:true},minecraft:lore=[{text:"O totem do Cao Atrevido",color:"yellow",italic:false},{text:"Segura-o: Resistência + Regeneração",color:"gray",italic:false},{text:"Se te salvar: poder extra!",color:"gray",italic:false}],minecraft:custom_data={ca_totem:1},minecraft:enchantment_glint_override=true,minecraft:rarity="epic"] 1
+tellraw @s [{"text":"[C_A Totem] ","color":"gold","bold":true},{"text":"Recebeste o C_A Totem! Segura-o numa das mãos.","color":"yellow"}]

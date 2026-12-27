@@ -2,9 +2,9 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (3.0.5), sem HTML, Liquid Glass transparente**: janela própria de desktop
+**Aplicação nativa normal (3.0.6), sem HTML, Liquid Glass transparente**: janela própria de desktop
 (Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
-Perfis / Versões / Servidores / Mods / Definições / Consola dev, botão **JOGAR**) — não abre browser, não serve páginas,
+Perfis / Versões / Servidores / Mods / Definições / Consola dev / Datapacks, botão **JOGAR**) — não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
 Java) continua no binário; a janela **não precisa de Python instalado**
 (no Windows o Python+Tkinter vai embutido no .exe; no C_A OS já vem) e
@@ -12,14 +12,26 @@ Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; 
 
 ## ⬇️ Descarregar
 
-- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.5/C_A-Launcher-windows-x64.exe
-- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.5/C_A-Launcher-linux-x64
-- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.5/C_A-Launcher-macos-arm64
-- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.5/C_A-Launcher-macos-x64
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.6/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.6/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.6/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.6/C_A-Launcher-macos-x64
 - Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
 
 No Windows não é preciso instalar Python: o Python+Tkinter vai embutido dentro do .exe e é extraído só para a pasta do Launcher na primeira abertura (não instala nada no sistema, não descarrega nada). Binários sem assinatura: o SmartScreen pode
 avisar — "Mais informações" → "Executar mesmo assim".
+
+**3.0.6 — Zona Datapacks C_A** 🗿: novo separador **Datapacks**
+(Ctrl+8) para descarregar/instalar os datapacks do Cao_Atrevido sem
+sair do Launcher. Primeiro: **C_A Totem** (Minecraft 26.3–26.4.1,
+verificado em servidor vanilla real) — **Instalar no mundo
+selecionado** copia o zip para `saves/<mundo>/datapacks/` do perfil
+ativo (depois `/reload`), **Só descarregar** guarda o zip em Downloads
+para upload no Aternos, e dá para abrir a pasta/remover. O zip vai
+embutido no Launcher (sem rede); o catálogo extensível vive em
+`datapacks/catalog.json` — os próximos datapacks entram aqui. CLI:
+`--list-datapacks`, `--install-datapack ca-totem [--world <nome>]`,
+`--download-datapack ca-totem`, `--remove-datapack ca-totem`.
 
 **3.0.5 — HUD 1.5.0 com cenas novas** 🔥: o mod Cao_Atrevido ganhou
 **F8** modo do HUD (Completo/Compacto/Só FPS), **F9** copiar coordenadas,

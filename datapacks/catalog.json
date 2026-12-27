@@ -1,0 +1,13 @@
+{
+  "datapacks": [
+    {
+      "id": "ca-totem",
+      "name": "C_A Totem",
+      "description": "Totem dourado do Cao_Atrevido: segurar da Resistencia + Regeneracao; se te salvar da morte, poder extra (Absorcao/Forca/Velocidade/Resistencia ao Fogo). Receita: totem no centro, blocos de ouro nos cantos, lingotes de netherite nos lados. Com cheats: /function ca_totem:give",
+      "minecraft": "26.3-26.4.1",
+      "file": "ca-totem-datapack.zip",
+      "embedded": true,
+      "source": "datapacks/ca-totem/"
+    }
+  ]
+}
