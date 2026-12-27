@@ -1,1 +1,1 @@
-release 2.2.8 minecraft nao inicia sem erro corrigido arranque vigiado retry sem turbo game.log 2026-12-27
+release 2.2.9 janela mostra versao verdadeira do motor fim do 2.2.6 preso nas definicoes 2026-12-27

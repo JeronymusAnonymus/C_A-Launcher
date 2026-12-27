@@ -18,7 +18,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "2.2.8";
+export const VERSION = "2.2.9";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -3140,7 +3140,8 @@ export async function openGui(): Promise<number> {
   const self = process.argv[1] && !process.argv[1].endsWith(".ts")
     ? [process.execPath]
     : [process.execPath, process.argv[1]];
-  const env = { ...process.env, CA_LAUNCHER_ENGINE: JSON.stringify(self) };
+  const env = { ...process.env, CA_LAUNCHER_ENGINE: JSON.stringify(self),
+    CA_LAUNCHER_VERSION: VERSION };
   let py: string[] | null = null;
   if (process.platform === "win32") {
     try { py = ensureEmbeddedPython(); } catch (e: any) {

@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("2.2.8");
+  expect(VERSION).toBe("2.2.9");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("2.2.8");
+  expect(VERSION).toBe("2.2.9");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("2.2.8");
+  expect(VERSION).toBe("2.2.9");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("2.2.8");
+  expect(VERSION).toBe("2.2.9");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -851,4 +851,19 @@ test("2.2.8 jogo que morre logo nao passa em silencio", async () => {
   expect(tail).toContain("linha 29");
   expect(tail).not.toContain("linha 0\n");
   expect(gameLogTail(join(dir, "nada.log"))).toBe("(sem registo)");
+});
+
+import { VERSION } from "./launcher.ts";
+
+test("2.2.9 versao da janela nunca diverge do motor", () => {
+  const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
+  // janela le a versao do motor ao abrir (env posta pelo openGui)
+  expect(gui).toContain('os.environ.get("CA_LAUNCHER_VERSION")');
+  const ts = readFileSync(join(import.meta.dir, "launcher.ts"), "utf8");
+  expect(ts).toContain("CA_LAUNCHER_VERSION: VERSION");
+  // fallback da janela == VERSION do motor == package.json
+  const guiFallback = gui.match(/CA_LAUNCHER_VERSION"\) or "([0-9.]+)"/)?.[1];
+  expect(guiFallback).toBe(VERSION);
+  const pkg = JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"), "utf8"));
+  expect(pkg.version).toBe(VERSION);
 });

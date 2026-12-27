@@ -18,7 +18,10 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
-VERSION = "2.2.6"
+# A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
+# launcher.ts ao abrir a janela): nunca mais fica presa numa versao
+# antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "2.2.9"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
