@@ -397,3 +397,14 @@ são os normais do jogo — um jogador, multijogador, Realms, opções e sair �
 **F7** alterna entre o ecrã C_A e o clássico (também há botão nos dois ecrãs).
 Instala em Mods → ★ Cao_Atrevido Ecrã Inicial + HUD (requer Fabric + Fabric API;
 o FPS Boost instala). Arte e código originais C_A Studios.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Copyright (c) 2026 C_A Studios.
+
+## Code signing policy
+
+Free code signing provided by SignPath.io, certificate by SignPath
+Foundation. Only release builds produced by this project's GitHub Actions
+workflows from this repository are signed, and every signed release is
+manually approved by the maintainer before publication.
