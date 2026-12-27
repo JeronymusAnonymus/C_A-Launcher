@@ -1,1 +1,1 @@
-release 2.2.12 minecraft pendurado sem janela sem alwayspretouch retry sem turbo erro visivel 2026-12-27
+release 3.0.0 consola de dev ao vivo dev.log game.log parar minecraft pendurado 2026-12-27

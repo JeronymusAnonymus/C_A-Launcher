@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 # A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
 # launcher.ts ao abrir a janela): nunca mais fica presa numa versao
 # antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
-VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "2.2.12"
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.0"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -160,7 +160,8 @@ class LauncherApp(tk.Tk):
         tabs = (("inicio", "⌂  Início"), ("perfis", "▦  Perfis"),
                 ("versoes", "⬇  Versões"),
                 ("servidores", "◉  Servidores"), ("mods", "✦  Mods"),
-                ("definicoes", "⚙  Definições"))
+                ("definicoes", "⚙  Definições"),
+                ("consola", ">_  Consola dev"))
         for i, (key, label) in enumerate(tabs, start=1):
             btn = ttk.Button(side, text=label, style="Nav.TButton",
                              command=lambda k=key: self.show(k))
@@ -170,7 +171,7 @@ class LauncherApp(tk.Tk):
                           lambda _e, k=key: self.show(k))
             frame = ttk.Frame(self.body, padding=18)
             self.pages[key] = frame
-        ttk.Label(side, text="Ctrl+1…6 muda de aba.",
+        ttk.Label(side, text="Ctrl+1…7 muda de aba.",
                   style="Muted.TLabel", background=PANEL).pack(
                       anchor="w", padx=14, pady=(10, 0))
         ttk.Label(side, text="Liquid Glass.\nJanela nativa, sem HTML.", style="Muted.TLabel",
@@ -184,7 +185,9 @@ class LauncherApp(tk.Tk):
         self._page_servidores()
         self._page_mods()
         self._page_definicoes()
+        self._page_consola()
         self.show("inicio")
+        self.after(1000, self._dev_poll)
 
     def show(self, key):
         if key not in self.pages:
@@ -399,6 +402,130 @@ class LauncherApp(tk.Tk):
                           "Sem garantia de FPS — depende do PC.",
                   style="Muted.TLabel").pack(anchor="w")
 
+    def _page_consola(self):
+        """3.0.0 — Consola de dev: registo ao vivo do Launcher (dev.log)
+        + do Minecraft (game.log) + estado do processo, para ver o que
+        esta a acontecer quando o jogo nao abre. JOGAR abre-a por defeito."""
+        p = self.pages["consola"]
+        ttk.Label(p, text=">_ Consola de dev — o que está a acontecer",
+                  style="H.TLabel").pack(anchor="w")
+        ttk.Label(p, text="Ao vivo (atualiza a cada segundo): o que o Launcher "
+                          "faz ao arrancar + o registo do Minecraft. Se o jogo "
+                          "não abrir, é aqui que se vê porquê — copia o registo "
+                          "e manda foto/texto.",
+                  style="Muted.TLabel", wraplength=680).pack(anchor="w", pady=(4, 8))
+        self.dev_status = ttk.Label(p, text="A ler registo…", style="Muted.TLabel")
+        self.dev_status.pack(anchor="w", pady=(0, 6))
+        frame = ttk.Frame(p)
+        frame.pack(fill="both", expand=True)
+        self.dev_text = tk.Text(frame, bg="#0b0f1a", fg="#c8f7c5",
+                                font=("Consolas", 9), borderwidth=0,
+                                wrap="none", state="disabled")
+        scroll = ttk.Scrollbar(frame, orient="vertical",
+                               command=self.dev_text.yview)
+        self.dev_text.configure(yscrollcommand=scroll.set)
+        self.dev_text.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        self._dev_last = ""
+        self._dev_fetching = False
+        row = ttk.Frame(p); row.pack(anchor="w", pady=8)
+        ttk.Button(row, text="Atualizar agora",
+                   command=self.refresh_dev_console).pack(side="left", padx=3)
+        ttk.Button(row, text="Copiar registo",
+                   command=self.copy_dev_console).pack(side="left", padx=3)
+        ttk.Button(row, text="Parar Minecraft (pendurado)",
+                   command=self.kill_game).pack(side="left", padx=3)
+        self.dev_follow_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(row, text="Seguir ao vivo",
+                        variable=self.dev_follow_var).pack(side="left", padx=8)
+        self.dev_on_play_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(row, text="Abrir consola ao jogar",
+                        variable=self.dev_on_play_var,
+                        command=self._dev_on_play_changed).pack(side="left", padx=3)
+
+    def _dev_on_play_changed(self):
+        self._save({"devConsoleOnPlay": bool(self.dev_on_play_var.get())})
+
+    def _dev_poll(self):
+        if getattr(self, "current_tab", "") == "consola":
+            self.refresh_dev_console()
+        self.after(1000, self._dev_poll)
+
+    def refresh_dev_console(self):
+        if getattr(self, "_dev_fetching", False):
+            return
+        self._dev_fetching = True
+
+        def work():
+            try:
+                data = self.engine.call("--dev-console", timeout=30)
+            except Exception as error:
+                self._queue.put(lambda e=error: self._dev_failed(e))
+                return
+            self._queue.put(lambda: self._dev_show(data))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _dev_failed(self, error):
+        self._dev_fetching = False
+        self.dev_status.config(text="Consola: motor não respondeu (" +
+                               str(error)[:120] + ")")
+
+    def _dev_show(self, data):
+        self._dev_fetching = False
+        game = data.get("game", {}) if isinstance(data, dict) else {}
+        cfg = data.get("config", {}) if isinstance(data, dict) else {}
+        mods = data.get("mods", {}) if isinstance(data, dict) else {}
+        if game.get("alive"):
+            estado = ("Minecraft a correr · pid %s · janela %s · há %ss" % (
+                game.get("pid"), "vista ✓" if game.get("windowSeen") else "ainda não",
+                int((game.get("ageMs") or 0) / 1000)))
+        elif game.get("pid"):
+            estado = "Minecraft parado (último pid %s)" % game.get("pid")
+        else:
+            estado = "Minecraft ainda não arrancou nesta sessão"
+        self.dev_status.config(text=estado + " · versão " +
+                               str(cfg.get("selectedVersion") or "?") +
+                               " · Turbo " + ("ligado" if cfg.get("turboMode") else "desligado") +
+                               " · mods ativos %d / desligados %d" % (
+                                   len(mods.get("enabled", [])),
+                                   len(mods.get("disabled", []))))
+        text = ("=== Launcher (dev.log) ===\n" + (data.get("devTail") or "(vazio)") +
+                "\n\n=== Minecraft (game.log) ===\n" +
+                (data.get("gameTail") or "(vazio — o jogo ainda não escreveu nada)") +
+                "\n\n=== Mods ativos ===\n" +
+                ("\n".join(mods.get("enabled", [])) or "(nenhum)") +
+                "\n=== Mods desligados ===\n" +
+                ("\n".join(mods.get("disabled", [])) or "(nenhum)") + "\n")
+        if text == self._dev_last:
+            return
+        self._dev_last = text
+        self.dev_text.configure(state="normal")
+        self.dev_text.delete("1.0", "end")
+        self.dev_text.insert("1.0", text)
+        self.dev_text.configure(state="disabled")
+        if self.dev_follow_var.get():
+            self.dev_text.see("end")
+
+    def copy_dev_console(self):
+        text = self.dev_text.get("1.0", "end").strip()
+        if not text:
+            return
+        self.clipboard_clear()
+        self.clipboard_append(text)
+        self.status.set("Registo copiado ✓ cola onde quiseres")
+
+    def kill_game(self):
+        if not messagebox.askyesno(
+                "C_A Launcher",
+                "Parar o Minecraft registado? Usa isto se ele estiver "
+                "pendurado sem janela. Mundos não guardados podem perder "
+                "o progresso desde o último save."):
+            return
+        self.run_async("A parar Minecraft",
+                       lambda: self.engine.call("--kill-game", timeout=30),
+                       lambda _r: self.refresh_dev_console())
+
+
     # ---------- motor ----------
     def _drain(self):
         try:
@@ -444,6 +571,7 @@ class LauncherApp(tk.Tk):
             self.turbo_var.set(cfg.get("turboMode", True) is not False)
             self.preset.set(cfg.get("fpsPreset", "turbo"))
             self.auto_update_var.set(cfg.get("autoUpdate", True) is not False)
+            self.dev_on_play_var.set(cfg.get("devConsoleOnPlay", True) is not False)
             if not self._tab_loaded:
                 self._tab_loaded = True
                 self.show(cfg.get("lastTab", "inicio"))
@@ -527,6 +655,10 @@ class LauncherApp(tk.Tk):
                                 "Instala uma versão primeiro (separador Versões).")
             return
         account = self.account.get().strip() or "Cao_Atrevido"
+        # 3.0.0: JOGAR abre a consola dev para ver o arranque ao vivo.
+        if self.dev_on_play_var.get():
+            self.show("consola")
+            self.refresh_dev_console()
         args = ["--launch-smart", version, "--offline", account]
         if join:
             args += ["--join", join]
@@ -540,6 +672,7 @@ class LauncherApp(tk.Tk):
                     "arranquei outra cópia.")
                 return
             self.status.set("Minecraft a arrancar ✓")
+            self.refresh_dev_console()
             if isinstance(result, dict) and result.get("warning"):
                 messagebox.showinfo("C_A Launcher", str(result["warning"]))
             if isinstance(result, dict) and result.get("fallback"):

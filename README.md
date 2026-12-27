@@ -2,9 +2,9 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (2.2.11), sem HTML, Liquid Glass transparente**: janela própria de desktop
+**Aplicação nativa normal (3.0.0), sem HTML, Liquid Glass transparente**: janela própria de desktop
 (Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
-Perfis / Versões / Servidores / Mods / Definições, botão **JOGAR**) — não abre browser, não serve páginas,
+Perfis / Versões / Servidores / Mods / Definições / Consola dev, botão **JOGAR**) — não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
 Java) continua no binário; a janela **não precisa de Python instalado**
 (no Windows o Python+Tkinter vai embutido no .exe; no C_A OS já vem) e
@@ -12,14 +12,25 @@ Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; 
 
 ## ⬇️ Descarregar
 
-- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.12/C_A-Launcher-windows-x64.exe
-- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.12/C_A-Launcher-linux-x64
-- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.12/C_A-Launcher-macos-arm64
-- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v2.2.12/C_A-Launcher-macos-x64
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.0/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.0/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.0/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.0/C_A-Launcher-macos-x64
 - Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
 
 No Windows não é preciso instalar Python: o Python+Tkinter vai embutido dentro do .exe e é extraído só para a pasta do Launcher na primeira abertura (não instala nada no sistema, não descarrega nada). Binários sem assinatura: o SmartScreen pode
 avisar — "Mais informações" → "Executar mesmo assim".
+
+**3.0.0 — Consola de dev ao vivo** 🖥: novo separador **Consola dev**
+(Ctrl+7) para ver o que está a acontecer quando o Minecraft não abre:
+registo do Launcher (`dev.log`: versão, Java, loader, mods em
+quarentena/dependências, cada tentativa, pid, janela vista?, retry sem
+Turbo, erro final) + registo do Minecraft (`game.log`) + estado do
+processo (a correr? janela vista? há quanto tempo?) + mods ativos/
+desligados, atualizado a cada segundo. **JOGAR abre a consola por
+defeito** (desligável na própria consola), dá para **copiar o registo**
+para mandar foto/texto e **parar um Minecraft pendurado** invisível.
+CLI: `--dev-console` (JSON) e `--kill-game`.
 
 **2.2.12 — Minecraft pendurado sem janela**: sem `AlwaysPreTouch` no Turbo, desligar o Turbo desliga mesmo as flags, jogo vivo sem janela tem retry sem Turbo e erro visível com o registo em vez de "nada".
 

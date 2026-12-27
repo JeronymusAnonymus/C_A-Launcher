@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("2.2.12");
+  expect(VERSION).toBe("3.0.0");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("2.2.12");
+  expect(VERSION).toBe("3.0.0");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("2.2.12");
+  expect(VERSION).toBe("3.0.0");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("2.2.12");
+  expect(VERSION).toBe("3.0.0");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -933,4 +933,59 @@ test("2.2.12 sem AlwaysPreTouch e Turbo desligado desliga mesmo", () => {
   const ts = readFileSync(join(import.meta.dir, "launcher.ts"), "utf8");
   expect(ts).toContain("r.watch.timedOut");
   expect(ts).toContain("pendurado invisivel");
+});
+
+import { devLog, devLogPath, devConsoleState, killGame, logTailLines } from "./launcher.ts";
+import { mkdirSync as mkdirSync300 } from "node:fs";
+
+test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ca-dev-"));
+  devLog("JOGAR pedido: versao=fabric-26.4.1", dir);
+  devLog("tentativa: janela=false saiu=true codigo=1", dir);
+  expect(readFileSync(devLogPath(dir), "utf8")).toContain("JOGAR pedido");
+  expect(logTailLines(devLogPath(dir), 1)).toContain("codigo=1");
+  expect(logTailLines(join(dir, "nada.log"))).toBe("");
+  // estado: processo vivo registado + game.log + mods
+  const cfg = defaultConfig();
+  cfg.gameDir = mkdtempSync(join(tmpdir(), "ca-dev-game-"));
+  mkdirSync300(join(cfg.gameDir, "mods"), { recursive: true });
+  writeFileSync(join(cfg.gameDir, "mods", "sodium.jar"), "x");
+  writeFileSync(join(cfg.gameDir, "mods", "hud.jar.disabled"), "x");
+  writeFileSync(join(dir, "game.log"), "[main/INFO]: Backend library: LWJGL\n");
+  const child = spawn228(process.execPath,
+    ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
+  writeFileSync(join(dir, "game.pid.json"), JSON.stringify(
+    { pid: child.pid, startedAt: Date.now() - 5000, windowSeen: false,
+      versionId: "fabric-26.4.1" }));
+  const st = devConsoleState(cfg, dir);
+  expect(st.version).toBe("3.0.0");
+  expect(st.game.alive).toBe(true);
+  expect(st.game.windowSeen).toBe(false);
+  expect(st.game.ageMs).toBeGreaterThanOrEqual(5000);
+  expect(st.devTail).toContain("JOGAR pedido");
+  expect(st.gameTail).toContain("Backend library: LWJGL");
+  expect(st.mods.enabled).toContain("sodium.jar");
+  expect(st.mods.disabled).toContain("hud.jar.disabled");
+  expect(st.config.turboMode).toBe(true);
+  // parar pendurado: so o pid registado
+  const killed = killGame(dir);
+  expect(killed.killed).toBe(true);
+  await new Promise((r) => child.once("exit", r));
+  expect(killGame(dir).killed).toBe(false); // ja morto: nao finge
+  expect(readFileSync(devLogPath(dir), "utf8")).toContain("parado pelo utilizador");
+  // config: consola abre ao jogar por defeito, desligar respeita
+  expect(defaultConfig().devConsoleOnPlay).toBe(true);
+  expect(mergeConfig({}).devConsoleOnPlay).toBe(true);
+  expect(mergeConfig({ devConsoleOnPlay: false }).devConsoleOnPlay).toBe(false);
+  expect(mergeConfig({ lastTab: "consola" }).lastTab).toBe("consola");
+  // janela: separador Consola dev, Ctrl+7, JOGAR abre a consola
+  const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
+  expect(gui).toContain('"consola", ">_  Consola dev"');
+  expect(gui).toContain("Ctrl+1…7");
+  expect(gui).toContain('self.show("consola")');
+  expect(gui).toContain("--dev-console");
+  expect(gui).toContain("--kill-game");
+  const ts = readFileSync(join(import.meta.dir, "launcher.ts"), "utf8");
+  expect(ts).toContain('"--dev-console"');
+  expect(ts).toContain("devLog(`JOGAR pedido:");
 });

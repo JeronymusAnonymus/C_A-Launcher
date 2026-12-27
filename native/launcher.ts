@@ -6,7 +6,7 @@
 // Java is still required to run Minecraft itself (the game is a Java program).
 // @ts-nocheck
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, statSync, createWriteStream, chmodSync, rmSync, symlinkSync, copyFileSync, lstatSync, openSync, closeSync, writeSync, readSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, statSync, createWriteStream, chmodSync, rmSync, symlinkSync, copyFileSync, lstatSync, openSync, closeSync, writeSync, readSync, appendFileSync } from "node:fs";
 import { homedir, platform as osPlatform, arch as osArch, totalmem } from "node:os";
 import { join, dirname, delimiter, basename } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -18,7 +18,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "2.2.12";
+export const VERSION = "3.0.0";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -121,6 +121,7 @@ export interface Config {
   glassOpacity: number; // 0.70-1.00
   autoUpdate: boolean; // auto-update ao abrir (2.2.4)
   lastTab: string; // ultima aba aberta na janela (2.2.4)
+  devConsoleOnPlay: boolean; // 3.0.0: abrir a consola dev ao carregar JOGAR
 }
 
 export function defaultGameDir(p = process.platform, home = homedir()): string {
@@ -151,6 +152,7 @@ export function defaultConfig(): Config {
     glassOpacity: 0.9,
     autoUpdate: true,
     lastTab: "inicio",
+    devConsoleOnPlay: true,
   };
 }
 
@@ -198,7 +200,8 @@ export function mergeConfig(raw: any): Config {
   cfg.glassEnabled = cfg.glassEnabled !== false;
   cfg.glassOpacity = Math.min(1, Math.max(0.7, Number(cfg.glassOpacity) || d.glassOpacity));
   cfg.autoUpdate = cfg.autoUpdate !== false;
-  if (!["inicio","perfis","versoes","servidores","mods","definicoes"].includes(cfg.lastTab))
+  cfg.devConsoleOnPlay = cfg.devConsoleOnPlay !== false; // 3.0.0
+  if (!["inicio","perfis","versoes","servidores","mods","definicoes","consola"].includes(cfg.lastTab))
     cfg.lastTab = "inicio";
   // Legacy/secret fields from older versions never survive in config.
   for (const k of Object.keys(cfg)) if (/falix|apiKey/i.test(k)) delete (cfg as any)[k];
@@ -1274,6 +1277,108 @@ export function gameLogTail(logPath: string, maxLines = 8, maxChars = 450): stri
   } catch { return "(sem registo)"; }
 }
 
+
+/**
+ * 3.0.0 — Consola de dev: ver o que esta a acontecer, ao vivo.
+ * Pedido do Miguel depois de o Minecraft nao arrancar sem janela nem
+ * erro visivel ("Cria consola de dev no Launcher para ver o que esta
+ * acontecer"). Dois registos na pasta de config:
+ *  - dev.log: o que o LAUNCHER faz (versao, Java, loader, mods em
+ *    quarentena/dependencias, cada tentativa, pid, janela vista?,
+ *    retry sem Turbo, erro final);
+ *  - game.log: stdout/stderr do Minecraft (ja existia desde a 2.2.8).
+ * A janela (separador Consola dev, Ctrl+7) le os dois com
+ * --dev-console a cada segundo e mostra-os ao vivo; JOGAR abre a
+ * consola por defeito. Tambem da para parar um Minecraft pendurado
+ * invisivel (--kill-game, so o pid registado em game.pid.json).
+ */
+export function devLogPath(dir = configDir()): string { return join(dir, "dev.log"); }
+export function gameLogPath(dir = configDir()): string { return join(dir, "game.log"); }
+
+export function devLog(message: string, dir = configDir()): void {
+  try {
+    mkdirSync(dir, { recursive: true });
+    const path = devLogPath(dir);
+    // Nao crescer para sempre: acima de ~512 KB fica so a cauda.
+    try {
+      if (statSync(path).size > 512 * 1024)
+        writeFileSync(path, logTailLines(path, 400, 128 * 1024) + "\n");
+    } catch { /* ainda nao existe */ }
+    appendFileSync(path, `[${new Date().toISOString()}] ${message}\n`);
+  } catch { /* registo nunca bloqueia jogar */ }
+}
+
+export function logTailLines(path: string, maxLines = 200, maxChars = 30000): string {
+  try {
+    const size = statSync(path).size;
+    if (!size) return "";
+    const len = Math.min(size, 256 * 1024);
+    const fd = openSync(path, "r");
+    let text = "";
+    try {
+      const buf = Buffer.alloc(len);
+      readSync(fd, buf, 0, len, size - len);
+      text = buf.toString("utf8");
+    } finally { try { closeSync(fd); } catch { /* ja fechado */ } }
+    const lines = text.trimEnd().split(/\r?\n/).slice(-maxLines).join("\n");
+    return lines.length > maxChars ? "…" + lines.slice(-maxChars) : lines;
+  } catch { return ""; }
+}
+
+export function devConsoleState(cfg: Config, dir = configDir(), now = Date.now()) {
+  let game: any = { pid: null, alive: false, windowSeen: false,
+    versionId: "", startedAt: null, ageMs: null };
+  try {
+    const prev = JSON.parse(readFileSync(join(dir, "game.pid.json"), "utf8"));
+    if (prev?.pid) {
+      let alive = false;
+      try { process.kill(prev.pid, 0); alive = true; } catch { /* morto */ }
+      game = { pid: prev.pid, alive, windowSeen: !!prev.windowSeen,
+        versionId: prev.versionId ?? "", startedAt: prev.startedAt ?? null,
+        ageMs: prev.startedAt ? now - Number(prev.startedAt) : null };
+    }
+  } catch { /* nunca arrancou */ }
+  const mods = listMods(instanceGameDir(cfg));
+  return {
+    version: VERSION,
+    time: new Date(now).toISOString(),
+    platform: process.platform,
+    display: process.env.DISPLAY ?? "",
+    configDir: dir,
+    gameLogPath: gameLogPath(dir),
+    devLogPath: devLogPath(dir),
+    game,
+    config: {
+      selectedVersion: cfg.selectedVersion, activeInstance: cfg.activeInstance,
+      activeAccount: cfg.activeAccount, turboMode: cfg.turboMode,
+      fpsPreset: cfg.fpsPreset, performance: cfg.performance,
+      ramMb: cfg.ramMb, optimizeByDefault: cfg.optimizeByDefault,
+      gameDir: instanceGameDir(cfg),
+    },
+    mods: {
+      enabled: mods.filter((m) => m.enabled).map((m) => m.file),
+      disabled: mods.filter((m) => !m.enabled).map((m) => m.file),
+    },
+    devTail: logTailLines(devLogPath(dir), 120),
+    gameTail: logTailLines(gameLogPath(dir), 160),
+  };
+}
+
+/** Para o Minecraft registado (pendurado invisivel). So esse pid. */
+export function killGame(dir = configDir()) {
+  try {
+    const prev = JSON.parse(readFileSync(join(dir, "game.pid.json"), "utf8"));
+    if (!prev?.pid) return { killed: false, pid: null, note: "sem Minecraft registado" };
+    try { process.kill(prev.pid, 0); }
+    catch { return { killed: false, pid: prev.pid, note: "ja nao estava a correr" }; }
+    process.kill(prev.pid, "SIGTERM");
+    devLog(`consola dev: Minecraft pid ${prev.pid} parado pelo utilizador (SIGTERM)`, dir);
+    return { killed: true, pid: prev.pid, note: "Minecraft parado. Carrega JOGAR outra vez." };
+  } catch (e: any) {
+    return { killed: false, pid: null, note: String(e?.message ?? e) };
+  }
+}
+
 export async function launchGame(cfg: Config, versionId: string, accountName: string, instanceName?: string, dryRun = false, serverAddress?: string) {
   const profile = loadProfile(cfg.gameDir, versionId);
   const java = await ensureJava(cfg, profile);
@@ -1286,11 +1391,16 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
   // Quem o quiser instala em Mods; quem o tiver pode desliga-lo em Mods.
   const hud = { ok: false, mandatory: false, skipped: "opcional", mc,
     note: "HUD Cao_Atrevido opcional: nao entra sozinho ao jogar." };
+  devLog(`JOGAR pedido: versao=${versionId} mc=${mc} loader=${loader} conta=${accountName} ` +
+    `perfil=${instanceName ?? cfg.activeInstance ?? "Principal"} turbo=${cfg.turboMode} ` +
+    `preset=${cfg.fpsPreset} performance=${cfg.performance} ram=${cfg.ramMb}MB ` +
+    `java=${java.version} (${java.path}) DISPLAY=${process.env.DISPLAY ?? "(sem)"}`);
   const modsDirLaunch = join(instanceGameDir(cfg, instanceName), "mods");
   const quarantined = quarantineIncompatibleMods(modsDirLaunch, mc, java.major);
   const dependencies = (loader === "fabric" || loader === "quilt")
     ? await ensureModDependencies(modsDirLaunch, mc, java.major)
     : { installed: [], reactivated: [], disabledDependents: [], missing: [] };
+  devLog(`mods: quarentena=${JSON.stringify(quarantined)} dependencias=${JSON.stringify(dependencies)}`);
   try { applyOptionsProfile(instanceGameDir(cfg, instanceName), cfg.fpsPreset); } catch { /* non-fatal */ }
   const cmd = buildLaunchCommand(cfg, versionId, accountName, instanceName, serverAddress);
   const argv = [...cmd.jvmArgs, cmd.mainClass, ...cmd.gameArgs];
@@ -1312,6 +1422,7 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
       try { process.kill(prev.pid, 0); alive = true; } catch { /* morto */ }
       const ageMs = Date.now() - Number(prev.startedAt || 0);
       if (alive && (prev.windowSeen || ageMs < 20000)) { // 2.2.12: vivo sem janela ha >20s = pendurado invisivel, mata e arranca de novo
+        devLog(`ja esta a correr: pid=${prev.pid} janela=${!!prev.windowSeen} idade=${Math.round(ageMs / 1000)}s — nao arranco outra copia`);
         return { alreadyRunning: true, pid: prev.pid, versionId: prev.versionId,
           windowSeen: !!prev.windowSeen, logPath, hud, quarantined, dependencies };
       }
@@ -1328,7 +1439,12 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
       const child = spawn(java.path, a,
         { cwd: c.gameDir, detached: true, env: gameEnv(),
           stdio: ["ignore", fd, fd] });
+      devLog(`tentativa (${label}): Java pid=${child.pid} a vigiar janela ate ${Math.round(watchMs / 1000)}s...`);
       const watch = await watchLaunchUntilWindow(child, logPath, offset, watchMs);
+      devLog(`tentativa (${label}): janela=${watch.windowSeen}` +
+        (watch.marker ? ` marcador="${watch.marker}"` : "") +
+        ` saiu=${watch.exited} codigo=${watch.code ?? watch.signal ?? "-"} timeout=${watch.timedOut}` +
+        (watch.error ? ` erro=${watch.error}` : ""));
       if (!watch.exited) child.unref();
       return { child, watch, argv: a, gameDir: c.gameDir };
     } finally { try { closeSync(fd); } catch { /* ja fechado */ } }
@@ -1342,16 +1458,20 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
     // antes, pendurado vivo nunca tinha retry e ficava "nada").
     if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* ja morto */ } }
     fallback = "sem-turbo";
+    devLog("sem janela com flags Turbo: a tentar outra vez sem flags Turbo");
     r = await attempt({ ...cfg, performance: "balanced" }, "retry sem flags Turbo");
   }
   if ((r.watch.exited || r.watch.timedOut) && !r.watch.windowSeen) {
     if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* ja morto */ } }
+    devLog(`ERRO final: Minecraft nao abriu janela. Ultimas linhas game.log:\n${gameLogTail(logPath, 14, 900)}`);
     const why = r.watch.error || (r.watch.timedOut
       ? "sem janela no registo dentro do limite" : `codigo ${r.watch.code ?? r.watch.signal ?? "?"}`);
     throw new Error(
       `Minecraft fechou ao arrancar (${why}) e nao abriu janela. ` +
       `Ultimas linhas de game.log:\n${gameLogTail(logPath, 14, 900)}`);
   }
+  devLog(`Minecraft a correr: pid=${r.child.pid} janela=${r.watch.windowSeen}` +
+    (fallback ? ` fallback=${fallback}` : ""));
   try {
     writeFileSync(pidPath, JSON.stringify({ pid: r.child.pid,
       startedAt: Date.now(), windowSeen: r.watch.windowSeen, versionId }));
@@ -3328,6 +3448,8 @@ Uso:
   ca-launcher --install-app   instala/atualiza o Launcher no PC (sem admin); --uninstall-app [--apagar-dados]; --portable nao instala
   ca-launcher --check-update  procura versao nova no GitHub (JSON); --update-now descarrega/instala/relanca; --no-auto-update abre sem atualizar
   ca-launcher --install-ca-hud   HUD Cao_Atrevido para a versao selecionada
+  ca-launcher --dev-console      consola de dev JSON (dev.log + game.log + processo + mods)
+  ca-launcher --kill-game        para o Minecraft registado (pendurado invisivel)
   ca-launcher --host <v>      Fabric + e4mc oficial
   ca-launcher --help
 
@@ -3387,6 +3509,12 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
   if (argv.includes("--check")) { console.log(JSON.stringify(state(cfg), null, 2)); return; }
+  if (argv.includes("--dev-console")) {
+    console.log(JSON.stringify(devConsoleState(cfg), null, 2)); return;
+  }
+  if (argv.includes("--kill-game")) {
+    console.log(JSON.stringify(killGame(), null, 2)); return;
+  }
   if (argv.includes("--profiles")) { console.log(JSON.stringify(installedProfiles(cfg.gameDir), null, 2)); return; }
   if (argv.includes("--ca-mods")) { console.log(JSON.stringify(CA_MODS, null, 2)); return; }
   if (argv.includes("--list-versions")) {
@@ -3484,11 +3612,14 @@ export async function main(argv = process.argv.slice(2)) {
       optimization = { skipped: "perfil-modpack",
         note: "Perfil de modpack ativo: otimizacao automatica desligada para nao mexer nos mods do pack." };
     } else if (cfg.optimizeByDefault) {
+      devLog(`otimizacao por defeito para ${version} (preset ${cfg.fpsPreset})...`);
       try {
         optimization = await ensureOptimization(cfg, version);
+        devLog(`otimizacao pronta: perfil=${optimization.profileId}`);
         version = optimization.profileId;
         cfg.selectedVersion = version; saveConfig(cfg);
       } catch (e: any) {
+        devLog(`otimizacao falhou: ${e?.message ?? e} — arranca sem ela`);
         optimization = { error: String(e?.message ?? e),
           note: "Otimizacao falhou (rede?) — a arrancar sem ela desta vez." };
       }
