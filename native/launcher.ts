@@ -18,7 +18,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "2.2.10";
+export const VERSION = "2.2.11";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -1091,15 +1091,17 @@ export function caHudJarName(mc: string): string {
 }
 
 /**
- * HUD Cao_Atrevido OBRIGATORIO (2.2.5, pedido do Miguel: "por defeito em
- * todos, sem dar para desligar"). Garante o jar certo da versao, ATIVO, no
- * mods/ do perfil: reativa se estiver .disabled, remove jars HUD de outras
- * versoes, descarrega da Release se faltar e garante a Fabric API.
+ * HUD Cao_Atrevido OPCIONAL (2.2.11, pedido do Miguel: "Tira o
+ * obrigatorio" — suspeita de que o HUD impedia o Minecraft de abrir).
+ * Ja NAO entra sozinho ao jogar nem se reativa: so instala quando o
+ * utilizador pede (Mods / --install-ca-hud) e da para desligar em Mods.
+ * Esta funcao e esse caminho manual: garante o jar certo da versao no
+ * mods/ do perfil, remove jars HUD de outras versoes, descarrega da
+ * Release se faltar e garante a Fabric API.
  * So Fabric/Quilt carregam mods Fabric: vanilla/Forge/NeoForge nao podem
- * correr o HUD (skipped honesto). Falha de rede nao bloqueia o arranque:
- * devolve { ok:false, error } e o jogo abre na mesma.
+ * correr o HUD (skipped honesto).
  */
-export async function ensureCaHudMandatory(cfg: Config, opts: {
+export async function ensureCaHud(cfg: Config, opts: {
     mc: string; gameDir?: string; loader?: string;
     fetchFile?: (url: string, dest: string) => Promise<void>;
   }) {
@@ -1121,9 +1123,9 @@ export async function ensureCaHudMandatory(cfg: Config, opts: {
   try {
     let source = "ja-estava";
     if (existsSync(dest) && statSync(dest).size > 0) {
-      // jar certo ja ativo: fica (obrigatorio, nao se desliga)
+      // jar certo ja ativo: fica
     } else if (existsSync(`${dest}.disabled`)) {
-      renameSync(`${dest}.disabled`, dest); // reativa: sem desligar
+      renameSync(`${dest}.disabled`, dest); // reativa a pedido do utilizador
       source = "reativado";
     } else if (embeddedB64) {
       writeFileSync(dest, Buffer.from(embeddedB64, "base64"));
@@ -1150,11 +1152,11 @@ export async function ensureCaHudMandatory(cfg: Config, opts: {
         api = apiFile.filename;
       } catch (e: any) { api = `falhou: ${e?.message ?? e}`; }
     }
-    return { ok: true, mandatory: true, path: dest, file, mc, build: build.mc, source, api };
+    return { ok: true, mandatory: false, path: dest, file, mc, build: build.mc, source, api };
   } catch (e: any) {
-    return { ok: false, mandatory: true, mc, build: build.mc, file,
+    return { ok: false, mandatory: false, mc, build: build.mc, file,
       error: String(e?.message ?? e),
-      note: "HUD obrigatorio nao entrou desta vez (rede/Release?); o jogo abre na mesma e tenta outra vez no proximo arranque." };
+      note: "HUD opcional nao instalou desta vez (rede/Release?); tenta outra vez em Mods." };
   }
 }
 
@@ -1276,8 +1278,10 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
   const loader = inst?.loader ||
     (/fabric/i.test(versionId) ? "fabric" : /quilt/i.test(versionId) ? "quilt"
      : /neoforge/i.test(versionId) ? "neoforge" : /forge/i.test(versionId) ? "forge" : "vanilla");
-  const hud = await ensureCaHudMandatory(cfg,
-    { mc, gameDir: instanceGameDir(cfg, instanceName), loader });
+  // 2.2.11: HUD opcional — nao entra sozinho ao jogar (pedido do Miguel).
+  // Quem o quiser instala em Mods; quem o tiver pode desliga-lo em Mods.
+  const hud = { ok: false, mandatory: false, skipped: "opcional", mc,
+    note: "HUD Cao_Atrevido opcional: nao entra sozinho ao jogar." };
   const modsDirLaunch = join(instanceGameDir(cfg, instanceName), "mods");
   const quarantined = quarantineIncompatibleMods(modsDirLaunch, mc, java.major);
   const dependencies = (loader === "fabric" || loader === "quilt")
@@ -1366,9 +1370,7 @@ export function listMods(gameDir: string) {
 
 export function toggleMod(gameDir: string, file: string): void {
   const safe = file.split(/[\\/]/).pop()!;
-  // HUD Cao_Atrevido e obrigatorio (pedido do Miguel): nao da para desligar.
-  if (/^cao-atrevido-hud-.*\.jar$/.test(safe) || safe === "cao-atrevido-hud")
-    throw new Error("O HUD Cao_Atrevido e obrigatorio no C_A Launcher e nao da para desligar.");
+  // 2.2.11: HUD opcional, desliga-se como qualquer mod.
   const dir = join(gameDir, "mods");
   if (safe.endsWith(".jar.disabled")) renameSync(join(dir, safe), join(dir, safe.replace(/\.disabled$/, "")));
   else if (safe.endsWith(".jar")) renameSync(join(dir, safe), join(dir, `${safe}.disabled`));
@@ -1377,7 +1379,7 @@ export function toggleMod(gameDir: string, file: string): void {
 
 export const CA_MODS = [
   { id: "cao-atrevido-hud", name: "★ Cao_Atrevido Ecrã Inicial + HUD + Capa (mod in-game)", kind: "fabric-mod",
-    description: "Mod Fabric multi-versao OBRIGATORIO (1.20.1-1.21.11, 26.3 e 26.4/26.4.1, jar certo por versao, entra sozinho em todos os perfis Fabric/Quilt e nao da para desligar) Cao_Atrevido: ecrã inicial C_A com wallpaper rotativo (5 temas) dentro do jogo (F7 volta ao clássico), HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde, capa personalizada desenhada no separador Criar. Requer Fabric + Fabric API (FPS Boost instala)." },
+    description: "Mod Fabric multi-versao OPCIONAL (1.20.1-1.21.11, 26.3 e 26.4/26.4.1, jar certo por versao; instala so se pedires em Mods e da para desligar) Cao_Atrevido: ecrã inicial C_A com wallpaper rotativo (5 temas) dentro do jogo (F7 volta ao clássico), HUD FPS/coordenadas/bioma/CPS, keystrokes WASD+rato, zoom manter C, toggle sprint V, F6 mostra/esconde, capa personalizada desenhada no separador Criar. Requer Fabric + Fabric API (FPS Boost instala)." },
   { id: "cao-hud-datapack", name: "★ Cao_Atrevido Coordenadas (datapack)", kind: "datapack",
     description: "Datapack Cao_Atrevido sem mods: /function cao_hud:coords mostra XYZ, boas-vindas douradas. Para vanilla/servidores." },
   { id: "ca-starter", name: "★ C_A Starter Pack", kind: "datapack",
@@ -1454,11 +1456,11 @@ export function installCaMod(cfg: Config, id: string, world?: string): string {
   return dest;
 }
 
-/** HUD para a versao selecionada (obrigatorio: mesmo caminho do arranque). */
+/** HUD para a versao selecionada (opcional: so a pedido do utilizador). */
 export async function installCaHud(cfg: Config) {
   const mc = mcVersionOf(cfg.selectedVersion || "1.21.4");
   const inst = cfg.instances.find((i) => i.name === cfg.activeInstance);
-  const r = await ensureCaHudMandatory(cfg, { mc, loader: inst?.loader || "fabric" });
+  const r = await ensureCaHud(cfg, { mc, loader: inst?.loader || "fabric" });
   if (!r.ok) throw new Error(r.note ?? r.error ??
     `Sem jar HUD para Minecraft ${mc} (builds: ${CA_HUD_BUILDS.map((b) => b.mc).join(", ")}).`);
   return r;
