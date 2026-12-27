@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("2.2.9");
+  expect(VERSION).toBe("2.2.10");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("2.2.9");
+  expect(VERSION).toBe("2.2.10");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("2.2.9");
+  expect(VERSION).toBe("2.2.10");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("2.2.9");
+  expect(VERSION).toBe("2.2.10");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -866,4 +866,48 @@ test("2.2.9 versao da janela nunca diverge do motor", () => {
   expect(guiFallback).toBe(VERSION);
   const pkg = JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"), "utf8"));
   expect(pkg.version).toBe(VERSION);
+});
+
+import { watchLaunchUntilWindow, gameLogWindowMarker, gameEnv } from "./launcher.ts";
+import { appendFileSync } from "node:fs";
+
+test("2.2.10 vigia ate a janela existir, morte tardia nao passa em silencio", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ca-watch-"));
+  const logPath = join(dir, "game.log");
+  writeFileSync(logPath, "arranque antigo\nBackend library: LWJGL version 3\n");
+  const offset = readFileSync(logPath).length;
+  // marcador antigo (antes do offset) nao conta
+  expect(gameLogWindowMarker(logPath, offset)).toBe("");
+  // processo vivo que escreve o marcador tarde: janela detetada
+  const slowScript = join(dir, "slow.mjs");
+  writeFileSync(slowScript,
+    `import { appendFileSync } from "node:fs";` +
+    `setTimeout(() => appendFileSync(${JSON.stringify(logPath)}, ` +
+    `"[main/INFO]: Backend library: LWJGL version 3.3\\n"), 400);` +
+    `setTimeout(() => {}, 30000);`);
+  const slow = spawn228(process.execPath, [slowScript],
+    { stdio: ["ignore", "pipe", "pipe"] });
+  const w1 = await watchLaunchUntilWindow(slow, logPath, offset, 10000);
+  expect(w1.windowSeen).toBe(true);
+  expect(w1.exited).toBe(false);
+  slow.kill();
+  // processo que morre tarde (>graca antiga) sem janela: erro, nao silencio
+  const late = spawn228(process.execPath,
+    ["-e", "setTimeout(() => { console.error('crash mod tardio'); process.exit(1); }, 600);"],
+    { stdio: ["ignore", "pipe", "pipe"] });
+  const w2 = await watchLaunchUntilWindow(late, logPath, offset + 99999, 10000);
+  expect(w2.exited).toBe(true);
+  expect(w2.windowSeen).toBe(false);
+  // vivo sem marcador ate ao limite: timedOut (aviso na janela, nao ✓ cego)
+  const hung = spawn228(process.execPath,
+    ["-e", "setTimeout(() => {}, 30000);"],
+    { stdio: ["ignore", "pipe", "pipe"] });
+  const w3 = await watchLaunchUntilWindow(hung, logPath, offset + 99999, 500);
+  expect(w3.timedOut).toBe(true);
+  expect(w3.windowSeen).toBe(false);
+  hung.kill();
+  // DISPLAY perdido no Linux recupera :0 se o socket X existir
+  const env = gameEnv({ PATH: "/usr/bin" }, "linux");
+  if (existsSync("/tmp/.X11-unix/X0")) expect(env.DISPLAY).toBe(":0");
+  expect(gameEnv({ DISPLAY: ":1" }, "linux").DISPLAY).toBe(":1");
 });

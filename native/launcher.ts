@@ -6,7 +6,7 @@
 // Java is still required to run Minecraft itself (the game is a Java program).
 // @ts-nocheck
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, statSync, createWriteStream, chmodSync, rmSync, symlinkSync, copyFileSync, lstatSync, openSync, closeSync, writeSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, statSync, createWriteStream, chmodSync, rmSync, symlinkSync, copyFileSync, lstatSync, openSync, closeSync, writeSync, readSync } from "node:fs";
 import { homedir, platform as osPlatform, arch as osArch, totalmem } from "node:os";
 import { join, dirname, delimiter, basename } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -18,7 +18,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "2.2.9";
+export const VERSION = "2.2.10";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -1181,6 +1181,84 @@ export function watchLaunchProcess(child: any, graceMs = 6000):
   });
 }
 
+/** 2.2.10: marcadores no game.log de que a JANELA do jogo ja existe.
+ * A graca fixa de 6s da 2.2.8 nao chegava num PC lento: o Fabric pode
+ * demorar >6s a carregar mods e morrer depois, outra vez em silencio
+ * (Miguel no C_A OS: "diz que sim mas nao [abre]", sem caixa de erro).
+ * Agora vigiamos ate aparecer um destes marcadores, o processo morrer,
+ * ou passar o limite (120s). "Backend library: LWJGL" e escrito logo
+ * apos a janela ser criada; os outros sao rede de seguranca. */
+export const WINDOW_MARKERS = [
+  "Backend library: LWJGL",
+  "OpenGL Vendor",
+  "Reloading ResourceManager",
+  "Sound engine started",
+  "Setting user:",
+  "Incompatible mods found",
+  "A mod crashed",
+];
+
+export function gameLogWindowMarker(logPath: string, fromOffset = 0): string {
+  try {
+    const size = statSync(logPath).size;
+    if (size <= fromOffset) return "";
+    const fd = openSync(logPath, "r");
+    try {
+      const len = Math.min(size - fromOffset, 512 * 1024);
+      const buf = Buffer.alloc(len);
+      readSync(fd, buf, 0, len, fromOffset);
+      const text = buf.toString("utf8");
+      return WINDOW_MARKERS.find((m) => text.includes(m)) ?? "";
+    } finally { try { closeSync(fd); } catch { /* ja fechado */ } }
+  } catch { return ""; }
+}
+
+export function watchLaunchUntilWindow(child: any, logPath: string,
+    fromOffset = 0, timeoutMs = 120000):
+    Promise<{ exited: boolean; code: number | null; signal: string | null;
+              error: string; windowSeen: boolean; marker: string; timedOut: boolean }> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (r: any) => {
+      if (done) return; done = true;
+      clearInterval(poll); clearTimeout(t);
+      resolve({ windowSeen: false, marker: "", timedOut: false, ...r });
+    };
+    const check = () => {
+      const marker = gameLogWindowMarker(logPath, fromOffset);
+      if (marker) finish({ exited: false, code: null, signal: null, error: "",
+        windowSeen: true, marker });
+    };
+    const poll = setInterval(check, 250);
+    const t = setTimeout(() => {
+      check();
+      finish({ exited: false, code: null, signal: null, error: "", timedOut: true });
+    }, Math.max(0, timeoutMs));
+    child.once("error", (e: any) =>
+      finish({ exited: true, code: null, signal: null, error: String(e?.message ?? e) }));
+    child.once("exit", (code: number | null, signal: string | null) => {
+      // pode ter escrito o marcador e fechado logo a seguir: janela houve
+      const marker = gameLogWindowMarker(logPath, fromOffset);
+      finish({ exited: true, code, signal, error: "",
+        windowSeen: !!marker, marker });
+    });
+    check();
+  });
+}
+
+/** Ambiente do jogo: no C_A OS/Linux, se o DISPLAY se perdeu pelo caminho
+ * (dock -> cao-launcher -> motor -> Java), o GLFW morre sem janela.
+ * Recupera :0 quando o socket X existe. */
+export function gameEnv(env: any = process.env, platform = process.platform): any {
+  const out = { ...env };
+  if (platform === "linux") {
+    if (!out.DISPLAY && existsSync("/tmp/.X11-unix/X0")) out.DISPLAY = ":0";
+    const xauth = join(homedir(), ".Xauthority");
+    if (!out.XAUTHORITY && existsSync(xauth)) out.XAUTHORITY = xauth;
+  }
+  return out;
+}
+
 export function gameLogTail(logPath: string, maxLines = 8, maxChars = 450): string {
   try {
     const lines = readFileSync(logPath, "utf8").trimEnd().split(/\r?\n/)
@@ -1212,35 +1290,66 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
   mkdirSync(configDir(), { recursive: true });
   mkdirSync(cmd.gameDir, { recursive: true });
   const logPath = join(configDir(), "game.log");
-  const graceMs = Math.max(0, Number(process.env.CA_LAUNCH_GRACE_MS ?? 6000) || 0);
+  const pidPath = join(configDir(), "game.pid.json");
+  // 2.2.10: vigiar ate a janela existir (marcador no log), nao so 6s.
+  const watchMs = Math.max(0, Number(
+    process.env.CA_LAUNCH_WATCH_MS ?? process.env.CA_LAUNCH_GRACE_MS ?? 120000) || 0);
+  // Instancia unica: clicar JOGAR outra vez com o jogo vivo (mas atras da
+  // janela/dock) empilhava Javas invisiveis. Vivo com janela = avisar.
+  // Vivo ha muito sem janela = pendurado invisivel: matar e arrancar de novo.
+  try {
+    const prev = JSON.parse(readFileSync(pidPath, "utf8"));
+    if (prev?.pid && prev.pid !== process.pid) {
+      let alive = false;
+      try { process.kill(prev.pid, 0); alive = true; } catch { /* morto */ }
+      const ageMs = Date.now() - Number(prev.startedAt || 0);
+      if (alive && (prev.windowSeen || ageMs < watchMs + 30000)) {
+        return { alreadyRunning: true, pid: prev.pid, versionId: prev.versionId,
+          windowSeen: !!prev.windowSeen, logPath, hud, quarantined, dependencies };
+      }
+      if (alive) { try { process.kill(prev.pid, "SIGTERM"); } catch { /* ja morto */ } }
+    }
+  } catch { /* sem pidfile: primeiro arranque */ }
   const attempt = async (attemptCfg: Config, label: string) => {
     const c = buildLaunchCommand(attemptCfg, versionId, accountName, instanceName, serverAddress);
     const a = [...c.jvmArgs, c.mainClass, ...c.gameArgs];
     const fd = openSync(logPath, "a");
     try {
       writeSync(fd, `\n=== C_A Launcher ${VERSION} · ${versionId} · ${accountName} · ${label} · ${new Date().toISOString()} ===\n`);
+      const offset = statSync(logPath).size;
       const child = spawn(java.path, a,
-        { cwd: c.gameDir, detached: true, stdio: ["ignore", fd, fd] });
-      const watch = await watchLaunchProcess(child, graceMs);
+        { cwd: c.gameDir, detached: true, env: gameEnv(),
+          stdio: ["ignore", fd, fd] });
+      const watch = await watchLaunchUntilWindow(child, logPath, offset, watchMs);
       if (!watch.exited) child.unref();
       return { child, watch, argv: a, gameDir: c.gameDir };
     } finally { try { closeSync(fd); } catch { /* ja fechado */ } }
   };
   let r = await attempt(cfg, `performance=${cfg.performance}`);
   let fallback = "";
-  if (r.watch.exited && (cfg.performance === "turbo" || cfg.performance === "performance")) {
-    // Morreu logo: pode ser flag JVM Turbo neste PC/Java. Tenta seguro.
+  if (r.watch.exited && !r.watch.windowSeen &&
+      (cfg.performance === "turbo" || cfg.performance === "performance")) {
+    // Morreu antes da janela: pode ser flag JVM Turbo neste PC/Java.
     fallback = "sem-turbo";
     r = await attempt({ ...cfg, performance: "balanced" }, "retry sem flags Turbo");
   }
-  if (r.watch.exited) {
+  if (r.watch.exited && !r.watch.windowSeen) {
     const why = r.watch.error || `codigo ${r.watch.code ?? r.watch.signal ?? "?"}`;
     throw new Error(
-      `Minecraft fechou logo ao arrancar (${why}) e nao abriu janela. ` +
-      `Ultimas linhas de game.log:\n${gameLogTail(logPath)}`);
+      `Minecraft fechou ao arrancar (${why}) e nao abriu janela. ` +
+      `Ultimas linhas de game.log:\n${gameLogTail(logPath, 14, 900)}`);
   }
+  try {
+    writeFileSync(pidPath, JSON.stringify({ pid: r.child.pid,
+      startedAt: Date.now(), windowSeen: r.watch.windowSeen, versionId }));
+  } catch { /* pidfile e so ajuda, nunca bloqueia jogar */ }
   return { java: java.path, javaVersion: java.version, hud, quarantined, dependencies,
     argv: r.argv, gameDir: r.gameDir, pid: r.child.pid, logPath,
+    windowSeen: r.watch.windowSeen,
+    ...(r.watch.timedOut && !r.watch.windowSeen ? { warning:
+      "O Minecraft esta a correr mas a janela ainda nao apareceu no registo. " +
+      "Espera um pouco e ve a dock / Alt+Tab; se nao aparecer, fecha-o e " +
+      "carrega JOGAR outra vez." } : {}),
     ...(fallback ? { fallback } : {}) };
 }
 

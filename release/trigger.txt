@@ -1,1 +1,1 @@
-release 2.2.9 janela mostra versao verdadeira do motor fim do 2.2.6 preso nas definicoes 2026-12-27
+release 2.2.10 minecraft sem janela nem erro vigia ate janela existir instancia unica display 2026-12-27

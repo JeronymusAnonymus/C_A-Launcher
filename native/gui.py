@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 # A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
 # launcher.ts ao abrir a janela): nunca mais fica presa numa versao
 # antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
-VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "2.2.9"
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "2.2.10"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -531,7 +531,17 @@ class LauncherApp(tk.Tk):
         if join:
             args += ["--join", join]
         def done(result):
+            if isinstance(result, dict) and result.get("alreadyRunning"):
+                self.status.set("Minecraft já está a correr")
+                messagebox.showinfo(
+                    "C_A Launcher",
+                    "O Minecraft já está a correr — vê a dock ou carrega "
+                    "Alt+Tab para trazer a janela para a frente. Não "
+                    "arranquei outra cópia.")
+                return
             self.status.set("Minecraft a arrancar ✓")
+            if isinstance(result, dict) and result.get("warning"):
+                messagebox.showinfo("C_A Launcher", str(result["warning"]))
             if isinstance(result, dict) and result.get("fallback"):
                 messagebox.showinfo(
                     "C_A Launcher",
