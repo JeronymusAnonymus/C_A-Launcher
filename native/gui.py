@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 # A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
 # launcher.ts ao abrir a janela): nunca mais fica presa numa versao
 # antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
-VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.9"
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.10"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -208,7 +208,8 @@ STRINGS = {
   "mc_already_msg": "O Minecraft já está a correr — vê a dock ou carrega Alt+Tab para trazer a janela para a frente. Não arranquei outra cópia.",
   "mc_starting": "Minecraft a arrancar ✓",
   "turbo_fallback": "O Minecraft fechou com as flags Turbo neste PC, por isso arrancou outra vez sem elas.",
-  "starting_mc": "A arrancar Minecraft", "server_label": "Servidor",
+  "fixing_mods": "A ajustar mods automaticamente…",
+   "starting_mc": "A arrancar Minecraft", "server_label": "Servidor",
   "state_label": "Estado", "players": "online · {n} jogadores",
   "mod_label": "Mod", "ca_mods_label": "Mods C_A",
   "pick_version": "Escolhe uma versão primeiro.",
@@ -338,7 +339,8 @@ STRINGS = {
   "mc_already_msg": "Minecraft is already running — check the dock or press Alt+Tab to bring its window to the front. I did not start another copy.",
   "mc_starting": "Minecraft starting ✓",
   "turbo_fallback": "Minecraft closed with the Turbo flags on this PC, so it started again without them.",
-  "starting_mc": "Starting Minecraft", "server_label": "Server",
+  "fixing_mods": "Fixing mods automatically…",
+   "starting_mc": "Starting Minecraft", "server_label": "Server",
   "state_label": "Status", "players": "online · {n} players",
   "mod_label": "Mod", "ca_mods_label": "C_A Mods",
   "pick_version": "Choose a version first.",
@@ -1354,7 +1356,7 @@ class LauncherApp(tk.Tk):
                     "C_A Launcher",
                     tr("mc_already_msg"))
                 return
-            self.status.set(tr("mc_starting"))
+            self.status.set(tr("fixing_mods") if isinstance(result, dict) and result.get("autoFixedMods") else tr("mc_starting"))
             self.refresh_dev_console()
             if isinstance(result, dict) and result.get("warning"):
                 messagebox.showinfo("C_A Launcher", str(result["warning"]))

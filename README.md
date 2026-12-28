@@ -2,7 +2,7 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (3.0.9), sem HTML, Liquid Glass transparente**: janela própria de desktop
+**Aplicação nativa normal (3.0.10), sem HTML, Liquid Glass transparente**: janela própria de desktop
 (Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
 Perfis / Versões / Servidores / Mods / Definições / Consola dev / Datapacks, botão **JOGAR**) — não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
@@ -12,14 +12,21 @@ Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; 
 
 ## ⬇️ Descarregar
 
-- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.9/C_A-Launcher-windows-x64.exe
-- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.9/C_A-Launcher-linux-x64
-- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.9/C_A-Launcher-macos-arm64
-- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.9/C_A-Launcher-macos-x64
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.10/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.10/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.10/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.10/C_A-Launcher-macos-x64
 - Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
 
 No Windows não é preciso instalar Python: o Python+Tkinter vai embutido dentro do .exe e é extraído só para a pasta do Launcher na primeira abertura (não instala nada no sistema, não descarrega nada). Binários sem assinatura: o SmartScreen pode
 avisar — "Mais informações" → "Executar mesmo assim".
+
+**3.0.10 — Hub C_A + auto-resolver mods** ★🔧: no menu principal do
+Minecraft, botão **Hub C_A** abre uma praça com portais para os servidores
+guardados no Launcher (HUD 1.7.0). E se um mod rebentar o arranque
+("Incompatible mods found"), o Launcher já não te mostra esse erro:
+deteta, desativa sozinho o mod culpado (reversível em Mods, nunca apaga)
+e relança o jogo. Só se não conseguir resolver é que o erro aparece.
 
 **3.0.9 — English / Português (PT/EN)** 🌐: a janela fala **português
 por defeito** e tem **inglês completo** — seletor **Idioma / Language**

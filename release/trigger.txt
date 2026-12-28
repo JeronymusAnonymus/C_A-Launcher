@@ -1,1 +1,1 @@
-release 3.0.9 English PT/EN language toggle default Portuguese full English UI 2026-12-28
+release 3.0.10 Hub C_A portals + auto-resolver mods 2026-12-28

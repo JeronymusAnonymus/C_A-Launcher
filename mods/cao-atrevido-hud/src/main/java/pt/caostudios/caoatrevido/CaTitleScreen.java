@@ -45,19 +45,22 @@ public class CaTitleScreen extends Screen {
         addDrawableChild(ButtonWidget.builder(Text.translatable("menu.singleplayer"),
             b -> this.client.setScreen(new SelectWorldScreen(this)))
             .dimensions(x, y, bw, 24).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("★ Hub C_A — portais"),
+            b -> this.client.setScreen(new CaHubScreen(this)))
+            .dimensions(x, y + 30, bw, 24).build());
         addDrawableChild(ButtonWidget.builder(Text.translatable("menu.multiplayer"),
             b -> this.client.setScreen(new MultiplayerScreen(this)))
-            .dimensions(x, y + 30, bw, 24).build());
+            .dimensions(x, y + 60, bw, 24).build());
         addDrawableChild(ButtonWidget.builder(Text.translatable("menu.online"),
             b -> this.client.setScreen(new RealmsMainScreen(this)))
-            .dimensions(x, y + 60, bw, 24).build());
+            .dimensions(x, y + 90, bw, 24).build());
         int half = (bw - 6) / 2;
         addDrawableChild(ButtonWidget.builder(Text.translatable("menu.options"),
             b -> this.client.setScreen(new OptionsScreen(this, this.client.options)))
-            .dimensions(x, y + 90, half, 22).build());
+            .dimensions(x, y + 120, half, 22).build());
         addDrawableChild(ButtonWidget.builder(Text.translatable("menu.quit"),
             b -> this.client.scheduleStop())
-            .dimensions(x + half + 6, y + 90, half, 22).build());
+            .dimensions(x + half + 6, y + 120, half, 22).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Ecrã clássico (F7)"),
             b -> CaoAtrevidoHud.openClassicTitle(this.client))
             .dimensions(10, this.height - 32, 132, 22).build());

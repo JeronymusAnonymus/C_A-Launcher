@@ -20,7 +20,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.0.9";
+export const VERSION = "3.0.10";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -1061,7 +1061,9 @@ export function quarantineIncompatibleMods(modsDir: string, mcVersion: string, j
     if (!isJar && !isOff) continue;
     const modJson = readFabricModJson(join(modsDir, file));
     if (!modJson) continue; // sem fabric.mod.json legivel: nao mexer
-    const ok = modJarCompatible(join(modsDir, file), modJson, mcVersion, javaMajor);
+    const autoOff = readAutoDisabled(modsDir)
+      .some((r: any) => r.file === file.replace(/\.disabled$/, "") && r.mc === mcVersion);
+    const ok = !autoOff && modJarCompatible(join(modsDir, file), modJson, mcVersion, javaMajor);
     try {
       if (isJar && !ok) { renameSync(join(modsDir, file), join(modsDir, `${file}.disabled`)); disabled.push(file); }
       else if (isOff && ok && !(modJson.id && activeIds.has(String(modJson.id)))) { renameSync(join(modsDir, file), join(modsDir, file.replace(/\.disabled$/, ""))); enabled.push(file); if (modJson.id) activeIds.add(String(modJson.id)); }
@@ -1214,7 +1216,7 @@ export async function ensureModDependencies(modsDir: string, mcVersion: string,
 
 // HUD Cao_Atrevido multi-versao: um jar por versao do Minecraft, compilado
 // pela matrix do workflow (mods/cao-atrevido-hud/hud-matrix-workflow.txt) e
-// publicado na Release hud-v1.6.0. Os jars 26.3/26.4 vao embutidos no
+// publicado na Release hud-v1.7.0. Os jars 26.3/26.4 vao embutidos no
 // Launcher (3.0.8, HUD 1.6: comando /stopandexit desliga o servidor e
 // fecha o Minecraft; 1.5: F8 modo, F9 copiar XYZ, bussola, velocidade,
 // relogio+dimensao, sessao, durabilidade, CPS LMB/RMB, keystrokes com
@@ -1222,9 +1224,9 @@ export async function ensureModDependencies(modsDir: string, mcVersion: string,
 // com fallback para hud-v1.4.0 enquanto o workflow 1.6.0 nao for colado
 // (a matrix antiga recompila os jars 1.4.0 ja com as cenas novas).
 // Sem build para a versao, o datapack HUD funciona em qualquer versao.
-export const CA_HUD_VERSION = "1.6.0";
+export const CA_HUD_VERSION = "1.7.0";
 export const CA_HUD_RELEASE =
-  "https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/hud-v1.6.0";
+  "https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/hud-v1.7.0";
 export const CA_HUD_RELEASE_FALLBACK =
   "https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/hud-v1.4.0";
 export const CA_HUD_BUILDS = [
@@ -1378,8 +1380,6 @@ export const WINDOW_MARKERS = [
   "Reloading ResourceManager",
   "Sound engine started",
   "Setting user:",
-  "Incompatible mods found",
-  "A mod crashed",
 ];
 
 export function gameLogWindowMarker(logPath: string, fromOffset = 0): string {
@@ -1397,18 +1397,120 @@ export function gameLogWindowMarker(logPath: string, fromOffset = 0): string {
   } catch { return ""; }
 }
 
+
+/** 3.0.10 auto-resolver mods: erro de mods NAO e janela/sucesso.
+ * Antes "Incompatible mods found"/"A mod crashed" contavam como janela
+ * vista e o erro do Fabric ficava a frente do utilizador. Agora sao
+ * falha resolvivel: mata esse arranque, desativa o culpado (reversivel)
+ * e relanca sozinho, sem modal. So se nao resolver e que o erro aparece. */
+export const MOD_ERROR_MARKERS = [
+  "Incompatible mods found", "A mod crashed",
+  "Mod resolution failed", "Mixin apply failed",
+  "Failed to load mods", "Errors were encountered while loading mods",
+];
+export function modErrorMarkerInText(text: string): string {
+  return MOD_ERROR_MARKERS.find((m) => text.includes(m)) ?? "";
+}
+export function gameLogSegment(logPath: string, fromOffset = 0): string {
+  try {
+    const size = statSync(logPath).size;
+    if (size <= fromOffset) return "";
+    const fd = openSync(logPath, "r");
+    try {
+      const len = Math.min(size - fromOffset, 1024 * 1024);
+      const buf = Buffer.alloc(len);
+      readSync(fd, buf, 0, len, fromOffset);
+      return buf.toString("utf8");
+    } finally { try { closeSync(fd); } catch { /* fechado */ } }
+  } catch { return ""; }
+}
+/** Ids culpados nomeados no log/crash. Ignora ids do sistema. */
+export function parseModErrorCulprits(text: string): string[] {
+  const out = new Set<string>();
+  const ignore = new Set(["minecraft","java","fabricloader","fabric","fabric-api","quilt_loader"]);
+  const add = (id: any) => { const s=String(id??"").trim().toLowerCase();
+    if (/^[a-z0-9_.-]+$/.test(s) && !ignore.has(s)) out.add(s); };
+  for (const m of text.matchAll(/Mod '[^']+' \(([a-z0-9_.-]+)\)/gi)) add(m[1]);
+  for (const m of text.matchAll(/Suspected Mods?:\s*([^\n]+)/gi))
+    for (const part of m[1].split(/[,\s]+/)) add(part.replace(/\(.*$/,""));
+  for (const m of text.matchAll(/mod id[:\s']+([a-z0-9_.-]+)/gi)) add(m[1]);
+  for (const m of text.matchAll(/Mixin apply failed[^\n]*?\[([a-z0-9_.-]+)\]/gi)) add(m[1]);
+  // "X requires Y" / "X conflicts with Y": culpado e X (quem pede/conflita)
+  for (const m of text.matchAll(/^\s*-?\s*([a-z0-9_.-]+)\s+(?:requires|conflicts with|breaks)\s+/gim)) add(m[1]);
+  return [...out];
+}
+export function autoDisabledPath(modsDir: string) {
+  return join(modsDir, ".ca-auto-disabled.json");
+}
+export function readAutoDisabled(modsDir: string): any[] {
+  try { const v = JSON.parse(readFileSync(autoDisabledPath(modsDir), "utf8"));
+    return Array.isArray(v) ? v : []; } catch { return []; }
+}
+function recordAutoDisabled(modsDir: string, mc: string, files: string[], ids: string[]) {
+  try {
+    const cur = readAutoDisabled(modsDir);
+    for (const file of files) cur.push({ file, mc, ids, at: new Date().toISOString() });
+    writeFileSync(autoDisabledPath(modsDir), JSON.stringify(cur, null, 2));
+  } catch { /* registo nunca bloqueia */ }
+}
+/** Desativa jars que fornecem ids + quem depende deles. Reversivel. */
+export function disableModsByIds(modsDir: string, ids: string[], mc = ""): string[] {
+  if (!existsSync(modsDir) || !ids.length) return [];
+  const wanted = new Set(ids.map((i) => i.toLowerCase()));
+  const disabled: string[] = [];
+  for (let round = 0; round < 4; round++) {
+    let changed = false;
+    for (const file of readdirSync(modsDir)) {
+      if (!file.endsWith(".jar")) continue;
+      const json = readFabricModJson(join(modsDir, file));
+      const provides = [...providedModIds(join(modsDir, file)).keys()];
+      const depends = Object.keys(json?.depends ?? {});
+      if (!provides.some((i) => wanted.has(i.toLowerCase())) &&
+          !depends.some((i) => wanted.has(i.toLowerCase()))) continue;
+      try {
+        renameSync(join(modsDir, file), join(modsDir, file + ".disabled"));
+        disabled.push(file); changed = true;
+        for (const i of provides) wanted.add(i.toLowerCase());
+      } catch { /* em uso */ }
+    }
+    if (!changed) break;
+  }
+  if (disabled.length) recordAutoDisabled(modsDir, mc, disabled, ids);
+  return disabled;
+}
+/** Sem culpado nomeado: desativa metade dos nao-essenciais (bissecao). */
+export function disableHalfMods(modsDir: string, mc = ""): string[] {
+  if (!existsSync(modsDir)) return [];
+  const essential = new Set(["fabric-api","fabric","cao-atrevido-hud"]);
+  const candidates = readdirSync(modsDir).filter((f) => f.endsWith(".jar"))
+    .filter((f) => { const j = readFabricModJson(join(modsDir, f));
+      return j?.id && !essential.has(String(j.id)); }).sort();
+  if (!candidates.length) return [];
+  const half = candidates.slice(0, Math.max(1, Math.ceil(candidates.length / 2)));
+  const disabled: string[] = [];
+  for (const file of half) try {
+    renameSync(join(modsDir, file), join(modsDir, file + ".disabled"));
+    disabled.push(file);
+  } catch { /* em uso */ }
+  if (disabled.length) recordAutoDisabled(modsDir, mc, disabled, ["(bissecao)"]);
+  return disabled;
+}
+
 export function watchLaunchUntilWindow(child: any, logPath: string,
     fromOffset = 0, timeoutMs = 120000):
     Promise<{ exited: boolean; code: number | null; signal: string | null;
-              error: string; windowSeen: boolean; marker: string; timedOut: boolean }> {
+              error: string; windowSeen: boolean; marker: string; timedOut: boolean; modError: string }> {
   return new Promise((resolve) => {
     let done = false;
     const finish = (r: any) => {
       if (done) return; done = true;
       clearInterval(poll); clearTimeout(t);
-      resolve({ windowSeen: false, marker: "", timedOut: false, ...r });
+      resolve({ windowSeen: false, marker: "", timedOut: false, modError: "", ...r });
     };
     const check = () => {
+      const modError = modErrorMarkerInText(gameLogSegment(logPath, fromOffset));
+      if (modError) { finish({ exited: false, code: null, signal: null, error: "",
+        windowSeen: false, marker: "", modError }); return; }
       const marker = gameLogWindowMarker(logPath, fromOffset);
       if (marker) finish({ exited: false, code: null, signal: null, error: "",
         windowSeen: true, marker });
@@ -1422,9 +1524,10 @@ export function watchLaunchUntilWindow(child: any, logPath: string,
       finish({ exited: true, code: null, signal: null, error: String(e?.message ?? e) }));
     child.once("exit", (code: number | null, signal: string | null) => {
       // pode ter escrito o marcador e fechado logo a seguir: janela houve
-      const marker = gameLogWindowMarker(logPath, fromOffset);
+      const modError = modErrorMarkerInText(gameLogSegment(logPath, fromOffset));
+      const marker = modError ? "" : gameLogWindowMarker(logPath, fromOffset);
       finish({ exited: true, code, signal, error: "",
-        windowSeen: !!marker, marker });
+        windowSeen: !!marker, marker, modError });
     });
     check();
   });
@@ -1621,11 +1724,32 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
         ` saiu=${watch.exited} codigo=${watch.code ?? watch.signal ?? "-"} timeout=${watch.timedOut}` +
         (watch.error ? ` erro=${watch.error}` : ""));
       if (!watch.exited) child.unref();
-      return { child, watch, argv: a, gameDir: c.gameDir };
+      return { child, watch, argv: a, gameDir: c.gameDir, offset };
     } finally { try { closeSync(fd); } catch { /* ja fechado */ } }
   };
   let r = await attempt(cfg, `performance=${cfg.performance}`);
   let fallback = "";
+  const autoFixedMods: string[] = [];
+  // 3.0.10: erro de mods resolve-se sozinho, sem mostrar erro.
+  for (let round = 0; round < 6 && r.watch.modError; round++) {
+    if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* morto */ } }
+    const segment = gameLogSegment(logPath, r.offset);
+    const culprits = parseModErrorCulprits(segment);
+    let disabled = culprits.length
+      ? disableModsByIds(modsDirLaunch, culprits, mc)
+      : disableHalfMods(modsDirLaunch, mc);
+    devLog(`auto-resolver mods: erro="${r.watch.modError}" culpados=${JSON.stringify(culprits)} desativados=${JSON.stringify(disabled)}`);
+    if (!disabled.length) break;
+    autoFixedMods.push(...disabled);
+    r = await attempt(cfg, `auto-resolver mods ${round + 1}`);
+  }
+  if (r.watch.modError) {
+    if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* morto */ } }
+    devLog(`ERRO mods nao resolvido apos auto-resolver. Ultimas linhas:\n${gameLogTail(logPath, 14, 900)}`);
+    throw new Error(`Minecraft nao abriu por erro de mods (${r.watch.modError}) ` +
+      `mesmo depois de desativar automaticamente ${autoFixedMods.join(", ") || "nenhum"}. ` +
+      `Ultimas linhas de game.log:\n${gameLogTail(logPath, 14, 900)}`);
+  }
   if (!r.watch.windowSeen && (r.watch.exited || r.watch.timedOut) &&
       (cfg.performance === "turbo" || cfg.performance === "performance")) {
     // Morreu OU ficou pendurado sem janela: pode ser flag JVM Turbo
@@ -1651,7 +1775,7 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
     writeFileSync(pidPath, JSON.stringify({ pid: r.child.pid,
       startedAt: Date.now(), windowSeen: r.watch.windowSeen, versionId }));
   } catch { /* pidfile e so ajuda, nunca bloqueia jogar */ }
-  return { java: java.path, javaVersion: java.version, hud, quarantined, dependencies,
+  return { java: java.path, javaVersion: java.version, hud, quarantined, dependencies, autoFixedMods,
     argv: r.argv, gameDir: r.gameDir, pid: r.child.pid, logPath,
     windowSeen: r.watch.windowSeen,
     ...(r.watch.timedOut && !r.watch.windowSeen ? { warning:

@@ -48,19 +48,22 @@ public class CaTitleScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable("menu.singleplayer"),
             b -> this.minecraft.gui.setScreen(new SelectWorldScreen(this)))
             .bounds(x, y, bw, 24).build());
+        addRenderableWidget(Button.builder(Component.literal("★ Hub C_A — portais"),
+            b -> this.minecraft.gui.setScreen(new CaHubScreen(this)))
+            .bounds(x, y + 30, bw, 24).build());
         addRenderableWidget(Button.builder(Component.translatable("menu.multiplayer"),
             b -> this.minecraft.gui.setScreen(new JoinMultiplayerScreen(this)))
-            .bounds(x, y + 30, bw, 24).build());
+            .bounds(x, y + 60, bw, 24).build());
         addRenderableWidget(Button.builder(Component.translatable("menu.online"),
             b -> this.minecraft.gui.setScreen(new RealmsMainScreen(this)))
-            .bounds(x, y + 60, bw, 24).build());
+            .bounds(x, y + 90, bw, 24).build());
         int half = (bw - 6) / 2;
         addRenderableWidget(Button.builder(Component.translatable("menu.options"),
             b -> this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options)))
-            .bounds(x, y + 90, half, 22).build());
+            .bounds(x, y + 120, half, 22).build());
         addRenderableWidget(Button.builder(Component.translatable("menu.quit"),
             b -> this.minecraft.stop())
-            .bounds(x + half + 6, y + 90, half, 22).build());
+            .bounds(x + half + 6, y + 120, half, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Ecrã clássico (F7)"),
             b -> CaoAtrevidoHud.openClassicTitle(this.minecraft))
             .bounds(10, this.height - 32, 132, 22).build());
