@@ -20,7 +20,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.0.8";
+export const VERSION = "3.0.9";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -124,6 +124,7 @@ export interface Config {
   autoUpdate: boolean; // auto-update ao abrir (2.2.4)
   lastTab: string; // ultima aba aberta na janela (2.2.4)
   devConsoleOnPlay: boolean; // 3.0.0: abrir a consola dev ao carregar JOGAR
+  language: string; // 3.0.9: idioma da janela "pt" (defeito) | "en"
   caPoints: { total:number; counted:Record<string,number>; history:{id:string;points:number;origin:string;at:string}[] };
 }
 
@@ -156,6 +157,7 @@ export function defaultConfig(): Config {
     autoUpdate: true,
     lastTab: "inicio",
     devConsoleOnPlay: true,
+    language: "pt",
     caPoints: { total: 0, counted: {}, history: [] },
   };
 }
@@ -210,6 +212,7 @@ export function mergeConfig(raw: any): Config {
   cfg.glassOpacity = Math.min(1, Math.max(0.7, Number(cfg.glassOpacity) || d.glassOpacity));
   cfg.autoUpdate = cfg.autoUpdate !== false;
   cfg.devConsoleOnPlay = cfg.devConsoleOnPlay !== false; // 3.0.0
+  cfg.language = cfg.language === "en" ? "en" : "pt"; // 3.0.9
   const cp:any=cfg.caPoints; cfg.caPoints={total:Math.max(0,Number(cp?.total)||0),counted:(cp&&typeof cp.counted==="object"&&!Array.isArray(cp.counted))?Object.fromEntries(Object.entries(cp.counted).filter(([k,v])=>k.includes(":")&&Number(v)>0).map(([k,v])=>[k.slice(0,160),Number(v)])):{},history:Array.isArray(cp?.history)?cp.history.filter((h:any)=>h&&typeof h.id==="string").slice(-200):[]};
   if (!["inicio","perfis","versoes","servidores","mods","definicoes","consola","datapacks","pontos"].includes(cfg.lastTab))
     cfg.lastTab = "inicio";
@@ -1791,7 +1794,11 @@ export const DATAPACK_CATALOG = [
     description: "Totem dourado do Cao_Atrevido: segurar da Resistencia + " +
       "Regeneracao; se te salvar da morte, poder extra. Receita: totem no " +
       "centro, blocos de ouro nos cantos, netherite nos lados. " +
-      "Com cheats: /function ca_totem:give" },
+      "Com cheats: /function ca_totem:give",
+    descriptionEn: "Cao_Atrevido's golden totem: holding it gives " +
+      "Resistance + Regeneration; if it saves you from death, extra " +
+      "power. Recipe: totem in the centre, gold blocks in the corners, " +
+      "netherite on the sides. With cheats: /function ca_totem:give" },
 ] as const;
 export function datapackById(id: string) {
   const pack = DATAPACK_CATALOG.find((d) => d.id === id);
@@ -1869,12 +1876,12 @@ export function downloadDatapack(id: string,
 
 // ---------- Pontos C_A por advancements (3.0.7) ----------
 export const CA_UNLOCKS=[
- {points:100,name:"Tema Liquid Glass Dourado"},
- {points:250,name:"Capa C_A especial + título Explorador C_A"},
- {points:500,name:"Ecrãs de título extra do HUD + moldura keystrokes especial"},
- {points:1000,name:"Badge ★ no perfil + tema 1000 FPS"},
- {points:2000,name:"Datapack C_A antecipado + wallpaper C_A OS especial"},
- {points:5000,name:"Título Lenda C_A + capa lendária + Hall of Fame"}] as const;
+ {points:100,name:"Tema Liquid Glass Dourado",nameEn:"Golden Liquid Glass theme"},
+ {points:250,name:"Capa C_A especial + título Explorador C_A",nameEn:"Special C_A cape + C_A Explorer title"},
+ {points:500,name:"Ecrãs de título extra do HUD + moldura keystrokes especial",nameEn:"Extra HUD title screens + special keystrokes frame"},
+ {points:1000,name:"Badge ★ no perfil + tema 1000 FPS",nameEn:"★ badge on profile + 1000 FPS theme"},
+ {points:2000,name:"Datapack C_A antecipado + wallpaper C_A OS especial",nameEn:"Early C_A datapack + special C_A OS wallpaper"},
+ {points:5000,name:"Título Lenda C_A + capa lendária + Hall of Fame",nameEn:"C_A Legend title + legendary cape + Hall of Fame"}] as const;
 export function advancementPoints(id:string):{points:number;origin:string}{
  const ns=id.split(":")[0];
  if(ns==="cao_atrevido") return {points:15,origin:"HUD C_A"};
@@ -1903,7 +1910,8 @@ export function syncCaPoints(cfg:Config,opts:{gameDir?:string;save?:boolean}={})
  return {total,found:found.length,newAdvancements:fresh,newPoints:fresh.reduce((a,x)=>a+x.points,0),
   history:next.history.slice(-30).reverse(),unlocks,
   nextUnlock:unlocks.find(u=>!u.unlocked)??null,gameDir,
-  note:"Conta advancements dos mundos locais do perfil ativo, uma vez cada. Servidores externos só contam se o mundo/registo estiver acessível ao Launcher."};
+  note:"Conta advancements dos mundos locais do perfil ativo, uma vez cada. Servidores externos só contam se o mundo/registo estiver acessível ao Launcher.",
+  noteEn:"Counts advancements from the active profile's local worlds, once each. External servers only count if the world/record is accessible to the Launcher."};
 }
 
 // ---------- Otimização / FPS Boost ----------

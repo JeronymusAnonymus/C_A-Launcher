@@ -7,7 +7,8 @@
       "minecraft": "26.3-26.4.1",
       "file": "ca-totem-datapack.zip",
       "embedded": true,
-      "source": "datapacks/ca-totem/"
+      "source": "datapacks/ca-totem/",
+      "descriptionEn": "Cao_Atrevido's golden totem: holding it gives Resistance + Regeneration; if it saves you from death, extra power (Absorption/Strength/Speed/Fire Resistance). Recipe: totem in the centre, gold blocks in the corners, netherite ingots on the sides. With cheats: /function ca_totem:give"
     }
   ]
 }

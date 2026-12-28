@@ -2,7 +2,7 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (3.0.8), sem HTML, Liquid Glass transparente**: janela própria de desktop
+**Aplicação nativa normal (3.0.9), sem HTML, Liquid Glass transparente**: janela própria de desktop
 (Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
 Perfis / Versões / Servidores / Mods / Definições / Consola dev / Datapacks, botão **JOGAR**) — não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
@@ -12,14 +12,22 @@ Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; 
 
 ## ⬇️ Descarregar
 
-- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.8/C_A-Launcher-windows-x64.exe
-- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.8/C_A-Launcher-linux-x64
-- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.8/C_A-Launcher-macos-arm64
-- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.8/C_A-Launcher-macos-x64
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.9/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.9/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.9/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.9/C_A-Launcher-macos-x64
 - Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
 
 No Windows não é preciso instalar Python: o Python+Tkinter vai embutido dentro do .exe e é extraído só para a pasta do Launcher na primeira abertura (não instala nada no sistema, não descarrega nada). Binários sem assinatura: o SmartScreen pode
 avisar — "Mais informações" → "Executar mesmo assim".
+
+**3.0.9 — English / Português (PT/EN)** 🌐: a janela fala **português
+por defeito** e tem **inglês completo** — seletor **Idioma / Language**
+na barra lateral (e nas Definições), troca ao momento sem fechar e fica
+guardado no `config.json` (`language: "pt" | "en"`), mesmo sem o motor
+responder. Todas as abas, botões e mensagens da janela traduzidos
+(Home/Profiles/Versions/Servers/Mods/Settings/Dev console/Datapacks/
+C_A Points, botão **PLAY**).
 
 **3.0.8 — HUD 1.6.0 com /stopandexit** 🛑: dentro do jogo, o comando
 `/stopandexit` do mod Cao_Atrevido **desliga o servidor e fecha o
@@ -418,6 +426,25 @@ são os normais do jogo — um jogador, multijogador, Realms, opções e sair �
 **F7** alterna entre o ecrã C_A e o clássico (também há botão nos dois ecrãs).
 Instala em Mods → ★ Cao_Atrevido Ecrã Inicial + HUD (requer Fabric + Fabric API;
 o FPS Boost instala). Arte e código originais C_A Studios.
+
+## English summary
+
+**C_A Launcher** is a free, open-source (MIT) native desktop launcher
+for Minecraft Java Edition, made by C_A Studios. The interface is in
+**Portuguese by default with full English support** — switch any time
+with the **Idioma / Language** selector in the sidebar (or Settings);
+the choice is saved and applies immediately. It downloads official
+Mojang versions (SHA1-verified), installs Fabric, keeps per-profile
+folders, imports modpacks from Modrinth, CurseForge, Prism Launcher,
+MultiMC or a generic zip, and has a maximum-FPS **Turbo Mode** on by
+default (no FPS guarantee — it depends on your PC). The optional C_A
+HUD mod adds FPS, coordinates, compass and CPS in game and can be
+disabled at any time. There is also a datapacks tab, C_A Points earned
+from advancements, and a built-in dev console with live game logs.
+Accounts are offline local profiles; Microsoft sign-in stays in the
+official Mojang/Microsoft launcher and this launcher never asks for
+your Microsoft password. The Windows build needs no separate Python
+installation. A Minecraft licence is still required to own the game.
 
 ## License
 

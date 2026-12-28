@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("3.0.8");
+  expect(VERSION).toBe("3.0.9");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("3.0.8");
+  expect(VERSION).toBe("3.0.9");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("3.0.8");
+  expect(VERSION).toBe("3.0.9");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("3.0.8");
+  expect(VERSION).toBe("3.0.9");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -958,7 +958,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
     { pid: child.pid, startedAt: Date.now() - 5000, windowSeen: false,
       versionId: "fabric-26.4.1" }));
   const st = devConsoleState(cfg, dir);
-  expect(st.version).toBe("3.0.8");
+  expect(st.version).toBe("3.0.9");
   expect(st.game.alive).toBe(true);
   expect(st.game.windowSeen).toBe(false);
   expect(st.game.ageMs).toBeGreaterThanOrEqual(5000);
@@ -980,7 +980,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
   expect(mergeConfig({ lastTab: "consola" }).lastTab).toBe("consola");
   // janela: separador Consola dev, Ctrl+7, JOGAR abre a consola
   const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
-  expect(gui).toContain('"consola", ">_  Consola dev"');
+  expect(gui).toContain('"tab_consola": ">_  Consola dev"');
   expect(gui).toContain("Ctrl+1…9");
   expect(gui).toContain('self.show("consola")');
   expect(gui).toContain("--dev-console");
@@ -991,7 +991,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
 });
 
 test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", () => {
-  expect(VERSION).toBe("3.0.8");
+  expect(VERSION).toBe("3.0.9");
   const dir = mkdtempSync(join(tmpdir(), "ca-dup-"));
   const jar = (id: string, version: string, depends: any, cls = "") => zipStore([
     { name: "fabric.mod.json", data: Buffer.from(JSON.stringify({ id, version, depends })) },
@@ -1032,7 +1032,7 @@ test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", 
 });
 
 test("3.0.3 Windows persistencia: conta/versao guardadas, config atomico, instalacao verificada", async () => {
-  expect(VERSION).toBe("3.0.8");
+  expect(VERSION).toBe("3.0.9");
   const { windowsDesktopDir, patchConfig, loadConfig, saveConfig } =
     await import("./launcher.ts");
   // Ambiente de Trabalho real com OneDrive redirecionado
@@ -1082,7 +1082,7 @@ test("3.0.3 Windows persistencia: conta/versao guardadas, config atomico, instal
 });
 
 test("3.0.3 seletor nunca vazio: lock config, addAccount, fallback versoes", async () => {
-  expect(VERSION).toBe("3.0.8");
+  expect(VERSION).toBe("3.0.9");
   const { addAccount, patchConfig, loadConfig, mergeConfig } =
     await import("./launcher.ts");
   const home = mkdtempSync(join(tmpdir(), "ca-sel-"));
@@ -1119,7 +1119,7 @@ test("3.0.3 seletor nunca vazio: lock config, addAccount, fallback versoes", asy
 });
 
 test("3.0.4 janela guarda conta/versao local sem motor", () => {
-  expect(VERSION).toBe("3.0.8");
+  expect(VERSION).toBe("3.0.9");
   const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
   // seletores preenchidos ao abrir do config local, nao do --check
   expect(gui).toContain("write_local_config");
@@ -1167,7 +1167,7 @@ test("3.0.5 HUD 1.5: instalar atualiza jar, 26.4 embutido, fallback 1.4.0", asyn
 });
 
 test("3.0.7 zona Datapacks: catalogo, zip embutido, instalar/remover/descarregar", async () => {
-  expect(VERSION).toBe("3.0.8");
+  expect(VERSION).toBe("3.0.9");
   const { DATAPACK_CATALOG, datapackBytes, datapacksState, installDatapack,
     removeDatapack, downloadDatapack } = await import("./launcher.ts");
   const { mkdirSync: mk306, writeFileSync: wf306 } = await import("node:fs");
@@ -1212,7 +1212,7 @@ test("3.0.7 zona Datapacks: catalogo, zip embutido, instalar/remover/descarregar
   expect(existsSync(dl.path)).toBe(true);
   // aba Datapacks Ctrl+8 na janela nativa
   const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
-  expect(gui).toContain('("datapacks", "🗿  Datapacks")');
+  expect(gui).toContain('"tab_datapacks": "🗿  Datapacks"');
   expect(gui).toContain("Ctrl+1…9");
   expect(gui).toContain("--install-datapack");
   expect(gui).toContain("--download-datapack");
@@ -1220,7 +1220,7 @@ test("3.0.7 zona Datapacks: catalogo, zip embutido, instalar/remover/descarregar
 
 import { syncCaPoints, advancementPoints } from "./launcher.ts";
 test("3.0.7 Pontos C_A: advancements uma vez, desbloqueios, sem botao exclusivos/Aternos", () => {
-  expect(VERSION).toBe("3.0.8");
+  expect(VERSION).toBe("3.0.9");
   expect(advancementPoints("minecraft:story/root").points).toBe(10);
   expect(advancementPoints("cao_atrevido:root").points).toBe(15);
   expect(advancementPoints("ca_totem:salvou").points).toBe(20);
@@ -1240,7 +1240,7 @@ test("3.0.7 Pontos C_A: advancements uma vez, desbloqueios, sem botao exclusivos
 });
 
 test("3.0.8 HUD 1.6.0 /stopandexit nas tres eras", () => {
-  expect(VERSION).toBe("3.0.8");
+  expect(VERSION).toBe("3.0.9");
   const base = join(import.meta.dir, "..", "mods", "cao-atrevido-hud");
   const yarn = readFileSync(join(base, "src/main/java/pt/caostudios/caoatrevido/CaoAtrevidoHud.java"), "utf8");
   expect(yarn).toContain('ClientCommandManager.literal("stopandexit")');
@@ -1275,4 +1275,31 @@ test("3.0.8 HUD 1.6.0 /stopandexit nas tres eras", () => {
     expect(found).toBe(true);
     expect(jar.includes(Buffer.from("data/cao_atrevido/advancement/root.json"))).toBe(true);
   }
+});
+
+test("3.0.9 ingles PT/EN: defeito portugues, toggle persiste, UI completa", () => {
+  expect(VERSION).toBe("3.0.9");
+  expect(defaultConfig().language).toBe("pt");
+  expect(mergeConfig({ language: "en" }).language).toBe("en");
+  expect(mergeConfig({ language: "fr" }).language).toBe("pt");
+  expect(mergeConfig({}).language).toBe("pt");
+  const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
+  const block = (lang: string) => {
+    const m = gui.match(new RegExp('"' + lang + '": \\{([\\s\\S]*?)\\n \\},'));
+    return [...m![1].matchAll(/"([a-z0-9_]+)":/g)].map(x => x[1]);
+  };
+  const pt = block("pt"), en = block("en");
+  expect(pt.length).toBeGreaterThan(150);
+  expect([...en].sort()).toEqual([...pt].sort());
+  expect(gui).toContain('values=["Português", "English"]');
+  expect(gui).toContain('write_local_config({"language": lang})');
+  expect(gui).toContain("_language_changed");
+  expect(gui).toContain('"language": self.language');
+  for (const t of ['"tab_inicio": "⌂  Home"', '"play": "▶  PLAY"',
+                   '"tab_definicoes": "⚙  Settings"',
+                   '"tab_pontos": "🏆  C_A Points"'])
+    expect(gui).toContain(t);
+  const catalog = JSON.parse(readFileSync(
+    join(import.meta.dir, "..", "datapacks", "catalog.json"), "utf8"));
+  expect(catalog.datapacks[0].descriptionEn).toContain("golden totem");
 });
