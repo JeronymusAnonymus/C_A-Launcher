@@ -20,7 +20,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.1.0";
+export const VERSION = "3.1.1";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -3903,11 +3903,238 @@ export async function openGui(): Promise<number> {
   });
 }
 
+// ---------- prova neste PC / self-test (3.1.1) ----------
+// O amigo no Windows nao tem de adivinhar: --self-test (ou o botao em
+// Definicoes) verifica instalacao, Python+Tkinter embutido, conta/
+// versao/pasta .minecraft guardadas e a logica de auto-update (mock,
+// sem rede), e escreve um relatorio .txt que ele pode enviar ao
+// Miguel. Nao altera a config real (o round-trip de persistencia usa
+// um ficheiro temporario) e nao inclui segredos/passwords (nao ha
+// nenhuns na config). Exit code 1 se uma verificacao critica falhar.
+
+export function selectVersion(version: string): Config {
+  const v = String(version).trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9._+\-]{0,63}$/.test(v))
+    throw new Error("versao invalida");
+  return patchConfig({ selectedVersion: v });
+}
+
+export function setGameDir(dir: string): Config {
+  const d = String(dir).trim().slice(0, 1024);
+  if (!d) throw new Error("pasta .minecraft vazia");
+  return patchConfig({ gameDir: d });
+}
+
+export function setLanguage(language: string): Config {
+  const l = String(language).trim().toLowerCase();
+  if (l !== "pt" && l !== "en") throw new Error("idioma invalido (pt|en)");
+  return patchConfig({ language: l });
+}
+
+export interface SelfTestCheck {
+  name: string; ok: boolean; critical: boolean; detail: string;
+}
+
+export async function runSelfTest(opts: { out?: string;
+    guiProbe?: boolean } = {}) {
+  const checks: SelfTestCheck[] = [];
+  const add = (name: string, ok: boolean, critical: boolean,
+    detail: string) => checks.push({ name, ok, critical, detail });
+  const cfg = loadConfig();
+  const paths = appInstallPaths();
+  const dataDir = configDir();
+
+  add("versao", /^\d+\.\d+\.\d+$/.test(VERSION), true,
+    `C_A Launcher ${VERSION} (${process.platform}/${process.arch})`);
+
+  // Pasta de dados gravavel (contas/versao vivem aqui).
+  try {
+    mkdirSync(dataDir, { recursive: true });
+    const probe = join(dataDir, ".self-test-write");
+    writeFileSync(probe, "ok");
+    const back = readFileSync(probe, "utf8");
+    rmSync(probe, { force: true });
+    add("pasta-de-dados-gravavel", back === "ok", true, dataDir);
+  } catch (e: any) {
+    add("pasta-de-dados-gravavel", false, true,
+      `${dataDir}: ${e?.message ?? e}`);
+  }
+
+  add("conta-guardada",
+    !!cfg.activeAccount &&
+      cfg.accounts.some((a) => a.name === cfg.activeAccount), true,
+    `conta ativa=${cfg.activeAccount || "(nenhuma)"} ` +
+      `contas=${cfg.accounts.map((a) => a.name).join(",")}`);
+  add("versao-selecionada-guardada", !!cfg.selectedVersion, false,
+    cfg.selectedVersion
+      ? `versao=${cfg.selectedVersion}`
+      : "nenhuma versao selecionada ainda (escolhe uma na janela)");
+  add("pasta-minecraft", !!cfg.gameDir.trim(), true,
+    `gameDir=${cfg.gameDir} existe=${existsSync(cfg.gameDir)}`);
+  add("definicoes", ["pt", "en"].includes(cfg.language), true,
+    `idioma=${cfg.language} turbo=${cfg.turboMode} ` +
+      `autoUpdate=${cfg.autoUpdate} consolaDevAoJogar=${cfg.devConsoleOnPlay}`);
+
+  // Persistencia: gravar+reler conta/versao/pasta num ficheiro
+  // temporario com a mesma mergeConfig do arranque. Nao toca na
+  // config real do utilizador.
+  try {
+    const tmp = join(dataDir, ".self-test-config.json");
+    const wanted = mergeConfig({ ...cfg,
+      selectedVersion: cfg.selectedVersion || "1.21.4" });
+    writeFileSync(tmp, JSON.stringify(wanted, null, 2));
+    const reread = mergeConfig(JSON.parse(readFileSync(tmp, "utf8")));
+    rmSync(tmp, { force: true });
+    add("persistencia-conta-versao-pasta",
+      reread.activeAccount === wanted.activeAccount &&
+        reread.selectedVersion === wanted.selectedVersion &&
+        reread.gameDir === wanted.gameDir, true,
+      `conta=${reread.activeAccount} versao=${reread.selectedVersion} ` +
+        `pasta=${reread.gameDir}`);
+  } catch (e: any) {
+    add("persistencia-conta-versao-pasta", false, true,
+      String(e?.message ?? e));
+  }
+
+  add("instalacao-no-pc", existsSync(paths.exe), false,
+    existsSync(paths.exe)
+      ? `instalado em ${paths.exe}`
+      : `ainda nao instalado em ${paths.exe} (abre o .exe descarregado ` +
+        "uma vez; ele instala-se sozinho, sem admin)");
+
+  // Python+Tkinter embutido: critico no Windows (e a janela), so
+  // aviso nas outras plataformas (o zip Windows nao e usado la).
+  const isWin = process.platform === "win32";
+  try {
+    const zip = embeddedPythonZip();
+    const hash = createHash("sha256").update(zip).digest("hex");
+    const hashOk = zip.length > 5_000_000 && hash === EMBEDDED_PYTHON_SHA256;
+    add("python-embutido-integridade", hashOk, isWin,
+      `zip=${zip.length} bytes sha256=${hash.slice(0, 16)}... ` +
+        (hashOk ? "bate com o esperado"
+          : isWin ? "NAO bate - build sem Python embutido, nao publicar"
+            : "zip Windows nao usado nesta plataforma"));
+    if (isWin && hashOk) {
+      const py = ensureEmbeddedPython();
+      add("python-embutido-arranca-tkinter", !!py && probePython(py), true,
+        py ? py.join(" ") : "ensureEmbeddedPython devolveu null");
+      if (opts.guiProbe && py) {
+        const r = spawnSync(py[0], [...py.slice(1), "-c",
+          "import tkinter; r=tkinter.Tk(); r.withdraw(); " +
+          "r.update_idletasks(); r.destroy(); print('CA_TK_OK')"],
+          { encoding: "utf8", timeout: 20000, windowsHide: true });
+        add("janela-tk-cria-e-fecha",
+          r.status === 0 && String(r.stdout ?? "").includes("CA_TK_OK"),
+          false,
+          `codigo=${r.status} ${String(r.stderr ?? "").slice(0, 200)}`);
+      }
+    }
+  } catch (e: any) {
+    add("python-embutido", false, isWin, String(e?.message ?? e));
+  }
+
+  try {
+    const gui = await guiSource();
+    add("janela-nativa-embutida",
+      gui.includes("LauncherApp") && !gui.includes("<html"), true,
+      `gui.py ${gui.length} caracteres, sem HTML`);
+  } catch (e: any) {
+    add("janela-nativa-embutida", false, true, String(e?.message ?? e));
+  }
+
+  // Auto-update sem rede: fixture de Release mais nova/mais velha +
+  // SHA256SUMS + feed atom (ignora releases do HUD).
+  try {
+    const [maj, min, pat] = VERSION.split(".").map(Number);
+    const newer = `${maj}.${min}.${pat + 1}`;
+    const fakeHash = "a".repeat(64);
+    const release = { tag_name: `v${newer}`, assets: [
+      { name: "C_A-Launcher-windows-x64.exe",
+        browser_download_url:
+          `https://github.com/${UPDATE_REPO}/releases/download/` +
+          `v${newer}/C_A-Launcher-windows-x64.exe`, size: 123 },
+      { name: "SHA256SUMS.txt",
+        browser_download_url:
+          `https://github.com/${UPDATE_REPO}/releases/download/` +
+          `v${newer}/SHA256SUMS.txt` } ] };
+    const picked = pickUpdate(release, VERSION, "win32", "x64");
+    const older = pickUpdate({ ...release, tag_name: "v0.0.1" },
+      VERSION, "win32", "x64");
+    const sums = sha256FromSums(
+      `${fakeHash}  C_A-Launcher-windows-x64.exe\n`,
+      "C_A-Launcher-windows-x64.exe");
+    const atom = latestLauncherTagFromAtom(
+      `<link href="https://github.com/${UPDATE_REPO}/releases/tag/` +
+      `hud-v9.9.9"/><link href="https://github.com/${UPDATE_REPO}/` +
+      `releases/tag/v${newer}"/>`);
+    add("auto-update-mock-sem-rede",
+      picked?.version === newer && older === null &&
+        sums === fakeHash && atom === `v${newer}`, true,
+      `nova=${picked?.version ?? "-"} antigaIgnorada=${older === null} ` +
+        `sha256sums=${sums === fakeHash} feed=${atom}`);
+  } catch (e: any) {
+    add("auto-update-mock-sem-rede", false, true,
+      String(e?.message ?? e));
+  }
+
+  const java = findJava(cfg);
+  add("java", !!java, false, java
+    ? `${java.path} (${java.version})`
+    : "sem Java ainda - o runtime oficial Mojang descarrega ao jogar");
+
+  const ok = checks.every((c) => !c.critical || c.ok);
+  const reportPath = opts.out
+    ? String(opts.out)
+    : join(dataDir, "relatorio-self-test.txt");
+  const report = {
+    ok, version: VERSION, platform: process.platform, arch: process.arch,
+    at: new Date().toISOString(), execPath: process.execPath,
+    configDir: dataDir, configPath: configPath(),
+    account: cfg.activeAccount, selectedVersion: cfg.selectedVersion,
+    gameDir: cfg.gameDir, language: cfg.language,
+    turboMode: cfg.turboMode, autoUpdate: cfg.autoUpdate,
+    install: { exe: paths.exe, dir: paths.dir,
+      installed: existsSync(paths.exe),
+      desktopShortcut: paths.desktopShortcut,
+      startMenuShortcut: paths.startMenuShortcut },
+    checks, reportPath,
+    note: "Relatorio do --self-test. Sem passwords nem segredos. " +
+      "CI Windows nao e o PC real do amigo: isto prova este PC.",
+  };
+  const lines = [
+    `C_A Launcher ${VERSION} - relatorio de teste neste PC`,
+    `Data: ${report.at}  Sistema: ${report.platform}/${report.arch}`,
+    `Resultado: ${ok ? "OK" : "FALHOU (ver linhas FALHA criticas)"}`,
+    `Conta guardada: ${report.account || "(nenhuma)"}`,
+    `Versao selecionada guardada: ${report.selectedVersion || "(nenhuma)"}`,
+    `Pasta do Minecraft: ${report.gameDir}`,
+    `Dados do Launcher: ${dataDir}`,
+    `Programa instalado: ${report.install.installed ? paths.exe : "nao"}`,
+    "",
+    ...checks.map((c) =>
+      `[${c.ok ? "OK" : c.critical ? "FALHA" : "AVISO"}] ${c.name}: ${c.detail}`),
+    "",
+    "Envia este ficheiro ao Miguel se algo falhar. " +
+      "Nao tem passwords nem segredos.",
+  ];
+  try {
+    mkdirSync(dirname(reportPath), { recursive: true });
+    writeFileSync(reportPath, lines.join("\n") + "\n");
+  } catch (e: any) {
+    add("relatorio-gravado", false, true,
+      `${reportPath}: ${e?.message ?? e}`);
+    report.ok = false;
+  }
+  return report;
+}
+
 const HELP = `C_A Launcher ${VERSION} — C_A Studios (aplicacao nativa, sem HTML)
 
 Uso:
   ca-launcher                 abre a janela nativa do Launcher
   ca-launcher --check         diagnostico JSON (Java, perfis, mods, config)
+  ca-launcher --self-test [--out <ficheiro>] [--gui-probe]  prova neste PC: instalacao, Python+Tkinter embutido, conta/versao/pasta guardadas, auto-update (mock sem rede); escreve relatorio .txt para enviar
+  ca-launcher --select-version <v> / --set-game-dir <pasta> / --set-language <pt|en>  guardar escolha (persistente)
   ca-launcher --list-versions lista versoes oficiais Mojang
   ca-launcher --install <v>   instala versao oficial (piston-meta, SHA1)
   ca-launcher --install-fabric <v>
@@ -3943,6 +4170,31 @@ export async function main(argv = process.argv.slice(2)) {
   let cfg = loadConfig();
   if (argv.includes("--help") || argv.includes("-h")) { console.log(HELP); return; }
   if (argv.includes("--version")) { console.log(VERSION); return; }
+  if (argv.includes("--self-test")) {
+    const report = await runSelfTest({ out: arg("--out"),
+      guiProbe: argv.includes("--gui-probe") });
+    console.log(JSON.stringify(report, null, 2));
+    if (!report.ok) process.exitCode = 1;
+    return;
+  }
+  if (arg("--select-version")) {
+    const next = selectVersion(String(arg("--select-version")));
+    console.log(JSON.stringify({ ok: true, selectedVersion: next.selectedVersion,
+      activeAccount: next.activeAccount, gameDir: next.gameDir }, null, 2));
+    return;
+  }
+  if (arg("--set-game-dir")) {
+    const next = setGameDir(String(arg("--set-game-dir")));
+    console.log(JSON.stringify({ ok: true, gameDir: next.gameDir,
+      activeAccount: next.activeAccount,
+      selectedVersion: next.selectedVersion }, null, 2));
+    return;
+  }
+  if (arg("--set-language")) {
+    const next = setLanguage(String(arg("--set-language")));
+    console.log(JSON.stringify({ ok: true, language: next.language }, null, 2));
+    return;
+  }
   if (argv.includes("--install-app")) {
     console.log(JSON.stringify(installApp(), null, 2)); return;
   }

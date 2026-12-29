@@ -28,7 +28,7 @@ from tkinter import filedialog, messagebox, ttk
 # A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
 # launcher.ts ao abrir a janela): nunca mais fica presa numa versao
 # antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
-VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.1.0"
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.1.1"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -154,6 +154,11 @@ STRINGS = {
   "glass_opaque": "Vidro a {n}% opaco",
   "glass_off": "Vidro desligado (janela opaca)",
   "save_settings": "Guardar definições",
+  "self_test": "🧪 Testar neste PC (relatório)",
+  "self_test_note": "Verifica instalação, janela, conta/versão/pasta guardadas e escreve um relatório .txt para enviares se algo falhar. Sem passwords.",
+  "self_test_done": "Teste neste PC: {result}\nRelatório guardado em:\n{path}\n\nSe algo falhar, envia esse ficheiro ao Miguel.",
+  "self_test_ok": "OK ✓",
+  "self_test_fail": "FALHOU — vê o relatório",
   "java_note": "Java 21 é necessário para correr o Minecraft. Sem garantia de FPS — depende do PC.",
   "dev_title": ">_ Consola de dev — o que está a acontecer",
   "dev_sub": "Ao vivo (atualiza a cada segundo): o que o Launcher faz ao arrancar + o registo do Minecraft. Se o jogo não abrir, é aqui que se vê porquê — copia o registo e manda foto/texto.",
@@ -241,7 +246,7 @@ STRINGS = {
   "pill_native": "Nativo · PT/EN",
   "ready_title": "Pronto a jogar",
   "ready_sub": "Escolhe conta, versão e perfil — depois JOGAR. Tudo fica guardado neste PC.",
-  "news_title": "✨ Novidades 3.1.0",
+  "news_title": "✨ Novidades 3.1.1",
   "news_body": "Novo ecrã inicial com arte, JOGAR grande e cartões de vidro. Consola de dev escondida (Ctrl+7). Erros sempre visíveis. Pasta .minecraft à tua escolha nas Definições.",
   "hub_title": "◉ Hub C_A e servidores",
   "hub_body": "Portais do Hub no menu principal do jogo e os teus servidores guardados, com estado e entrada direta.",
@@ -304,6 +309,11 @@ STRINGS = {
   "glass_opaque": "Glass at {n}% opaque",
   "glass_off": "Glass off (opaque window)",
   "save_settings": "Save settings",
+  "self_test": "🧪 Test on this PC (report)",
+  "self_test_note": "Checks the install, window, saved account/version/folder and writes a .txt report to send if something fails. No passwords.",
+  "self_test_done": "Test on this PC: {result}\nReport saved to:\n{path}\n\nIf something fails, send that file to Miguel.",
+  "self_test_ok": "OK ✓",
+  "self_test_fail": "FAILED — see the report",
   "java_note": "Java 21 is required to run Minecraft. No FPS guarantee — it depends on your PC.",
   "dev_title": ">_ Dev console — what is happening",
   "dev_sub": "Live (updates every second): what the Launcher does while starting + the Minecraft log. If the game does not open, this is where you see why — copy the log and send a photo/text.",
@@ -391,7 +401,7 @@ STRINGS = {
   "pill_native": "Native · PT/EN",
   "ready_title": "Ready to play",
   "ready_sub": "Pick account, version and profile — then PLAY. Everything stays saved on this PC.",
-  "news_title": "✨ What's new in 3.1.0",
+  "news_title": "✨ What's new in 3.1.1",
   "news_body": "New home screen with artwork, a big PLAY button and glass cards. Dev console hidden (Ctrl+7). Errors always visible. Your own .minecraft folder in Settings.",
   "hub_title": "◉ C_A Hub and servers",
   "hub_body": "Hub portals in the game's main menu and your saved servers, with status and direct join.",
@@ -1106,6 +1116,10 @@ class LauncherApp(tk.Tk):
                   wraplength=640).pack(anchor="w")
         ttk.Button(p, text=tr("save_settings"), command=self.save_settings).pack(
             anchor="w", pady=12)
+        ttk.Button(p, text=tr("self_test"),
+                   command=self.run_self_test).pack(anchor="w", pady=(0, 2))
+        ttk.Label(p, text=tr("self_test_note"), style="Muted.TLabel",
+                  wraplength=640).pack(anchor="w")
         ttk.Label(p, text=tr("java_note"),
                   style="Muted.TLabel").pack(anchor="w")
 
@@ -1846,6 +1860,24 @@ class LauncherApp(tk.Tk):
         if folder:
             self.game_dir_var.set(folder)
             self.status.set(tr("folder", path=folder))
+
+    def run_self_test(self):
+        """3.1.1: prova neste PC + relatorio .txt para enviar."""
+        def done(result):
+            ok = bool((result or {}).get("ok"))
+            path = str((result or {}).get("reportPath") or "")
+            messagebox.showinfo(
+                "C_A Launcher",
+                tr("self_test_done",
+                   result=tr("self_test_ok") if ok else tr("self_test_fail"),
+                   path=path))
+            if not ok:
+                self.show_error(tr("self_test_fail") + ": " + path)
+        self.run_async(
+            tr("self_test"),
+            lambda: self.engine.call("--self-test", "--gui-probe",
+                                     timeout=120),
+            done)
 
     def save_settings(self):
         patch = {"ramMb": int(self.ram.get()),
