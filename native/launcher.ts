@@ -20,7 +20,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.0.10";
+export const VERSION = "3.1.0";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -156,7 +156,7 @@ export function defaultConfig(): Config {
     glassOpacity: 0.9,
     autoUpdate: true,
     lastTab: "inicio",
-    devConsoleOnPlay: true,
+    devConsoleOnPlay: false, // 3.1.0: consola escondida (Ctrl+7)
     language: "pt",
     caPoints: { total: 0, counted: {}, history: [] },
   };
@@ -211,8 +211,11 @@ export function mergeConfig(raw: any): Config {
   cfg.glassEnabled = cfg.glassEnabled !== false;
   cfg.glassOpacity = Math.min(1, Math.max(0.7, Number(cfg.glassOpacity) || d.glassOpacity));
   cfg.autoUpdate = cfg.autoUpdate !== false;
-  cfg.devConsoleOnPlay = cfg.devConsoleOnPlay !== false; // 3.0.0
+  cfg.devConsoleOnPlay = cfg.devConsoleOnPlay === true; // 3.1.0 escondida por defeito
   cfg.language = cfg.language === "en" ? "en" : "pt"; // 3.0.9
+  // 3.1.0: pasta .minecraft escolhida pelo utilizador (Definicoes).
+  cfg.gameDir = typeof cfg.gameDir === "string" && cfg.gameDir.trim()
+    ? cfg.gameDir.trim().slice(0, 1024) : d.gameDir;
   const cp:any=cfg.caPoints; cfg.caPoints={total:Math.max(0,Number(cp?.total)||0),counted:(cp&&typeof cp.counted==="object"&&!Array.isArray(cp.counted))?Object.fromEntries(Object.entries(cp.counted).filter(([k,v])=>k.includes(":")&&Number(v)>0).map(([k,v])=>[k.slice(0,160),Number(v)])):{},history:Array.isArray(cp?.history)?cp.history.filter((h:any)=>h&&typeof h.id==="string").slice(-200):[]};
   if (!["inicio","perfis","versoes","servidores","mods","definicoes","consola","datapacks","pontos"].includes(cfg.lastTab))
     cfg.lastTab = "inicio";

@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
-"""C_A Launcher — janela nativa (Tkinter), sem HTML e sem browser.
+"""C_A Launcher 3.1.0 — janela nativa (Tkinter), sem HTML/browser.
 
-Aplicação normal de desktop: barra lateral, contas offline, versões
-oficiais Mojang, servidores, mods e Definições. O motor (downloads
-SHA1, Fabric, otimização, arranque Java) é o launcher.ts/binário,
-chamado por CLI com JSON — esta janela não serve páginas nem abre
-browser nenhum. Login Microsoft só no launcher oficial.
+Redesenho 3.1.0 (pedido do Miguel: "sem ser só quadrados e terminais
+e abas", útil para qualquer jogador, não um brinquedo): ecrã inicial
+de launcher a sério — arte hero desenhada na janela (mundo pixel +
+Cao_Atrevido), cartão "pronto a jogar" com conta/versão/perfil e
+JOGAR grande, novidades, Hub/servidores e atalhos visuais; barra
+lateral agrupada (Jogar / Conteúdo / Sistema) com ícones; cartões
+Liquid Glass de cantos redondos. A consola de dev está ESCONDIDA por
+defeito — só abre com Ctrl+7 (ou o interruptor dentro dela). Erros
+aparecem numa faixa visível, nunca em silêncio. Atalhos Ctrl+1…9
+iguais aos de sempre. O motor (downloads SHA1, Fabric, otimização,
+arranque Java) é o launcher.ts/binário, chamado por CLI com JSON —
+esta janela não serve páginas. Login Microsoft só no oficial.
 """
 import json
 import os
@@ -21,7 +28,7 @@ from tkinter import filedialog, messagebox, ttk
 # A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
 # launcher.ts ao abrir a janela): nunca mais fica presa numa versao
 # antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
-VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.0.10"
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.1.0"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -102,7 +109,7 @@ STRINGS = {
   "tab_mods": "✦  Mods", "tab_definicoes": "⚙  Definições",
   "tab_consola": ">_  Consola dev", "tab_datapacks": "🗿  Datapacks",
   "tab_pontos": "🏆  Pontos C_A",
-  "ctrl_hint": "Ctrl+1…9 muda de aba.",
+  "ctrl_hint": "Ctrl+1…9 muda de área.\nCtrl+7 = consola de dev.",
   "glass_hint": "Liquid Glass.\nNativa, sem HTML.",
   "language": "🌐 Idioma / Language:",
   "loading": "A carregar…",
@@ -226,6 +233,25 @@ STRINGS = {
   "removing_dp": "A remover datapack",
   "window_fail": "A janela nao conseguiu abrir. Erro guardado em:\n{log}",
   "engine_failed": "motor falhou",
+  "nav_play": "JOGAR", "nav_content": "CONTEÚDO", "nav_system": "SISTEMA",
+  "hero_kicker": "C_A STUDIOS · LAUNCHER {v}",
+  "hero_sub": "O teu Minecraft, pronto em segundos.",
+  "pill_turbo": "🚀 Turbo FPS ligado",
+  "pill_hud": "HUD C_A opcional",
+  "pill_native": "Nativo · PT/EN",
+  "ready_title": "Pronto a jogar",
+  "ready_sub": "Escolhe conta, versão e perfil — depois JOGAR. Tudo fica guardado neste PC.",
+  "news_title": "✨ Novidades 3.1.0",
+  "news_body": "Novo ecrã inicial com arte, JOGAR grande e cartões de vidro. Consola de dev escondida (Ctrl+7). Erros sempre visíveis. Pasta .minecraft à tua escolha nas Definições.",
+  "hub_title": "◉ Hub C_A e servidores",
+  "hub_body": "Portais do Hub no menu principal do jogo e os teus servidores guardados, com estado e entrada direta.",
+  "hub_button": "Ver servidores",
+  "quick_title": "Atalhos rápidos",
+  "game_dir": "Pasta do Minecraft (.minecraft):",
+  "game_dir_note": "Usa a pasta que já tens (mundos, versões e mods de lá) ou deixa a predefinida. Guardar aplica a partir do próximo arranque.",
+  "browse": "Escolher pasta…",
+  "error_prefix": "⚠ {msg}",
+  "dev_hidden_hint": "Consola de dev: Ctrl+7 (escondida por defeito)",
  },
  "en": {
   "tab_inicio": "⌂  Home", "tab_perfis": "▦  Profiles",
@@ -233,7 +259,7 @@ STRINGS = {
   "tab_mods": "✦  Mods", "tab_definicoes": "⚙  Settings",
   "tab_consola": ">_  Dev console", "tab_datapacks": "🗿  Datapacks",
   "tab_pontos": "🏆  C_A Points",
-  "ctrl_hint": "Ctrl+1…9 switches tab.",
+  "ctrl_hint": "Ctrl+1…9 switches area.\nCtrl+7 = dev console.",
   "glass_hint": "Liquid Glass.\nNative, no HTML.",
   "language": "🌐 Idioma / Language:",
   "loading": "Loading…",
@@ -357,6 +383,25 @@ STRINGS = {
   "removing_dp": "Removing datapack",
   "window_fail": "The window could not open. Error saved in:\n{log}",
   "engine_failed": "engine failed",
+  "nav_play": "PLAY", "nav_content": "CONTENT", "nav_system": "SYSTEM",
+  "hero_kicker": "C_A STUDIOS · LAUNCHER {v}",
+  "hero_sub": "Your Minecraft, ready in seconds.",
+  "pill_turbo": "🚀 Turbo FPS on",
+  "pill_hud": "C_A HUD optional",
+  "pill_native": "Native · PT/EN",
+  "ready_title": "Ready to play",
+  "ready_sub": "Pick account, version and profile — then PLAY. Everything stays saved on this PC.",
+  "news_title": "✨ What's new in 3.1.0",
+  "news_body": "New home screen with artwork, a big PLAY button and glass cards. Dev console hidden (Ctrl+7). Errors always visible. Your own .minecraft folder in Settings.",
+  "hub_title": "◉ C_A Hub and servers",
+  "hub_body": "Hub portals in the game's main menu and your saved servers, with status and direct join.",
+  "hub_button": "View servers",
+  "quick_title": "Quick shortcuts",
+  "game_dir": "Minecraft folder (.minecraft):",
+  "game_dir_note": "Use the folder you already have (its worlds, versions and mods) or keep the default. Saving applies from the next launch.",
+  "browse": "Choose folder…",
+  "error_prefix": "⚠ {msg}",
+  "dev_hidden_hint": "Dev console: Ctrl+7 (hidden by default)",
  },
 }
 
@@ -430,8 +475,8 @@ class LauncherApp(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("C_A Launcher — C_A Studios")
-        self.geometry("980x640")
-        self.minsize(820, 540)
+        self.geometry("1120x790")
+        self.minsize(900, 640)
         self.configure(bg=BG)
         self.glass_enabled = True
         self.glass_opacity = GLASS_DEFAULT_OPACITY
@@ -488,8 +533,20 @@ class LauncherApp(tk.Tk):
                         padding=(8, 4), anchor="w")
         style.map("NavActive.TButton", background=[("active", ACCENT)])
         style.configure("Play.TButton", background=GREEN, foreground="#06281a",
-                        font=("Segoe UI", 13, "bold"), padding=(22, 7))
-        style.map("Play.TButton", background=[("active", "#45d98a")])
+                        font=("Segoe UI", 17, "bold"), padding=(34, 12))
+        style.map("Play.TButton", background=[("active", "#45d98a"),
+                                              ("pressed", "#25a35e")])
+        style.configure("Card.TLabel", background=CARD, foreground=TEXT)
+        style.configure("CardMuted.TLabel", background=CARD,
+                        foreground=MUTED, font=FONT_SMALL)
+        style.configure("CardTitle.TLabel", background=CARD, foreground=TEXT,
+                        font=("Segoe UI", 13, "bold"))
+        style.configure("CardFrame.TFrame", background=CARD)
+        style.configure("NavGroup.TLabel", background=PANEL,
+                        foreground=MUTED, font=("Segoe UI", 8, "bold"))
+        style.configure("Quick.TButton", background=PANEL, foreground=TEXT,
+                        font=FONT_SMALL, padding=(10, 5), anchor="w")
+        style.map("Quick.TButton", background=[("active", "#33406b")])
         style.configure("TEntry", fieldbackground=CARD, foreground=TEXT,
                         insertcolor=TEXT, padding=4)
         style.configure("TCombobox", fieldbackground=CARD, background=CARD,
@@ -507,57 +564,122 @@ class LauncherApp(tk.Tk):
         style.configure("Treeview.Heading", background=PANEL, foreground=MUTED,
                         font=FONT_SMALL, padding=(6, 3))
 
+    # ---------- 3.1.0: cartões de vidro de cantos redondos ----------
+    @staticmethod
+    def _rounded(canvas, x, y, w, h, r, **kw):
+        pts = [x + r, y, x + w - r, y, x + w, y, x + w, y + r,
+               x + w, y + h - r, x + w, y + h, x + w - r, y + h,
+               x + r, y + h, x, y + h, x, y + h - r, x, y + r, x, y]
+        return canvas.create_polygon(pts, smooth=True, **kw)
+
+    def _glass_card(self, parent, pad=16, height=200):
+        """Cartão Liquid Glass: canvas com cantos redondos + moldura
+        interior. Devolve (canvas, frame_interior)."""
+        canvas = tk.Canvas(parent, bg=BG, highlightthickness=0, bd=0,
+                           height=height)
+        inner = ttk.Frame(canvas, style="CardFrame.TFrame", padding=pad)
+        win = canvas.create_window(0, 0, anchor="nw", window=inner)
+
+        def redraw(_e=None):
+            w = max(canvas.winfo_width(), 60)
+            h = max(canvas.winfo_height(), 60)
+            canvas.delete("cardbg")
+            self._rounded(canvas, 1, 1, w - 2, h - 2, 18,
+                          fill=CARD, outline="#3d4c78", width=1,
+                          tags="cardbg")
+            canvas.tag_lower("cardbg")
+            canvas.coords(win, 6, 6)
+            canvas.itemconfigure(win, width=w - 12, height=h - 12)
+        canvas.bind("<Configure>", redraw)
+        return canvas, inner
+
+    def show_error(self, msg):
+        """3.1.0: erro NUNCA silencioso — faixa vermelha visível no
+        fundo da janela (além do estado e da caixa de diálogo)."""
+        text = str(msg).strip()[:320]
+        if not text:
+            return
+        self.error_var.set(tr("error_prefix", msg=text))
+        if not self.error_banner.winfo_ismapped():
+            self.error_banner.pack(side="bottom", fill="x",
+                                   padx=18, pady=(0, 4),
+                                   before=self.status_label)
+        self.status.set(tr("error"))
+
+    def clear_error(self):
+        self.error_var.set("")
+        self.error_banner.pack_forget()
+
     def _build(self):
         # 3.0.9: reconstruivel para trocar PT/EN ao momento.
+        # 3.1.0: barra lateral agrupada; consola de dev FORA da barra
+        # (escondida, só Ctrl+7). Atalhos Ctrl+1..9 na ordem antiga.
         for attr in ("_side", "body"):
             old = getattr(self, attr, None)
             if old is not None:
                 old.destroy()
-        side = ttk.Frame(self, style="Panel.TFrame", width=168)
+        side = ttk.Frame(self, style="Panel.TFrame", width=204)
         self._side = side
         side.pack(side="left", fill="y")
         side.pack_propagate(False)
-        ttk.Label(side, text="⛏ C_A", font=("Segoe UI", 17, "bold"),
-                  background=PANEL).pack(anchor="w", padx=14, pady=(14, 0))
-        ttk.Label(side, text="Launcher " + VERSION, style="Muted.TLabel",
-                  background=PANEL).pack(anchor="w", padx=14, pady=(0, 12))
+        ttk.Label(side, text="⛏ C_A",
+                  font=("Segoe UI", 20, "bold"),
+                  background=PANEL).pack(anchor="w", padx=16, pady=(16, 0))
+        ttk.Label(side, text="Launcher " + VERSION + " · C_A Studios",
+                  style="Muted.TLabel",
+                  background=PANEL).pack(anchor="w", padx=16, pady=(0, 10))
         self.pages = {}
         self.nav_buttons = {}
         self.current_tab = "inicio"
         self._tab_loaded = False
         self.body = ttk.Frame(self)
         self.body.pack(side="right", fill="both", expand=True)
-        tabs = tuple((key, tr("tab_" + key)) for key in
-                     ("inicio", "perfis", "versoes", "servidores", "mods",
-                      "definicoes", "consola", "datapacks", "pontos"))
-        for i, (key, label) in enumerate(tabs, start=1):
-            btn = ttk.Button(side, text=label, style="Nav.TButton",
-                             command=lambda k=key: self.show(k))
-            btn.pack(fill="x", padx=10, pady=2)
-            self.nav_buttons[key] = btn
+        order = ("inicio", "perfis", "versoes", "servidores", "mods",
+                 "definicoes", "consola", "datapacks", "pontos")
+        for i, key in enumerate(order, start=1):
             self.bind_all("<Control-Key-%d>" % i,
                           lambda _e, k=key: self.show(k))
-            frame = ttk.Frame(self.body, padding=18)
-            self.pages[key] = frame
+            self.pages[key] = ttk.Frame(self.body, padding=(20, 16))
+        groups = (("nav_play", ("inicio", "perfis", "servidores")),
+                  ("nav_content", ("mods", "datapacks", "pontos")),
+                  ("nav_system", ("versoes", "definicoes")))
+        for group_key, keys in groups:
+            ttk.Label(side, text=tr(group_key),
+                      style="NavGroup.TLabel").pack(
+                          anchor="w", padx=16, pady=(12, 4))
+            for key in keys:
+                btn = ttk.Button(side, text=tr("tab_" + key),
+                                 style="Nav.TButton",
+                                 command=lambda k=key: self.show(k))
+                btn.pack(fill="x", padx=10, pady=2)
+                self.nav_buttons[key] = btn
         ttk.Label(side, text=tr("ctrl_hint"),
                   style="Muted.TLabel", background=PANEL).pack(
-                      anchor="w", padx=14, pady=(10, 0))
+                      anchor="w", padx=16, pady=(14, 0))
         ttk.Label(side, text=tr("glass_hint"), style="Muted.TLabel",
-                  background=PANEL).pack(side="bottom", anchor="w", padx=14, pady=12)
+                  background=PANEL).pack(side="bottom", anchor="w",
+                                         padx=16, pady=12)
         # 3.0.9: idioma visivel na barra lateral (PT por defeito).
         self.lang_var = tk.StringVar(
             value="English" if self.language == "en" else "Português")
         lang_box = ttk.Combobox(side, textvariable=self.lang_var, width=14,
                                 state="readonly",
                                 values=["Português", "English"])
-        lang_box.pack(side="bottom", anchor="w", padx=14, pady=(0, 2))
-        lang_box.bind("<<ComboboxSelected>>", lambda _e: self._language_changed())
+        lang_box.pack(side="bottom", anchor="w", padx=16, pady=(0, 2))
+        lang_box.bind("<<ComboboxSelected>>",
+                      lambda _e: self._language_changed())
         ttk.Label(side, text=tr("language"), style="Muted.TLabel",
-                  background=PANEL).pack(side="bottom", anchor="w", padx=14,
+                  background=PANEL).pack(side="bottom", anchor="w", padx=16,
                                          pady=(12, 2))
         self.status = tk.StringVar(value=tr("loading"))
-        ttk.Label(self.body, textvariable=self.status,
-                  style="Muted.TLabel").pack(side="bottom", anchor="w", padx=18, pady=6)
+        self.status_label = ttk.Label(self.body, textvariable=self.status,
+                                      style="Muted.TLabel")
+        self.status_label.pack(side="bottom", anchor="w", padx=20, pady=6)
+        self.error_var = tk.StringVar(value="")
+        self.error_banner = tk.Label(
+            self.body, textvariable=self.error_var, bg="#5a1f2b",
+            fg="#ffd7de", font=FONT_SMALL, anchor="w", justify="left",
+            wraplength=760, padx=12, pady=7)
         self._page_inicio()
         self._page_perfis()
         self._page_versoes()
@@ -606,7 +728,7 @@ class LauncherApp(tk.Tk):
             self.refresh_datapacks()
         if key == "pontos" and hasattr(self, "points_text"):
             self.refresh_points()
-        if getattr(self, "_tab_loaded", False):
+        if getattr(self, "_tab_loaded", False) and key != "consola":
             threading.Thread(target=self._save_tab, args=(key,),
                              daemon=True).start()
 
@@ -618,31 +740,131 @@ class LauncherApp(tk.Tk):
             pass
 
     # ---------- páginas ----------
+    def _draw_hero(self, _e=None):
+        """Arte hero desenhada na janela (sem ficheiros externos):
+        céu ao entardecer, mundo pixel, Cao_Atrevido e título."""
+        c = getattr(self, "hero", None)
+        if c is None:
+            return
+        w = max(c.winfo_width(), 400)
+        h = max(c.winfo_height(), 170)
+        c.delete("all")
+        bands = ("#1b2a52", "#22386b", "#2b4a86", "#35619e", "#3f7ab5")
+        for i, colour in enumerate(bands):
+            c.create_rectangle(0, h * i / len(bands), w,
+                               h * (i + 1) / len(bands) + 1,
+                               fill=colour, outline="")
+        c.create_oval(w - 150, 18, w - 96, 72, fill="#ffd76a", outline="")
+        c.create_oval(w - 142, 26, w - 104, 64, fill="#ffe89a", outline="")
+        # colinas pixel + terreno
+        ground = h - 46
+        for x in range(0, w, 23):
+            top = ground - ((x * 37) % 34)
+            c.create_rectangle(x, top, x + 23, ground + 8,
+                               fill="#2e7d4f", outline="")
+            c.create_rectangle(x, top, x + 23, top + 7,
+                               fill="#43b06b", outline="")
+        for x in range(0, w, 23):
+            for y in range(ground + 8, h, 19):
+                shade = "#6b4a2f" if (x // 23 + y // 19) % 2 else "#7d5836"
+                c.create_rectangle(x, y, x + 23, y + 19,
+                                   fill=shade, outline="#54381f")
+        # blocos flutuantes
+        for bx, by, colour in ((w - 250, 34, "#43b06b"),
+                               (w - 216, 58, "#8a8f98"),
+                               (w - 282, 66, "#5ac8fa")):
+            c.create_rectangle(bx, by, bx + 26, by + 26,
+                               fill=colour, outline="#10203c", width=2)
+        # Cao_Atrevido (personagem pixel desenhada)
+        px, py, u = w - 128, h - 148, 7
+        skin, hair, shirt, pants = "#c98d5e", "#3a2a1c", "#1f9e8f", "#2b3a8f"
+        c.create_rectangle(px, py, px + 8 * u, py + 8 * u,
+                           fill=skin, outline="")
+        c.create_rectangle(px, py, px + 8 * u, py + 2 * u,
+                           fill=hair, outline="")
+        c.create_rectangle(px, py + 2 * u, px + u, py + 5 * u,
+                           fill=hair, outline="")
+        c.create_rectangle(px + 7 * u, py + 2 * u, px + 8 * u, py + 5 * u,
+                           fill=hair, outline="")
+        for ex in (px + 1.4 * u, px + 5.2 * u):
+            c.create_rectangle(ex, py + 3.6 * u, ex + 1.3 * u, py + 4.6 * u,
+                               fill="#ffffff", outline="")
+            c.create_rectangle(ex + 0.5 * u, py + 3.9 * u,
+                               ex + 1.2 * u, py + 4.6 * u,
+                               fill="#26324d", outline="")
+        c.create_rectangle(px + 3 * u, py + 6.2 * u, px + 5 * u, py + 6.7 * u,
+                           fill="#7a4a2b", outline="")
+        c.create_rectangle(px + u, py + 8 * u, px + 7 * u, py + 12 * u,
+                           fill=shirt, outline="")
+        c.create_rectangle(px - u, py + 8 * u, px + u, py + 12 * u,
+                           fill=skin, outline="")
+        c.create_rectangle(px + 7 * u, py + 8 * u, px + 9 * u, py + 12 * u,
+                           fill=skin, outline="")
+        c.create_rectangle(px + u, py + 12 * u, px + 3.8 * u, py + 16 * u,
+                           fill=pants, outline="")
+        c.create_rectangle(px + 4.2 * u, py + 12 * u, px + 7 * u, py + 16 * u,
+                           fill=pants, outline="")
+        account = ""
+        if hasattr(self, "account"):
+            account = self.account.get().strip()
+        c.create_text(28, 28, anchor="w", fill="#bfe3ff",
+                      font=("Segoe UI", 10, "bold"),
+                      text=tr("hero_kicker", v=VERSION))
+        c.create_text(28, 64, anchor="w", fill="#ffffff",
+                      font=("Segoe UI", 27, "bold"),
+                      text=tr("home_title"))
+        c.create_text(28, 94, anchor="w", fill="#d9e9ff",
+                      font=("Segoe UI", 12),
+                      text=tr("hero_sub") +
+                      (("  ·  " + account) if account else ""))
+        pills = (tr("pill_turbo"), tr("pill_hud"), tr("pill_native"))
+        x = 28
+        for pill in pills:
+            width = 18 + len(pill) * 7
+            self._rounded(c, x, h - 72, width, 26, 13,
+                          fill="#16233f", outline="#5ac8fa", width=1)
+            c.create_text(x + width / 2, h - 59, fill="#eaf4ff",
+                          font=("Segoe UI", 9, "bold"), text=pill)
+            x += width + 10
+
     def _page_inicio(self):
         p = self.pages["inicio"]
-        ttk.Label(p, text=tr("home_title"), style="Title.TLabel").pack(anchor="w")
-        ttk.Label(p, text=tr("home_sub"),
-                  style="Muted.TLabel", wraplength=640).pack(anchor="w", pady=(4, 16))
-        row = ttk.Frame(p); row.pack(anchor="w", pady=4)
-        ttk.Label(row, text=tr("offline_account")).pack(side="left")
-        self.account = ttk.Combobox(row, width=20, state="readonly")
-        self.account.pack(side="left", padx=8)
-        # 3.0.3: selecionar guarda logo (antes so o Perfil guardava).
+        self.hero = tk.Canvas(p, height=178, bg="#22386b",
+                              highlightthickness=0, bd=0)
+        self.hero.pack(fill="x", pady=(0, 14))
+        self.hero.bind("<Configure>", self._draw_hero)
+        cols = ttk.Frame(p)
+        cols.pack(fill="both", expand=True)
+        cols.columnconfigure(0, weight=3)
+        cols.columnconfigure(1, weight=2)
+        cols.rowconfigure(0, weight=1)
+        # --- cartão principal: pronto a jogar ---
+        card, body = self._glass_card(cols, height=486)
+        card.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+        ttk.Label(body, text=tr("ready_title"),
+                  style="CardTitle.TLabel").pack(anchor="w")
+        ttk.Label(body, text=tr("ready_sub"), style="CardMuted.TLabel",
+                  wraplength=368).pack(anchor="w", pady=(2, 10))
+        ttk.Label(body, text=tr("offline_account"),
+                  style="CardMuted.TLabel").pack(anchor="w")
+        row = ttk.Frame(body, style="CardFrame.TFrame")
+        row.pack(fill="x", pady=(2, 8))
+        self.account = ttk.Combobox(row, state="readonly")
+        self.account.pack(side="left", fill="x", expand=True)
         self.account.bind("<<ComboboxSelected>>",
                           lambda _e: self._save_selection())
-        self.new_account = ttk.Entry(row, width=18)
-        self.new_account.pack(side="left")
+        self.new_account = ttk.Entry(row, width=12)
+        self.new_account.pack(side="left", padx=(8, 0))
         self.new_account.bind("<Return>", lambda _e: self.add_account())
-        ttk.Button(row, text=tr("add"), command=self.add_account).pack(side="left", padx=6)
-        row2 = ttk.Frame(p); row2.pack(anchor="w", pady=4)
-        ttk.Label(row2, text=tr("version")).pack(side="left")
-        self.version = ttk.Combobox(row2, width=24, state="readonly")
-        self.version.pack(side="left", padx=8)
+        ttk.Button(row, text=tr("add"),
+                   command=self.add_account).pack(side="left", padx=(6, 0))
+        ttk.Label(body, text=tr("version"),
+                  style="CardMuted.TLabel").pack(anchor="w")
+        self.version = ttk.Combobox(body, state="readonly")
+        self.version.pack(fill="x", pady=(2, 6))
         self.version.bind("<<ComboboxSelected>>",
                           lambda _e: self._save_selection())
-        # 3.0.4: seletores preenchidos JA ao abrir, do config local —
-        # nunca esperar pelo motor (se o --check falhar no Windows,
-        # ficavam vazios/readonly e nao dava nem escolher versao).
+        # 3.0.4: seletores preenchidos JA ao abrir, do config local.
         _cfg = read_local_config()
         _accounts = [a["name"] for a in _cfg.get("accounts", [])
                      if isinstance(a, dict) and a.get("name")]
@@ -658,24 +880,72 @@ class LauncherApp(tk.Tk):
             [v for v in FALLBACK_VERSIONS if v != _selected]
         self.version["values"] = _versions
         self.version.set(_versions[0])
-        ttk.Button(row2, text=tr("install"), command=lambda: self.install(False)).pack(side="left", padx=3)
-        ttk.Button(row2, text=tr("install_fabric"), command=lambda: self.install(True)).pack(side="left", padx=3)
-        ttk.Button(row2, text=tr("optimize"), command=self.optimize).pack(side="left", padx=3)
-        row3 = ttk.Frame(p); row3.pack(anchor="w", pady=4)
-        ttk.Label(row3, text=tr("profile")).pack(side="left")
-        self.instance = ttk.Combobox(row3, width=28, state="readonly")
-        self.instance.pack(side="left", padx=8)
-        self.instance.bind("<<ComboboxSelected>>", lambda _e: self.pick_instance())
-        self.java_label = ttk.Label(p, text="", style="Muted.TLabel")
-        self.java_label.pack(anchor="w", pady=(12, 2))
-        play = ttk.Frame(p); play.pack(anchor="w", pady=14)
+        row2 = ttk.Frame(body, style="CardFrame.TFrame")
+        row2.pack(anchor="w", pady=(0, 8))
+        ttk.Button(row2, text=tr("install"),
+                   command=lambda: self.install(False)).pack(side="left")
+        ttk.Button(row2, text=tr("install_fabric"),
+                   command=lambda: self.install(True)).pack(
+                       side="left", padx=6)
+        ttk.Button(row2, text=tr("optimize"),
+                   command=self.optimize).pack(side="left")
+        ttk.Label(body, text=tr("profile"),
+                  style="CardMuted.TLabel").pack(anchor="w")
+        self.instance = ttk.Combobox(body, state="readonly")
+        self.instance.pack(fill="x", pady=(2, 4))
+        self.instance.bind("<<ComboboxSelected>>",
+                           lambda _e: self.pick_instance())
+        self.java_label = ttk.Label(body, text="",
+                                    style="CardMuted.TLabel")
+        self.java_label.pack(anchor="w", pady=(4, 8))
+        play = ttk.Frame(body, style="CardFrame.TFrame")
+        play.pack(fill="x")
         ttk.Button(play, text=tr("play"), style="Play.TButton",
                    command=lambda: self.play()).pack(side="left")
         ttk.Button(play, text=tr("ms_login"),
                    command=lambda: webbrowser.open(
-                       "https://www.minecraft.net/en-us/login")).pack(side="left", padx=10)
-        ttk.Label(p, text=tr("offline_note"),
-                  style="Muted.TLabel").pack(anchor="w")
+                       "https://www.minecraft.net/en-us/login")).pack(
+                           side="left", padx=10)
+        ttk.Label(body, text=tr("offline_note"),
+                  style="CardMuted.TLabel", wraplength=368).pack(
+                      anchor="w", pady=(10, 0))
+        # --- coluna direita: novidades, Hub, atalhos ---
+        right = ttk.Frame(cols)
+        right.grid(row=0, column=1, sticky="nsew")
+        news, news_body = self._glass_card(right, pad=14, height=142)
+        news.pack(fill="x", pady=(0, 12))
+        ttk.Label(news_body, text=tr("news_title"),
+                  style="CardTitle.TLabel").pack(anchor="w")
+        ttk.Label(news_body, text=tr("news_body"),
+                  style="CardMuted.TLabel", wraplength=258).pack(
+                      anchor="w", pady=(4, 0))
+        hub, hub_body = self._glass_card(right, pad=14, height=162)
+        hub.pack(fill="x", pady=(0, 12))
+        ttk.Label(hub_body, text=tr("hub_title"),
+                  style="CardTitle.TLabel").pack(anchor="w")
+        ttk.Label(hub_body, text=tr("hub_body"),
+                  style="CardMuted.TLabel", wraplength=258).pack(
+                      anchor="w", pady=(4, 8))
+        ttk.Button(hub_body, text=tr("hub_button"),
+                   command=lambda: self.show("servidores")).pack(anchor="w")
+        quick, quick_body = self._glass_card(right, pad=14, height=158)
+        quick.pack(fill="both", expand=True)
+        ttk.Label(quick_body, text=tr("quick_title"),
+                  style="CardTitle.TLabel").pack(anchor="w", pady=(0, 8))
+        grid = ttk.Frame(quick_body, style="CardFrame.TFrame")
+        grid.pack(fill="both", expand=True)
+        grid.columnconfigure(0, weight=1)
+        grid.columnconfigure(1, weight=1)
+        shortcuts = (("perfis", "Ctrl+2"), ("mods", "Ctrl+5"),
+                     ("datapacks", "Ctrl+8"), ("pontos", "Ctrl+9"),
+                     ("versoes", "Ctrl+3"), ("definicoes", "Ctrl+6"))
+        for i, (key, hint) in enumerate(shortcuts):
+            ttk.Button(grid, style="Quick.TButton",
+                       text="%s   %s" % (tr("tab_" + key), hint),
+                       command=lambda k=key: self.show(k)).grid(
+                           row=i // 2, column=i % 2, sticky="ew",
+                           padx=3, pady=3)
+        self.after(60, self._draw_hero)
 
     def _page_perfis(self):
         p = self.pages["perfis"]
@@ -823,6 +1093,17 @@ class LauncherApp(tk.Tk):
         lang_set.pack(anchor="w", pady=4)
         lang_set.bind("<<ComboboxSelected>>",
                       lambda _e: self._language_changed())
+        ttk.Label(p, text=tr("game_dir")).pack(anchor="w", pady=(14, 2))
+        _cfg_dir = str(read_local_config().get("gameDir") or "")
+        self.game_dir_var = tk.StringVar(value=_cfg_dir)
+        dir_row = ttk.Frame(p)
+        dir_row.pack(fill="x", pady=4)
+        ttk.Entry(dir_row, textvariable=self.game_dir_var).pack(
+            side="left", fill="x", expand=True)
+        ttk.Button(dir_row, text=tr("browse"),
+                   command=self._browse_game_dir).pack(side="left", padx=(8, 0))
+        ttk.Label(p, text=tr("game_dir_note"), style="Muted.TLabel",
+                  wraplength=640).pack(anchor="w")
         ttk.Button(p, text=tr("save_settings"), command=self.save_settings).pack(
             anchor="w", pady=12)
         ttk.Label(p, text=tr("java_note"),
@@ -861,7 +1142,7 @@ class LauncherApp(tk.Tk):
         self.dev_follow_var = tk.BooleanVar(value=True)
         ttk.Checkbutton(row, text=tr("follow_live"),
                         variable=self.dev_follow_var).pack(side="left", padx=8)
-        self.dev_on_play_var = tk.BooleanVar(value=True)
+        self.dev_on_play_var = tk.BooleanVar(value=False)  # 3.1.0 escondida
         ttk.Checkbutton(row, text=tr("dev_on_play"),
                         variable=self.dev_on_play_var,
                         command=self._dev_on_play_changed).pack(side="left", padx=3)
@@ -1114,6 +1395,7 @@ class LauncherApp(tk.Tk):
         self.after(80, self._drain)
 
     def run_async(self, label, fn, done=None, on_error=None, quiet=False):
+        self.clear_error()
         self.status.set(label + "…")
 
         def work():
@@ -1121,7 +1403,8 @@ class LauncherApp(tk.Tk):
                 result = fn()
             except Exception as error:  # mostra, nunca crasha a janela
                 def fail(e=error):
-                    self.status.set(tr("error"))
+                    # 3.1.0: visivel sempre (faixa), mesmo em quiet.
+                    self.show_error(str(e))
                     if on_error:
                         on_error(e)
                     if not quiet:
@@ -1197,10 +1480,16 @@ class LauncherApp(tk.Tk):
         self.turbo_var.set(cfg.get("turboMode", True) is not False)
         self.preset.set(cfg.get("fpsPreset", "turbo"))
         self.auto_update_var.set(cfg.get("autoUpdate", True) is not False)
-        self.dev_on_play_var.set(cfg.get("devConsoleOnPlay", True) is not False)
+        # 3.1.0: consola de dev escondida por defeito (Ctrl+7 abre).
+        # Nao segue o valor antigo guardado, que era "abrir ao jogar"
+        # por defeito nas versoes anteriores.
+        self.dev_on_play_var.set(False)
+        if hasattr(self, "game_dir_var") and cfg.get("gameDir"):
+            self.game_dir_var.set(str(cfg["gameDir"]))
         if not self._tab_loaded:
             self._tab_loaded = True
-            self.show(cfg.get("lastTab", "inicio"))
+            _last = cfg.get("lastTab", "inicio")
+            self.show("inicio" if _last == "consola" else _last)
         self.glass_var.set(cfg.get("glassEnabled", True) is not False)
         # 3.0.9: se o motor trouxer outro idioma guardado, segue-o.
         _lang = str(cfg.get("language") or "").lower()
@@ -1244,6 +1533,7 @@ class LauncherApp(tk.Tk):
             patch["selectedVersion"] = self.version.get().strip()
         if patch:
             write_local_config(patch)  # 3.0.4: local primeiro, ja
+            self._draw_hero()
             threading.Thread(
                 target=lambda: self._save_quiet(patch), daemon=True).start()
 
@@ -1263,6 +1553,7 @@ class LauncherApp(tk.Tk):
     def add_account(self):
         name = self.new_account.get().strip()
         if not re.fullmatch(r"[A-Za-z0-9_]{3,16}", name):
+            self.show_error(tr("invalid_name"))
             messagebox.showerror("C_A Launcher",
                                  tr("invalid_name"))
             return
@@ -1310,6 +1601,7 @@ class LauncherApp(tk.Tk):
     def install(self, fabric, version=None):
         version = (version or self.version.get()).strip()
         if not version:
+            self.show_error(tr("pick_version_tab"))
             messagebox.showinfo("C_A Launcher", tr("pick_version_tab"))
             return
         self.version.set(version)
@@ -1325,6 +1617,7 @@ class LauncherApp(tk.Tk):
         version = self.version.get().strip()
         mc = re.search(r"\d+\.\d+(?:\.\d+)?", version or "")
         if not mc:
+            self.show_error(tr("pick_install_version"))
             messagebox.showinfo("C_A Launcher", tr("pick_install_version"))
             return
         self.run_async(tr("optimization"), lambda: self.engine.call(
@@ -1333,6 +1626,7 @@ class LauncherApp(tk.Tk):
     def play(self, join=None):
         version = self.version.get().strip()
         if not version:
+            self.show_error(tr("install_version_first"))
             messagebox.showinfo("C_A Launcher",
                                 tr("install_version_first"))
             return
@@ -1341,7 +1635,8 @@ class LauncherApp(tk.Tk):
         if account not in list(self.account["values"] or []):
             self.account["values"] = list(self.account["values"] or []) + [account]
         self.account.set(account)
-        # 3.0.0: JOGAR abre a consola dev para ver o arranque ao vivo.
+        # 3.1.0: JOGAR nao abre terminal nenhum; consola so Ctrl+7
+        # (ou se o utilizador ligar o interruptor dentro dela).
         if self.dev_on_play_var.get():
             self.show("consola")
             self.refresh_dev_console()
@@ -1542,6 +1837,16 @@ class LauncherApp(tk.Tk):
             tr("glass_opaque", n=int(self.glass_scale.get()))
             if self.glass_enabled else tr("glass_off")))
 
+    def _browse_game_dir(self):
+        current = self.game_dir_var.get().strip()
+        folder = filedialog.askdirectory(
+            title=tr("game_dir"),
+            initialdir=current if current and os.path.isdir(current)
+            else os.path.expanduser("~"))
+        if folder:
+            self.game_dir_var.set(folder)
+            self.status.set(tr("folder", path=folder))
+
     def save_settings(self):
         patch = {"ramMb": int(self.ram.get()),
                  "optimizeByDefault": bool(self.optimize_var.get()),
@@ -1552,6 +1857,11 @@ class LauncherApp(tk.Tk):
                  "glassEnabled": bool(self.glass_var.get()),
                  "glassOpacity": int(self.glass_scale.get()) / 100.0,
                  "language": self.language}
+        if self.current_tab == "consola":
+            patch["lastTab"] = "inicio"
+        _game_dir = self.game_dir_var.get().strip()
+        if _game_dir:
+            patch["gameDir"] = _game_dir
         # 3.0.3: nunca gravar conta/versao vazias por cima das guardadas.
         if self.account.get().strip():
             patch["activeAccount"] = self.account.get().strip()
