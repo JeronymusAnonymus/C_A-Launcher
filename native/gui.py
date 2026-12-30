@@ -28,7 +28,7 @@ from tkinter import filedialog, messagebox, ttk
 # A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
 # launcher.ts ao abrir a janela): nunca mais fica presa numa versao
 # antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
-VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.1.1"
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.1.2"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -40,7 +40,8 @@ FONT_SMALL = ("Segoe UI", 9)
 # vazio e nao havia nada para selecionar/guardar). Instalar/JOGAR
 # descarrega a escolhida; as instaladas entram a frente destas.
 FALLBACK_VERSIONS = ["26.4.1", "26.4", "26.3", "1.21.11", "1.21.10",
-                     "1.21.8", "1.21.4", "1.21.1", "1.20.6", "1.20.1"]
+                     "1.21.8", "1.21.4", "1.21.1", "1.20.6", "1.20.1",
+                     "1.16.5", "1.12.2", "b1.7.3", "a1.2.6"]
 
 
 def local_config_dir():
@@ -129,7 +130,10 @@ STRINGS = {
   "use_profile": "Usar perfil selecionado", "delete_profile": "Apagar perfil",
   "new_profile": "Novo perfil:", "create_profile": "Criar perfil",
   "curseforge_note": "CurseForge: os mods do manifest descarregam pela API oficial com a tua chave gratuita (console.curseforge.com). Sem chave, o perfil é criado com os overrides e o Launcher diz quantos mods faltam — não finge completo.",
-  "versions_title": "Versões oficiais", "refresh_list": "Atualizar lista",
+  "versions_title": "Versões oficiais Mojang — recentes, snapshots, antigas, Beta e Alpha",
+  "versions_note": "Alpha/Beta/antigas (até 1.13.1) são vanilla limpo: sem Fabric/Turbo/HUD/datapacks, com Java 8 oficial Mojang descarregado sozinho. Sons antigos podem faltar, skins/capas podem não aparecer e multiplayer é só em servidores da mesma versão.",
+  "old_vanilla": "Essa versão é Alpha/Beta/antiga: não tem Fabric nem otimização — instala e joga vanilla limpo.",
+  "refresh_list": "Atualizar lista",
   "install_selected": "Instalar selecionada",
   "fabric_selected": "Fabric na selecionada",
   "servers_title": "Servidores", "col_name": "Nome",
@@ -159,7 +163,7 @@ STRINGS = {
   "self_test_done": "Teste neste PC: {result}\nRelatório guardado em:\n{path}\n\nSe algo falhar, envia esse ficheiro ao Miguel.",
   "self_test_ok": "OK ✓",
   "self_test_fail": "FALHOU — vê o relatório",
-  "java_note": "Java 21 é necessário para correr o Minecraft. Sem garantia de FPS — depende do PC.",
+  "java_note": "O Java certo por versão descarrega sozinho do Mojang (8 para Alpha/Beta/1.16.5, 21/25 nas recentes). Sem garantia de FPS — depende do PC.",
   "dev_title": ">_ Consola de dev — o que está a acontecer",
   "dev_sub": "Ao vivo (atualiza a cada segundo): o que o Launcher faz ao arrancar + o registo do Minecraft. Se o jogo não abrir, é aqui que se vê porquê — copia o registo e manda foto/texto.",
   "reading_log": "A ler registo…", "refresh_now": "Atualizar agora",
@@ -206,7 +210,7 @@ STRINGS = {
   "engine_saved_local": "Motor não respondeu — conta/versão guardadas neste PC ✓",
   "installed_at": "Instalado em: {exe}{mark}\nOs teus dados (conta, versão, perfis): {data}",
   "not_yet_mark": " (ainda não)",
-  "java_missing": "Java não encontrado — instala Java 21 para jogar.",
+  "java_missing": "Java: descarrega sozinho do Mojang ao jogar (o certo para cada versão).",
   "saving": "A guardar", "invalid_name": "Nome inválido (3-16 letras/números/_, sem espaços).",
   "account_saved": "Conta {name} guardada ✓",
   "account_saved_local": "Conta {name} guardada neste PC ✓",
@@ -246,8 +250,8 @@ STRINGS = {
   "pill_native": "Nativo · PT/EN",
   "ready_title": "Pronto a jogar",
   "ready_sub": "Escolhe conta, versão e perfil — depois JOGAR. Tudo fica guardado neste PC.",
-  "news_title": "✨ Novidades 3.1.1",
-  "news_body": "Novo ecrã inicial com arte, JOGAR grande e cartões de vidro. Consola de dev escondida (Ctrl+7). Erros sempre visíveis. Pasta .minecraft à tua escolha nas Definições.",
+  "news_title": "✨ Novidades 3.1.2",
+  "news_body": "Versões antigas até Alpha no separador Versões (Beta e antigas incluídas), vanilla limpo com Java 8 Mojang automático.",
   "hub_title": "◉ Hub C_A e servidores",
   "hub_body": "Portais do Hub no menu principal do jogo e os teus servidores guardados, com estado e entrada direta.",
   "hub_button": "Ver servidores",
@@ -284,7 +288,10 @@ STRINGS = {
   "use_profile": "Use selected profile", "delete_profile": "Delete profile",
   "new_profile": "New profile:", "create_profile": "Create profile",
   "curseforge_note": "CurseForge: manifest mods download through the official API with your own free key (console.curseforge.com). Without a key, the profile is created with the overrides and the Launcher says how many mods are missing — it never pretends to be complete.",
-  "versions_title": "Official versions", "refresh_list": "Refresh list",
+  "versions_title": "Official Mojang versions — recent, snapshots, old, Beta and Alpha",
+  "versions_note": "Alpha/Beta/old releases (up to 1.13.1) are clean vanilla: no Fabric/Turbo/HUD/datapacks, with official Mojang Java 8 downloaded automatically. Old sounds may be missing, skins/capes may not show, and multiplayer only works on servers of the same version.",
+  "old_vanilla": "That version is Alpha/Beta/old: it has no Fabric or optimization — install and play clean vanilla.",
+  "refresh_list": "Refresh list",
   "install_selected": "Install selected",
   "fabric_selected": "Fabric on selected",
   "servers_title": "Servers", "col_name": "Name",
@@ -314,7 +321,7 @@ STRINGS = {
   "self_test_done": "Test on this PC: {result}\nReport saved to:\n{path}\n\nIf something fails, send that file to Miguel.",
   "self_test_ok": "OK ✓",
   "self_test_fail": "FAILED — see the report",
-  "java_note": "Java 21 is required to run Minecraft. No FPS guarantee — it depends on your PC.",
+  "java_note": "The right Java per version downloads automatically from Mojang (8 for Alpha/Beta/1.16.5, 21/25 for recent). No FPS guarantee — it depends on your PC.",
   "dev_title": ">_ Dev console — what is happening",
   "dev_sub": "Live (updates every second): what the Launcher does while starting + the Minecraft log. If the game does not open, this is where you see why — copy the log and send a photo/text.",
   "reading_log": "Reading log…", "refresh_now": "Refresh now",
@@ -361,7 +368,7 @@ STRINGS = {
   "engine_saved_local": "Engine did not respond — account/version saved on this PC ✓",
   "installed_at": "Installed at: {exe}{mark}\nYour data (account, version, profiles): {data}",
   "not_yet_mark": " (not yet)",
-  "java_missing": "Java not found — install Java 21 to play.",
+  "java_missing": "Java: downloads automatically from Mojang when you play (the right one per version).",
   "saving": "Saving", "invalid_name": "Invalid name (3-16 letters/numbers/_, no spaces).",
   "account_saved": "Account {name} saved ✓",
   "account_saved_local": "Account {name} saved on this PC ✓",
@@ -401,8 +408,8 @@ STRINGS = {
   "pill_native": "Native · PT/EN",
   "ready_title": "Ready to play",
   "ready_sub": "Pick account, version and profile — then PLAY. Everything stays saved on this PC.",
-  "news_title": "✨ What's new in 3.1.1",
-  "news_body": "New home screen with artwork, a big PLAY button and glass cards. Dev console hidden (Ctrl+7). Errors always visible. Your own .minecraft folder in Settings.",
+  "news_title": "✨ What's new in 3.1.2",
+  "news_body": "Old versions down to Alpha in the Versions tab (Beta and old releases included), clean vanilla with automatic Mojang Java 8.",
   "hub_title": "◉ C_A Hub and servers",
   "hub_body": "Hub portals in the game's main menu and your saved servers, with status and direct join.",
   "hub_button": "View servers",
@@ -995,6 +1002,8 @@ class LauncherApp(tk.Tk):
     def _page_versoes(self):
         p = self.pages["versoes"]
         ttk.Label(p, text=tr("versions_title"), style="H.TLabel").pack(anchor="w")
+        ttk.Label(p, text=tr("versions_note"), style="Muted.TLabel",
+                  wraplength=640).pack(anchor="w", pady=(4, 0))
         self.versions = tk.Listbox(p, bg=CARD, fg=TEXT, font=FONT_SMALL,
                                    selectbackground=ACCENT, height=16, borderwidth=0)
         self.versions.pack(fill="both", expand=True, pady=10)
@@ -1602,13 +1611,31 @@ class LauncherApp(tk.Tk):
 
     def _selected_version(self):
         sel = self.versions.curselection()
-        return self.versions.get(sel[0]) if sel else self.version.get()
+        if not sel:
+            return self.version.get()
+        item = self.versions.get(sel[0])
+        if item.startswith("—"):
+            return self.version.get()  # cabecalho de grupo nao e versao
+        return item.split(" ·")[0].strip()
 
     def load_versions(self):
         def done(data):
             self.versions.delete(0, "end")
-            for version in data.get("versions", []):
-                self.versions.insert("end", version)
+            groups = data.get("groups") or []
+            if groups:
+                for group in groups:
+                    label = group.get("labelEn" if LANG == "en" else "labelPt", "")
+                    self.versions.insert(
+                        "end", "— %s (%d) —" % (label, len(group.get("versions", []))))
+                    tag = {"alpha": "Alpha", "beta": "Beta",
+                           "antigas": "Antiga" if LANG == "pt" else "Old",
+                           "snapshots": "Snapshot"}.get(group.get("group"), "")
+                    for version in group.get("versions", []):
+                        self.versions.insert(
+                            "end", "%s · %s" % (version, tag) if tag else version)
+            else:
+                for version in data.get("versions", []):
+                    self.versions.insert("end", version)
         self.run_async(tr("mojang_versions"),
                        lambda: self.engine.call("--list-versions"), done)
 
@@ -1617,6 +1644,10 @@ class LauncherApp(tk.Tk):
         if not version:
             self.show_error(tr("pick_version_tab"))
             messagebox.showinfo("C_A Launcher", tr("pick_version_tab"))
+            return
+        if fabric and re.match(r"^(a\d|b\d|rd-|c0\.|inf-)", version):
+            self.show_error(tr("old_vanilla"))
+            messagebox.showinfo("C_A Launcher", tr("old_vanilla"))
             return
         self.version.set(version)
         self._save_selection()  # 3.0.3: guarda a escolha antes de instalar
@@ -1629,7 +1660,16 @@ class LauncherApp(tk.Tk):
 
     def optimize(self):
         version = self.version.get().strip()
+        if re.match(r"^(a\d|b\d|rd-|c0\.|inf-)", version or ""):
+            self.show_error(tr("old_vanilla"))
+            messagebox.showinfo("C_A Launcher", tr("old_vanilla"))
+            return
         mc = re.search(r"\d+\.\d+(?:\.\d+)?", version or "")
+        if mc and mc.group(0).startswith("1.") and \
+                int(mc.group(0).split(".")[1]) < 14:
+            self.show_error(tr("old_vanilla"))
+            messagebox.showinfo("C_A Launcher", tr("old_vanilla"))
+            return
         if not mc:
             self.show_error(tr("pick_install_version"))
             messagebox.showinfo("C_A Launcher", tr("pick_install_version"))

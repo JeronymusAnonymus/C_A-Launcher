@@ -2,14 +2,14 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (3.1.0), sem HTML, Liquid Glass**: janela
+**Aplicação nativa normal (3.1.2 em código; download público v3.1.0), sem HTML, Liquid Glass**: janela
 própria de desktop com hero, cartão **“Pronto a jogar”** (conta, versão
 e perfil) e botão **JOGAR** grande; barra lateral agrupada
 (Jogar / Conteúdo / Sistema). Não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
 Java) continua no binário; a janela **não precisa de Python instalado**
 (no Windows o Python+Tkinter vai embutido no .exe; no C_A OS já vem) e
-Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; se faltar, o Launcher descarrega o runtime oficial Mojang). Conta Microsoft só no launcher oficial.
+Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21, Alpha/Beta/1.16.5 = Java 8; se faltar, o Launcher descarrega o runtime oficial Mojang). Conta Microsoft só no launcher oficial.
 
 ## ⬇️ Descarregar
 
@@ -28,9 +28,23 @@ perfil e **JOGAR** grande, novidades e Hub C_A em cartões Liquid Glass,
 barra lateral agrupada (Jogar / Conteúdo / Sistema), consola de dev
 escondida por defeito (**Ctrl+7**), erros sempre visíveis e pasta
 `.minecraft` escolhível em Definições. Notas completas:
-[docs/release-3.1.0.md](docs/release-3.1.0.md). (A 3.1.1, com prova
-Windows/self-test, está em código e ainda sem Release publicada —
-[docs/release-3.1.1.md](docs/release-3.1.1.md).)
+[docs/release-3.1.0.md](docs/release-3.1.0.md). (A 3.1.1 prova
+Windows/self-test e a 3.1.2 versões antigas até Alpha estão em código
+e ainda sem Release publicada — [docs/release-3.1.1.md](docs/release-3.1.1.md),
+[docs/release-3.1.2.md](docs/release-3.1.2.md). Os downloads acima são
+da v3.1.0 até a Release nova sair pelo workflow.)
+
+**3.1.2 — Versões antigas até Alpha** 🕰️: separador Versões com todas
+as versões oficiais Mojang agrupadas (recentes, snapshots, antigas
+1.0–1.13.1, **Beta 26**, **Alpha 35 até rd-132211**). Alpha/Beta/
+antigas arrancam vanilla limpo com **Java 8 oficial Mojang**
+(`jre-legacy`, descarregado sozinho, SHA1) — sem Fabric/Turbo/HUD/
+datapacks, que não existem para essas versões. Assets antigos
+(`resources/` pre-1.6, virtual 1.6) materializados; Java é sempre a
+major exata da versão (Java moderno partia Alpha/1.16.5). Provado a
+arrancar a1.2.6 e b1.7.3 até ao ecrã inicial em Xvfb. Sons antigos
+podem faltar, skins/capas podem não aparecer, multiplayer só em
+servidores da mesma versão.
 
 **3.0.10 — Hub C_A + auto-resolver mods** ★🔧: no menu principal do
 Minecraft, botão **Hub C_A** abre uma praça com portais para os servidores
@@ -359,7 +373,7 @@ pedir clique-direito → Abrir. Verifica o `SHA256SUMS.txt` da Release.
 
 **Não precisas de instalar Python nem Java à mão**: no Windows o
 Python+Tkinter vai embutido no `.exe`; para o Minecraft, o Launcher usa
-o Java certo por versão (26.x = Java 25, 1.21 = Java 21) e, se faltar,
+o Java certo por versão (26.x = Java 25, 1.21 = Java 21, Alpha/Beta/1.16.5 = Java 8) e, se faltar,
 descarrega o runtime oficial da Mojang.
 
 ## O que faz
@@ -395,7 +409,7 @@ descarrega o runtime oficial da Mojang.
 ```
 ca-launcher                 janela nativa Liquid Glass
 ca-launcher --check         diagnóstico JSON
-ca-launcher --list-versions versões oficiais Mojang
+ca-launcher --list-versions versões oficiais Mojang agrupadas (recentes/snapshots/antigas/Beta/Alpha)
 ca-launcher --install <v> | --install-fabric <v>
 ca-launcher --fps-boost <v> [--preset qualidade|equilibrado|fps-maximo]
 ca-launcher --launch <v> [--offline <nome>] [--dry-run]
@@ -448,12 +462,13 @@ o FPS Boost instala). Arte e código originais C_A Studios.
 
 ## English summary
 
-**C_A Launcher 3.1.0** is a free, open-source (MIT) native desktop launcher
+**C_A Launcher** is a free, open-source (MIT) native desktop launcher
 for Minecraft Java Edition, made by C_A Studios. The interface is in
 **Portuguese by default with full English support** — switch any time
 with the **Idioma / Language** selector in the sidebar (or Settings);
 the choice is saved and applies immediately. It downloads official
-Mojang versions (SHA1-verified), installs Fabric, keeps per-profile
+Mojang versions (SHA1-verified) — including old versions down to
+Alpha/Beta as clean vanilla with automatic Mojang Java 8 — installs Fabric, keeps per-profile
 folders, imports modpacks from Modrinth, CurseForge, Prism Launcher,
 MultiMC or a generic zip, and has a maximum-FPS **Turbo Mode** on by
 default (no FPS guarantee — it depends on your PC). The optional C_A

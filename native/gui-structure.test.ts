@@ -11,8 +11,8 @@ const gui = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "gui.py"), "utf8");
 
 test("3.1.0 versao em todo o lado", () => {
-  expect(VERSION).toBe("3.1.1");
-  expect(gui).toContain('or "3.1.1"');
+  expect(VERSION).toBe("3.1.2");
+  expect(gui).toContain('or "3.1.2"');
 });
 
 test("3.1.0 hero + JOGAR grande + cartoes de vidro redondos", () => {

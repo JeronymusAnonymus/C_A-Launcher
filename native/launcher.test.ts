@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("3.1.1");
+  expect(VERSION).toBe("3.1.2");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("3.1.1");
+  expect(VERSION).toBe("3.1.2");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("3.1.1");
+  expect(VERSION).toBe("3.1.2");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("3.1.1");
+  expect(VERSION).toBe("3.1.2");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -958,7 +958,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
     { pid: child.pid, startedAt: Date.now() - 5000, windowSeen: false,
       versionId: "fabric-26.4.1" }));
   const st = devConsoleState(cfg, dir);
-  expect(st.version).toBe("3.1.1");
+  expect(st.version).toBe("3.1.2");
   expect(st.game.alive).toBe(true);
   expect(st.game.windowSeen).toBe(false);
   expect(st.game.ageMs).toBeGreaterThanOrEqual(5000);
@@ -991,7 +991,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
 });
 
 test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", () => {
-  expect(VERSION).toBe("3.1.1");
+  expect(VERSION).toBe("3.1.2");
   const dir = mkdtempSync(join(tmpdir(), "ca-dup-"));
   const jar = (id: string, version: string, depends: any, cls = "") => zipStore([
     { name: "fabric.mod.json", data: Buffer.from(JSON.stringify({ id, version, depends })) },
@@ -1032,7 +1032,7 @@ test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", 
 });
 
 test("3.0.3 Windows persistencia: conta/versao guardadas, config atomico, instalacao verificada", async () => {
-  expect(VERSION).toBe("3.1.1");
+  expect(VERSION).toBe("3.1.2");
   const { windowsDesktopDir, patchConfig, loadConfig, saveConfig } =
     await import("./launcher.ts");
   // Ambiente de Trabalho real com OneDrive redirecionado
@@ -1082,7 +1082,7 @@ test("3.0.3 Windows persistencia: conta/versao guardadas, config atomico, instal
 });
 
 test("3.0.3 seletor nunca vazio: lock config, addAccount, fallback versoes", async () => {
-  expect(VERSION).toBe("3.1.1");
+  expect(VERSION).toBe("3.1.2");
   const { addAccount, patchConfig, loadConfig, mergeConfig } =
     await import("./launcher.ts");
   const home = mkdtempSync(join(tmpdir(), "ca-sel-"));
@@ -1119,7 +1119,7 @@ test("3.0.3 seletor nunca vazio: lock config, addAccount, fallback versoes", asy
 });
 
 test("3.0.4 janela guarda conta/versao local sem motor", () => {
-  expect(VERSION).toBe("3.1.1");
+  expect(VERSION).toBe("3.1.2");
   const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
   // seletores preenchidos ao abrir do config local, nao do --check
   expect(gui).toContain("write_local_config");
@@ -1167,7 +1167,7 @@ test("3.0.5 HUD 1.5: instalar atualiza jar, 26.4 embutido, fallback 1.4.0", asyn
 });
 
 test("3.0.7 zona Datapacks: catalogo, zip embutido, instalar/remover/descarregar", async () => {
-  expect(VERSION).toBe("3.1.1");
+  expect(VERSION).toBe("3.1.2");
   const { DATAPACK_CATALOG, datapackBytes, datapacksState, installDatapack,
     removeDatapack, downloadDatapack } = await import("./launcher.ts");
   const { mkdirSync: mk306, writeFileSync: wf306 } = await import("node:fs");
@@ -1220,7 +1220,7 @@ test("3.0.7 zona Datapacks: catalogo, zip embutido, instalar/remover/descarregar
 
 import { syncCaPoints, advancementPoints } from "./launcher.ts";
 test("3.0.7 Pontos C_A: advancements uma vez, desbloqueios, sem botao exclusivos/Aternos", () => {
-  expect(VERSION).toBe("3.1.1");
+  expect(VERSION).toBe("3.1.2");
   expect(advancementPoints("minecraft:story/root").points).toBe(10);
   expect(advancementPoints("cao_atrevido:root").points).toBe(15);
   expect(advancementPoints("ca_totem:salvou").points).toBe(20);
@@ -1240,7 +1240,7 @@ test("3.0.7 Pontos C_A: advancements uma vez, desbloqueios, sem botao exclusivos
 });
 
 test("3.0.8 HUD 1.6.0 /stopandexit nas tres eras", () => {
-  expect(VERSION).toBe("3.1.1");
+  expect(VERSION).toBe("3.1.2");
   const base = join(import.meta.dir, "..", "mods", "cao-atrevido-hud");
   const yarn = readFileSync(join(base, "src/main/java/pt/caostudios/caoatrevido/CaoAtrevidoHud.java"), "utf8");
   expect(yarn).toContain('ClientCommandManager.literal("stopandexit")');
@@ -1278,7 +1278,7 @@ test("3.0.8 HUD 1.6.0 /stopandexit nas tres eras", () => {
 });
 
 test("3.0.9 ingles PT/EN: defeito portugues, toggle persiste, UI completa", () => {
-  expect(VERSION).toBe("3.1.1");
+  expect(VERSION).toBe("3.1.2");
   expect(defaultConfig().language).toBe("pt");
   expect(mergeConfig({ language: "en" }).language).toBe("en");
   expect(mergeConfig({ language: "fr" }).language).toBe("pt");
@@ -1305,7 +1305,7 @@ test("3.0.9 ingles PT/EN: defeito portugues, toggle persiste, UI completa", () =
 });
 
 test("3.0.10 Hub C_A + auto-resolver mods sem mostrar erro", async () => {
-  expect(VERSION).toBe("3.1.1");
+  expect(VERSION).toBe("3.1.2");
   const base = join(import.meta.dir, "..", "mods", "cao-atrevido-hud");
   for (const era of ["src", "src26", "src26_3"]) {
     const hub = readFileSync(join(base, era,
@@ -1342,4 +1342,106 @@ test("3.0.10 Hub C_A + auto-resolver mods sem mostrar erro", async () => {
   const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
   expect(gui).toContain("fixing_mods");
   expect(gui).toContain("Fixing mods automatically");
+});
+
+// ---------- 3.1.2 versoes antigas ate Alpha + 1.16.5 mods ----------
+import { groupManifestVersions, versionGroupOf, supportsFabric, isLegacyMc,
+  isAlphaBetaId, pickJavaFallback, materializeLegacyAssets, joinServerArgs,
+  installFabric } from "./launcher.ts";
+import { existsSync as existsFs2, readFileSync as readFs2 } from "node:fs";
+
+test("3.1.2 grupos do manifesto: recentes/snapshots/antigas/Beta/Alpha", () => {
+  const manifest = { versions: [
+    { id: "26.4.1", type: "release" }, { id: "1.21.4", type: "release" },
+    { id: "1.16.5", type: "release" }, { id: "1.12.2", type: "release" },
+    { id: "1.0", type: "release" }, { id: "24w01a", type: "snapshot" },
+    { id: "b1.7.3", type: "old_beta" }, { id: "a1.2.6", type: "old_alpha" },
+    { id: "rd-132211", type: "old_alpha" },
+  ] };
+  const groups = groupManifestVersions(manifest);
+  const by = Object.fromEntries(groups.map((g) => [g.group, g.versions]));
+  expect(by.recentes).toEqual(["26.4.1", "1.21.4", "1.16.5"]);
+  expect(by.antigas).toEqual(["1.12.2", "1.0"]);
+  expect(by.beta).toEqual(["b1.7.3"]);
+  expect(by.alpha).toEqual(["a1.2.6", "rd-132211"]);
+  expect(versionGroupOf({ id: "b1.8.1", type: "old_beta" })).toBe("beta");
+  expect(groups[0].labelPt).toContain("recentes");
+});
+
+test("3.1.2 Fabric so >=1.14; Alpha/Beta/antigas vanilla; mcVersionOf nao parte a1.2.6", () => {
+  expect(supportsFabric("1.16.5")).toBe(true);
+  expect(supportsFabric("1.14.4")).toBe(true);
+  expect(supportsFabric("1.12.2")).toBe(false);
+  expect(supportsFabric("a1.2.6")).toBe(false);
+  expect(supportsFabric("26.4.1")).toBe(true);
+  expect(isLegacyMc("a1.2.6")).toBe(true);
+  expect(isLegacyMc("b1.7.3")).toBe(true);
+  expect(isLegacyMc("1.16.5")).toBe(false);
+  expect(isAlphaBetaId("rd-132211")).toBe(true);
+  expect(mcVersionOf("a1.2.6")).toBe("a1.2.6");
+  expect(mcVersionOf("b1.7.3")).toBe("b1.7.3");
+  expect(mcVersionOf("fabric-loader-0.20.1-1.16.5")).toBe("1.16.5");
+});
+
+test("3.1.2 Java exata: Alpha/1.16.5=8 jre-legacy, nunca Java moderno", () => {
+  expect(requiredJava({ id: "a1.2.6", javaVersion: { component: "jre-legacy", majorVersion: 8 } }))
+    .toEqual({ major: 8, component: "jre-legacy" });
+  expect(requiredJava({ id: "1.16.5", javaVersion: { component: "jre-legacy", majorVersion: 8 } }).major).toBe(8);
+  // perfil antigo sem javaVersion (1.6.4 real) nao cai em Java 21
+  expect(requiredJava({ id: "1.6.4", assets: "legacy" }))
+    .toEqual({ major: 8, component: "jre-legacy" });
+  expect(requiredJava({ id: "b1.7.3", assets: "pre-1.6" }).major).toBe(8);
+  const javas = [{ path: "j8", version: "1.8.0_51", major: 8 },
+    { path: "j21", version: "21", major: 21 }, { path: "j25", version: "25", major: 25 }];
+  expect(pickJava(javas, 8)?.path).toBe("j8");
+  expect(pickJava(javas.slice(1), 8)).toBeNull(); // descarrega jre-legacy
+  expect(pickJava(javas, 21)?.path).toBe("j21");
+  expect(pickJavaFallback(javas, 8)).toBeNull();
+  expect(pickJavaFallback(javas, 17)?.path).toBe("j21");
+});
+
+test("3.1.2 assets legacy materializam resources/ e virtual/", () => {
+  const base = mkdtempSync(join(tmpdir(), "ca-legacy-"));
+  const hash = "a".repeat(40);
+  mkdirSync(join(base, "assets", "indexes"), { recursive: true });
+  mkdirSync(join(base, "assets", "objects", "aa"), { recursive: true });
+  writeFileSync(join(base, "assets", "objects", "aa", hash), "som");
+  writeFileSync(join(base, "assets", "indexes", "pre-1.6.json"), JSON.stringify({
+    map_to_resources: true,
+    objects: { "sound/step/grass1.ogg": { hash, size: 3 } },
+  }));
+  const gameDir = join(base, "jogo");
+  const dir = materializeLegacyAssets(base, gameDir,
+    { assetIndex: { id: "pre-1.6" }, assets: "pre-1.6" });
+  expect(dir).toBe(join(gameDir, "resources"));
+  expect(readFs2(join(gameDir, "resources", "sound", "step", "grass1.ogg"), "utf8")).toBe("som");
+  writeFileSync(join(base, "assets", "indexes", "legacy.json"), JSON.stringify({
+    virtual: true, objects: { "icons/icon_16x16.png": { hash, size: 3 } },
+  }));
+  const vdir = materializeLegacyAssets(base, gameDir, { assetIndex: { id: "legacy" } });
+  expect(vdir).toBe(join(base, "assets", "virtual", "legacy"));
+  expect(existsFs2(join(vdir!, "icons", "icon_16x16.png"))).toBe(true);
+  // indice moderno: nada a materializar
+  writeFileSync(join(base, "assets", "indexes", "1.16.json"),
+    JSON.stringify({ objects: {} }));
+  expect(materializeLegacyAssets(base, gameDir, { assetIndex: { id: "1.16" } })).toBeNull();
+});
+
+test("3.1.2 Fabric recusado em Alpha com erro honesto; join direto idem", async () => {
+  const cfg = defaultConfig();
+  await expect(installFabric(cfg, "a1.2.6")).rejects.toThrow(/vanilla limpo/);
+  await expect(installFabric(cfg, "1.12.2")).rejects.toThrow(/1\.14/);
+  expect(() => joinServerArgs("a1.2.6", "play.example.com")).toThrow(/Multijogador/);
+  expect(joinServerArgs("1.16.5", "play.example.com"))
+    .toEqual(["--server", "play.example.com", "--port", "25565"]);
+});
+
+test("3.1.2 janela: Alpha/Beta agrupadas PT/EN, aviso vanilla", () => {
+  const gui = readFs2(join(import.meta.dir, "gui.py"), "utf8");
+  expect(gui).toContain('"versions_note"');
+  expect(gui).toContain("Alpha/Beta/antigas");
+  expect(gui).toContain("Alpha/Beta/old releases");
+  expect(gui).toContain("labelEn");
+  expect(gui).toContain('"a1.2.6"');
+  expect(gui).toContain('"1.16.5"');
 });

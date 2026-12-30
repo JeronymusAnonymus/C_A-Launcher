@@ -20,9 +20,72 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.1.1";
+export const VERSION = "3.1.2";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
+
+// ---------- versoes antigas ate Alpha (3.1.2) ----------
+// O manifesto oficial Mojang traz old_alpha (a1.2.6, rd-...), old_beta
+// (b1.7.3) e todas as releases. Agrupamos para o seletor nao ficar uma
+// lista unica de 900+ versoes: recentes, snapshots, antigas (<=1.13.1),
+// Beta e Alpha. Fabric oficial so existe a partir da 1.14: Alpha/Beta/
+// antigas arrancam vanilla limpo (sem Fabric/Turbo/HUD/datapacks).
+export type VersionGroup = "recentes" | "snapshots" | "antigas" | "beta" | "alpha";
+
+/** "1.16.5" -> [1,16,5]; ids Alpha/Beta/snapshot -> null. */
+export function numericVersion(id: string): number[] | null {
+  const m = String(id).match(/^(\d+)\.(\d+)(?:\.(\d+))?$/);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)] : null;
+}
+
+export function isAlphaBetaId(id: string): boolean {
+  return /^(a\d|b\d|rd-|c0\.|inf-|in-)/.test(String(id));
+}
+
+/** Grupo de uma entrada do manifesto Mojang ({id,type}). */
+export function versionGroupOf(v: { id: string; type?: string }): VersionGroup {
+  if (v.type === "old_alpha") return "alpha";
+  if (v.type === "old_beta") return "beta";
+  if (v.type === "snapshot") return "snapshots";
+  const n = numericVersion(v.id);
+  if (n && n[0] === 1 && n[1] <= 13) return "antigas";
+  return "recentes";
+}
+
+export const VERSION_GROUP_LABELS: Record<VersionGroup, { pt: string; en: string }> = {
+  recentes: { pt: "Versões recentes", en: "Recent versions" },
+  snapshots: { pt: "Snapshots", en: "Snapshots" },
+  antigas: { pt: "Antigas (1.0–1.13.1, vanilla)", en: "Old releases (1.0–1.13.1, vanilla)" },
+  beta: { pt: "Beta (vanilla)", en: "Beta (vanilla)" },
+  alpha: { pt: "Alpha (vanilla)", en: "Alpha (vanilla)" },
+};
+
+/** Manifesto -> grupos ordenados para o seletor (puro, testavel). */
+export function groupManifestVersions(manifest: any) {
+  const order: VersionGroup[] = ["recentes", "snapshots", "antigas", "beta", "alpha"];
+  const groups = order.map((group) => ({
+    group, labelPt: VERSION_GROUP_LABELS[group].pt,
+    labelEn: VERSION_GROUP_LABELS[group].en, versions: [] as string[],
+  }));
+  const byGroup = new Map(groups.map((g) => [g.group, g]));
+  for (const v of manifest?.versions ?? []) {
+    if (!v?.id) continue;
+    byGroup.get(versionGroupOf(v))!.versions.push(String(v.id));
+  }
+  return groups.filter((g) => g.versions.length > 0);
+}
+
+/** Fabric oficial existe a partir da 1.14 (e nas 26.x). */
+export function supportsFabric(mcVersion: string): boolean {
+  const n = numericVersion(mcVersion);
+  if (!n) return false;
+  return n[0] >= 26 || (n[0] === 1 && n[1] >= 14);
+}
+
+/** Alpha/Beta/antiga pre-Fabric: arranque vanilla limpo. */
+export function isLegacyMc(mcVersion: string): boolean {
+  return isAlphaBetaId(mcVersion) || !supportsFabric(mcVersion);
+}
 
 // ---------- pure logic (unit-tested) ----------
 
@@ -446,11 +509,21 @@ export function findJava(cfg: Config): { path: string; version: string; major: n
   return null;
 }
 
-/** Java compativel: prefere a major exata pedida pela versao, senao a maior acima. */
+/** Java compativel: major EXATA. Java moderno parte Alpha/Beta/1.16.5
+ *  (LWJGL/mods antigos) e Java velho nao arranca versoes novas; por isso
+ *  nunca se aceita "maior acima" em silencio — descarrega-se o runtime
+ *  oficial Mojang do componente certo (jre-legacy = Java 8). */
 export function pickJava(javas: { path: string; version: string; major: number }[],
     requiredMajor: number) {
-  const ok = javas.filter((j) => j.major >= requiredMajor)
-    .sort((a, b) => (a.major - requiredMajor) - (b.major - requiredMajor));
+  return javas.find((j) => j.major === requiredMajor) ?? null;
+}
+
+/** Ultimo recurso (so Java >=17 e so se o runtime Mojang falhar). */
+export function pickJavaFallback(javas: { path: string; version: string; major: number }[],
+    requiredMajor: number) {
+  if (requiredMajor < 17) return null;
+  const ok = javas.filter((j) => j.major > requiredMajor)
+    .sort((a, b) => a.major - b.major);
   return ok[0] ?? null;
 }
 
@@ -459,9 +532,22 @@ export function findJavaFor(cfg: Config, requiredMajor: number) {
   return pickJava(found, requiredMajor);
 }
 
-/** Java pedido pelo perfil Mojang (26.x -> 25/java-runtime-epsilon; 1.21 -> 21/delta). */
+/** Java pedido pelo perfil Mojang (26.x -> 25/epsilon; 1.21 -> 21/delta;
+ *  Alpha/Beta/1.16.5 -> 8/jre-legacy). Perfis antigos sem javaVersion
+ *  (ex.: 1.6.4) inferem-se pelo id/assets em vez de cair em Java 21. */
 export function requiredJava(profile: any): { major: number; component: string } {
   const jv = profile?.javaVersion ?? {};
+  if (Number(jv.majorVersion) && jv.component)
+    return { major: Number(jv.majorVersion), component: String(jv.component) };
+  const id = String(profile?.id ?? "");
+  const n = numericVersion(id);
+  if (isAlphaBetaId(id) || profile?.assets === "pre-1.6" || profile?.assets === "legacy"
+      || (n && n[0] === 1 && n[1] <= 16))
+    return { major: 8, component: "jre-legacy" };
+  if (n && n[0] === 1 && n[1] === 17) return { major: 16, component: "java-runtime-alpha" };
+  if (n && n[0] === 1 && (n[1] < 20 || (n[1] === 20 && n[2] <= 4)))
+    return { major: 17, component: "java-runtime-gamma" };
+  if (n && n[0] >= 26) return { major: 25, component: "java-runtime-epsilon" };
   return { major: Number(jv.majorVersion) || 21,
     component: String(jv.component || "java-runtime-delta") };
 }
@@ -486,7 +572,10 @@ export async function installJavaRuntime(cfg: Config, component: string) {
   try {
     const all = await (await fetch(JAVA_RUNTIME_MANIFEST)).json();
     const entry = all?.[javaRuntimeOsKey()]?.[component]?.[0];
-    if (!entry?.manifest?.url) throw new Error(`runtime ${component} indisponivel para este sistema`);
+    if (!entry?.manifest?.url) throw new Error(
+      `Java oficial Mojang (${component}) indisponivel para este sistema ` +
+      `(${javaRuntimeOsKey()}). Versoes Alpha/Beta/1.16.5 precisam de Java 8: ` +
+      `instala um Java 8 e indica-o em Definicoes, ou joga uma versao recente.`);
     const manifest = await (await fetch(entry.manifest.url)).json();
     const files = Object.entries(manifest.files ?? {}) as [string, any][];
     job.total = files.length;
@@ -510,10 +599,20 @@ export async function installJavaRuntime(cfg: Config, component: string) {
   finally { job.running = false; job.finished = true; }
 }
 
-/** Java certo para a versao: sistema se compativel, senao runtime oficial Mojang. */
+/** Java certo para a versao: major exata no sistema, senao runtime
+ *  oficial Mojang do componente (SHA1). Nunca Java moderno em Alpha. */
 export async function ensureJava(cfg: Config, profile: any) {
   const req = requiredJava(profile);
-  return findJavaFor(cfg, req.major) ?? installJavaRuntime(cfg, req.component);
+  const exact = findJavaFor(cfg, req.major);
+  if (exact) return exact;
+  try {
+    return await installJavaRuntime(cfg, req.component);
+  } catch (e) {
+    const fallback = pickJavaFallback(
+      javaCandidates(cfg).map(probeJava).filter(Boolean) as any[], req.major);
+    if (fallback) return fallback;
+    throw e;
+  }
 }
 
 // ---------- download / install ----------
@@ -574,6 +673,35 @@ function nativesClassifier(lib: any): string | null {
   return key.replace("${arch}", process.arch === "x64" ? "64" : "32");
 }
 
+/** Assets antigos: pre-1.6 (map_to_resources) vivem em <gameDir>/resources/;
+ *  1.6 legacy (virtual) em assets/virtual/legacy/. Copia dos objects
+ *  verificados por SHA1. Devolve a pasta ${game_assets} ou null. */
+export function materializeLegacyAssets(baseDir: string, gameDir: string, profile: any): string | null {
+  const indexId = profile?.assetIndex?.id ?? profile?.assets;
+  if (!indexId) return null;
+  const idxPath = join(baseDir, "assets", "indexes", `${indexId}.json`);
+  if (!existsSync(idxPath)) return null;
+  let idx: any;
+  try { idx = JSON.parse(readFileSync(idxPath, "utf8")); } catch { return null; }
+  if (!idx.virtual && !idx.map_to_resources) return null;
+  const destRoot = idx.map_to_resources
+    ? join(gameDir, "resources")
+    : join(baseDir, "assets", "virtual", String(indexId));
+  for (const [rel, obj] of Object.entries(idx.objects ?? {}) as [string, any][]) {
+    const hash = String(obj?.hash ?? "");
+    if (!/^[0-9a-f]{40}$/.test(hash)) continue;
+    const src = join(baseDir, "assets", "objects", hash.slice(0, 2), hash);
+    const dest = join(destRoot, ...rel.split("/"));
+    try {
+      if (existsSync(dest) && statSync(dest).size === Number(obj.size)) continue;
+      if (!existsSync(src)) continue;
+      mkdirSync(dirname(dest), { recursive: true });
+      copyFileSync(src, dest);
+    } catch { /* asset em falta nao bloqueia o arranque */ }
+  }
+  return destRoot;
+}
+
 export async function installVersion(cfg: Config, versionId: string): Promise<void> {
   const gameDir = cfg.gameDir;
   job.kind = "install"; job.label = `A instalar ${versionId}`; job.done = 0; job.total = 0;
@@ -622,6 +750,7 @@ export async function installVersion(cfg: Config, versionId: string): Promise<vo
       while (queue.length) { const fn = queue.shift()!; await run(fn); }
     });
     await Promise.all(workers);
+    materializeLegacyAssets(gameDir, gameDir, v); // Alpha/Beta/1.6 resources
     job.label = `${versionId} instalado`;
   } catch (e: any) {
     job.error = String(e?.message ?? e);
@@ -632,6 +761,9 @@ export async function installVersion(cfg: Config, versionId: string): Promise<vo
 }
 
 export async function installFabric(cfg: Config, mcVersion: string, exactLoader?: string): Promise<string> {
+  if (!supportsFabric(mcVersion)) throw new Error(
+    `Fabric oficial nao existe para ${mcVersion} (so a partir da 1.14). ` +
+    `Alpha/Beta/versoes antigas arrancam vanilla limpo, sem mods Fabric.`);
   job.kind = "fabric"; job.label = `A instalar Fabric para ${mcVersion}`;
   job.done = 0; job.total = 2; job.error = ""; job.finished = false; job.running = true;
   try {
@@ -801,6 +933,9 @@ export function aternosStartPrompt(address: string) {
 export function joinServerArgs(versionId: string, address: string): string[] {
   const parsed = parseServerAddress(address);
   if (!parsed) throw new Error(`endereço de servidor inválido: ${address}`);
+  if (isAlphaBetaId(versionId) || isLegacyMc(mcVersionOf(versionId)))
+    throw new Error("Entrada direta num servidor nao existe em Alpha/Beta/versoes antigas: " +
+      "abre o jogo e usa Multijogador la dentro (servidor tem de ser da mesma versao).");
   const vm = String(versionId).match(/1\.(\d+)(?:\.(\d+))?/);
   const minor = vm ? Number(vm[1]) : 99;
   if (minor >= 20) return ["--quickPlayMultiplayer", `${parsed.host}:${parsed.port}`];
@@ -899,6 +1034,8 @@ export function buildLaunchCommand(cfg: Config, versionId: string, accountName: 
     version_name: versionId,
     game_directory: gameDir,
     assets_root: join(baseDir, "assets"),
+    game_assets: materializeLegacyAssets(baseDir, gameDir, profile) ?? join(baseDir, "assets"),
+    user_properties: "{}",
     assets_index_name: profile.assetIndex?.id ?? profile.assets ?? "legacy",
     auth_uuid: offlineUuid(accountName),
     auth_access_token: "0",
@@ -939,7 +1076,9 @@ export function buildLaunchCommand(cfg: Config, versionId: string, accountName: 
   } else if (profile.minecraftArguments) {
     gameArgs = expandArgs(profile.minecraftArguments.split(/\s+/), vars);
   } else gameArgs = [];
-  if (!gameArgs.includes("--width")) gameArgs.push("--width", String(cfg.width), "--height", String(cfg.height));
+  // Alpha/Beta nao conhecem --width/--height (launchwrapper rebenta).
+  if (!gameArgs.includes("--width") && !isLegacyMc(mcVersionOf(versionId)))
+    gameArgs.push("--width", String(cfg.width), "--height", String(cfg.height));
   if (serverAddress) gameArgs.push(...joinServerArgs(versionId, serverAddress));
 
   return { jvmArgs, mainClass: profile.mainClass as string, gameArgs, gameDir, vars };
@@ -1383,6 +1522,8 @@ export const WINDOW_MARKERS = [
   "Reloading ResourceManager",
   "Sound engine started",
   "Setting user:",
+  "LWJGL Version:", // Alpha/Beta
+  "Starting up SoundSystem", // Alpha/Beta
 ];
 
 export function gameLogWindowMarker(logPath: string, fromOffset = 0): string {
@@ -1677,12 +1818,19 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
     `preset=${cfg.fpsPreset} performance=${cfg.performance} ram=${cfg.ramMb}MB ` +
     `java=${java.version} (${java.path}) DISPLAY=${process.env.DISPLAY ?? "(sem)"}`);
   const modsDirLaunch = join(instanceGameDir(cfg, instanceName), "mods");
-  const quarantined = quarantineIncompatibleMods(modsDirLaunch, mc, java.major);
-  const dependencies = (loader === "fabric" || loader === "quilt")
+  // 3.1.2: Alpha/Beta/antigas = vanilla limpo. Sem quarentena (desativava
+  // mods Fabric legitimos), sem dependencias, sem options Turbo modernos.
+  const legacy = isLegacyMc(mc) && loader === "vanilla";
+  const quarantined = legacy
+    ? { disabled: [], enabled: [] }
+    : quarantineIncompatibleMods(modsDirLaunch, mc, java.major);
+  const dependencies = (!legacy && (loader === "fabric" || loader === "quilt"))
     ? await ensureModDependencies(modsDirLaunch, mc, java.major)
     : { installed: [], reactivated: [], disabledDependents: [], missing: [] };
   devLog(`mods: quarentena=${JSON.stringify(quarantined)} dependencias=${JSON.stringify(dependencies)}`);
-  try { applyOptionsProfile(instanceGameDir(cfg, instanceName), cfg.fpsPreset); } catch { /* non-fatal */ }
+  if (!legacy) {
+    try { applyOptionsProfile(instanceGameDir(cfg, instanceName), cfg.fpsPreset); } catch { /* non-fatal */ }
+  }
   const cmd = buildLaunchCommand(cfg, versionId, accountName, instanceName, serverAddress);
   const argv = [...cmd.jvmArgs, cmd.mainClass, ...cmd.gameArgs];
   if (dryRun) return { java: java.path, javaVersion: java.version, hud, quarantined, dependencies, argv, gameDir: cmd.gameDir };
@@ -1730,11 +1878,12 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
       return { child, watch, argv: a, gameDir: c.gameDir, offset };
     } finally { try { closeSync(fd); } catch { /* ja fechado */ } }
   };
-  let r = await attempt(cfg, `performance=${cfg.performance}`);
+  const playCfg = legacy ? { ...cfg, performance: "off" } : cfg;
+  let r = await attempt(playCfg, legacy ? "vanilla antigo (sem Turbo)" : `performance=${cfg.performance}`);
   let fallback = "";
   const autoFixedMods: string[] = [];
   // 3.0.10: erro de mods resolve-se sozinho, sem mostrar erro.
-  for (let round = 0; round < 6 && r.watch.modError; round++) {
+  for (let round = 0; round < 6 && r.watch.modError && !legacy; round++) {
     if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* morto */ } }
     const segment = gameLogSegment(logPath, r.offset);
     const culprits = parseModErrorCulprits(segment);
@@ -1744,9 +1893,9 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
     devLog(`auto-resolver mods: erro="${r.watch.modError}" culpados=${JSON.stringify(culprits)} desativados=${JSON.stringify(disabled)}`);
     if (!disabled.length) break;
     autoFixedMods.push(...disabled);
-    r = await attempt(cfg, `auto-resolver mods ${round + 1}`);
+    r = await attempt(playCfg, `auto-resolver mods ${round + 1}`);
   }
-  if (r.watch.modError) {
+  if (r.watch.modError && !legacy) {
     if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* morto */ } }
     devLog(`ERRO mods nao resolvido apos auto-resolver. Ultimas linhas:\n${gameLogTail(logPath, 14, 900)}`);
     throw new Error(`Minecraft nao abriu por erro de mods (${r.watch.modError}) ` +
@@ -3266,12 +3415,16 @@ export async function importProfileFolder(cfg: Config, folder: string,
 // números: depende do PC. Mods de terceiros open-source via Modrinth,
 // créditos em PERF_MODS/UI/README. Desligável nas Definições.
 export function mcVersionOf(profileId: string): string {
-  const all = String(profileId).match(/\d+\.\d+(?:\.\d+)?/g);
-  return all?.length ? all[all.length - 1] : profileId;
+  const id = String(profileId);
+  if (isAlphaBetaId(id)) return id; // a1.2.6 nao e "1.2.6"
+  const all = id.match(/\d+\.\d+(?:\.\d+)?/g);
+  return all?.length ? all[all.length - 1] : id;
 }
 
 export async function ensureOptimization(cfg: Config, profileId: string) {
   const mc = mcVersionOf(profileId);
+  if (!supportsFabric(mc)) throw new Error(
+    `Sem otimizacao Fabric em ${mc}: Alpha/Beta/antigas sao vanilla limpo.`);
   const result = await installFpsBoost(cfg, mc, cfg.fpsPreset);
   return { ...result, mcVersion: mc,
     note: "🚀 Modo Turbo ativo por defeito: FPS máximo (render 6, sem vsync, maxFps ilimitado, JVM Turbo) + Fabric + mods de performance (créditos nos Mods). Objetivo 1000 FPS. Sem garantia de FPS — depende do PC/mundo. Desliga o Turbo em Definições se preferires qualidade." };
@@ -4135,7 +4288,7 @@ Uso:
   ca-launcher --check         diagnostico JSON (Java, perfis, mods, config)
   ca-launcher --self-test [--out <ficheiro>] [--gui-probe]  prova neste PC: instalacao, Python+Tkinter embutido, conta/versao/pasta guardadas, auto-update (mock sem rede); escreve relatorio .txt para enviar
   ca-launcher --select-version <v> / --set-game-dir <pasta> / --set-language <pt|en>  guardar escolha (persistente)
-  ca-launcher --list-versions lista versoes oficiais Mojang
+  ca-launcher --list-versions lista versoes oficiais Mojang agrupadas (recentes/snapshots/antigas/Beta/Alpha)
   ca-launcher --install <v>   instala versao oficial (piston-meta, SHA1)
   ca-launcher --install-fabric <v>
   ca-launcher --fps-boost <v> [--preset qualidade|equilibrado|fps-maximo|turbo]
@@ -4162,7 +4315,7 @@ Uso:
   ca-launcher --host <v>      Fabric + e4mc oficial
   ca-launcher --help
 
-Honesto: o Java certo por versao (26.x=25, 1.21=21) vem do runtime oficial Mojang se faltar; a janela nao precisa de Python instalado
+Honesto: o Java certo por versao (26.x=25, 1.21=21, 1.16.5/Alpha/Beta=8 jre-legacy) vem do runtime oficial Mojang se faltar; Alpha/Beta/antigas sao vanilla limpo sem Fabric/Turbo/HUD; a janela nao precisa de Python instalado
   (no Windows o Python+Tkinter vai embutido no .exe; no C_A OS ja vem). Login Microsoft so no launcher oficial.`;
 
 export async function main(argv = process.argv.slice(2)) {
@@ -4274,7 +4427,10 @@ export async function main(argv = process.argv.slice(2)) {
   if (argv.includes("--ca-mods")) { console.log(JSON.stringify(CA_MODS, null, 2)); return; }
   if (argv.includes("--list-versions")) {
     const m = await fetchManifest();
-    console.log(JSON.stringify({ latest: m.latest, versions: m.versions.slice(0, 50).map((v: any) => v.id) }, null, 2));
+    const groups = groupManifestVersions(m);
+    console.log(JSON.stringify({ latest: m.latest,
+      versions: groups[0]?.versions ?? [], groups,
+      counts: Object.fromEntries(groups.map((g) => [g.group, g.versions.length])) }, null, 2));
     return;
   }
   if (arg("--install")) {
@@ -4380,6 +4536,12 @@ export async function main(argv = process.argv.slice(2)) {
          (activeInst.loader && activeInst.loader !== "fabric" && activeInst.loader !== "vanilla"))) {
       optimization = { skipped: "perfil-modpack",
         note: "Perfil de modpack ativo: otimizacao automatica desligada para nao mexer nos mods do pack." };
+    } else if (!supportsFabric(mcVersionOf(version))) {
+      optimization = { skipped: "versao-antiga-vanilla",
+        note: `${version} e Alpha/Beta/antiga: arranca vanilla limpo com Java 8 oficial Mojang, ` +
+          "sem Fabric/Turbo/HUD/datapacks (nao existem para esta versao). " +
+          "Sons antigos podem faltar e skins/capas podem nao aparecer; " +
+          "multiplayer so em servidores da mesma versao." };
     } else if (cfg.optimizeByDefault) {
       devLog(`otimizacao por defeito para ${version} (preset ${cfg.fpsPreset})...`);
       try {
