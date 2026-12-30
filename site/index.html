@@ -1,82 +1,83 @@
-<!doctype html><html lang="pt"><head><meta charset="utf-8">
+<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>C_A Launcher — Web</title><link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="assets/icon.svg"><link rel="stylesheet" href="assets/style.css"></head>
-<body><header><nav><strong>🧊 C_A Launcher</strong><span><a href="demo.html">Demo C_A</a> · <a href="browser.html">Experiência Java</a></span></nav>
-<h1>Jogar no browser</h1>
-<p>Três caminhos honestos — sem alojarmos nem redistribuirmos o cliente do Minecraft.</p></header>
+<link rel="icon" href="assets/icon.svg"><link rel="stylesheet" href="assets/style.css"><script>/* C_A i18n: manual choice > ?lang= (persisted) > browser language (pt* = PT, else EN).
+   No IP geolocation: static hosting + privacy; browser language is the honest signal. */
+(function(){var L=null;try{L=localStorage.getItem('ca-lang')}catch(e){}
+if(L!=='en'&&L!=='pt'){var q=null;try{q=new URLSearchParams(location.search).get('lang')}catch(e){}
+ if(q==='en'||q==='pt'){L=q;try{localStorage.setItem('ca-lang',q)}catch(e){}}
+ else{var n=(navigator.languages&&navigator.languages[0])||navigator.language||'';
+  L=/^pt/i.test(n)?'pt':'en';}}
+document.documentElement.lang=L;window.CA_LANG=L;
+document.documentElement.classList.add('ca-i18n-pending');
+var st=document.createElement('style');
+st.textContent='.ca-i18n-pending body{visibility:hidden}'+
+'.ca-lang-toggle{position:fixed;top:10px;right:10px;z-index:10000;display:flex;gap:2px;'+
+'background:rgba(20,28,48,.85);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:3px}'+
+'.ca-lang-toggle button{border:0;border-radius:999px;padding:6px 12px;cursor:pointer;'+
+'background:transparent;color:#fff;font-weight:800;font-size:13px}'+
+'.ca-lang-toggle button[aria-pressed="true"]{background:#fff;color:#1d4ed8}';
+document.head.appendChild(st);
+setTimeout(function(){document.documentElement.classList.remove('ca-i18n-pending')},1500);})();
+</script></head>
+<body><header><nav><strong>🧊 C_A Launcher</strong><span><a href="demo.html" data-i18n="nav_demo">C_A Demo</a> · <a href="browser.html" data-i18n="nav_java">Java experiment</a></span></nav>
+<h1 data-i18n="h1">Play in the browser</h1>
+<p data-i18n="intro">Three honest paths — without hosting or redistributing the Minecraft client.</p></header>
 <main>
-<section class="glass" style="margin-bottom:16px"><h2>Conta offline (só neste aparelho)</h2>
-<div class="grid"><div><label for="name">Nome de utilizador offline</label>
+<section class="glass" style="margin-bottom:16px"><h2 data-i18n="off_h">Offline account (only on this device)</h2>
+<div class="grid"><div><label for="name" data-i18n="off_label">Offline username</label>
 <input id="name" maxlength="16" placeholder="Cao_Atrevido" autocomplete="off">
-<p><button class="btn" id="save">Guardar</button></p>
-<small>Guardado apenas no <code>localStorage</code> deste browser. Não é uma conta Microsoft/Mojang e não dá acesso a servidores premium.</small></div>
-<div style="text-align:center"><canvas id="skin" width="100" height="200" data-skin="Cao_Atrevido" style="image-rendering:pixelated" aria-label="Skin com layers"></canvas><p class="mut">Layers: <label><input type="checkbox" data-layer="hat" onchange="setSkinLayer('hat',this.checked)"> Chapéu</label> <label><input type="checkbox" data-layer="jacket" onchange="setSkinLayer('jacket',this.checked)"> Casaco</label> <label><input type="checkbox" data-layer="sleeves" onchange="setSkinLayer('sleeves',this.checked)"> Mangas</label> <label><input type="checkbox" data-layer="pants" onchange="setSkinLayer('pants',this.checked)"> Calças</label> </p>
-<p id="hello" class="mut">Olá!</p></div></div></section>
+<p><button class="btn" id="save" data-i18n="save">Save</button></p>
+<small data-i18n-html="off_small">Saved only in this browser's <code>localStorage</code>. It is not a Microsoft/Mojang account and does not give access to premium servers.</small></div>
+<div style="text-align:center"><canvas id="skin" width="100" height="200" data-skin="Cao_Atrevido" style="image-rendering:pixelated" aria-label="Skin with layers"></canvas><p class="mut">Layers: <label><input type="checkbox" data-layer="hat" onchange="setSkinLayer('hat',this.checked)"><span data-i18n="layer_hat"> Hat</span></label> <label><input type="checkbox" data-layer="jacket" onchange="setSkinLayer('jacket',this.checked)"><span data-i18n="layer_jacket"> Jacket</span></label> <label><input type="checkbox" data-layer="sleeves" onchange="setSkinLayer('sleeves',this.checked)"><span data-i18n="layer_sleeves"> Sleeves</span></label> <label><input type="checkbox" data-layer="pants" onchange="setSkinLayer('pants',this.checked)"><span data-i18n="layer_pants"> Pants</span></label> </p>
+<p id="hello" class="mut">Hello!</p></div></div></section>
 
-<div class="glass row"><b>Efeitos de festividades:</b> <span id="festa-badge"></span>
- <select id="festas-select"><option value="auto">Automático (pela data)</option><option value="off">Desligado</option>
- <option value="natal">Natal ❄</option><option value="anonovo">Ano Novo 🎆</option><option value="namorados">Namorados ♥</option>
- <option value="pascoa">Páscoa 🥚</option><option value="saojoao">Santos Populares 🎈</option><option value="verao">Verão ☀</option>
- <option value="outono">Outono 🍂</option><option value="halloween">Halloween 🎃</option><option value="carnaval">Carnaval 🎉</option>
- <option value="primavera">Primavera 🌸</option></select></div><section class="grid">
-<article class="glass"><span class="badge">Funciona já · offline</span><h2>Demo voxel C_A</h2>
-<p>Mini sandbox original feito por nós (WebGL, código e cores próprios, sem assets da Mojang). <strong>Não é Minecraft.</strong> Parte e coloca blocos, no telemóvel/tablet ou PC.</p>
-<p><a class="btn" href="demo.html">▶ Jogar a demo C_A</a></p></article>
+<div class="glass row"><b data-i18n="fest_b">Seasonal effects:</b> <span id="festa-badge"></span>
+ <select id="festas-select"><option value="auto" data-i18n="fest_auto">Automatic (by date)</option><option value="off" data-i18n="fest_off">Off</option>
+ <option value="natal" data-i18n="fest_natal">Christmas ❄</option><option value="anonovo" data-i18n="fest_anonovo">New Year 🎆</option><option value="namorados" data-i18n="fest_namorados">Valentine's ♥</option>
+ <option value="pascoa" data-i18n="fest_pascoa">Easter 🥚</option><option value="saojoao" data-i18n="fest_saojoao">Santos Populares 🎈</option><option value="verao" data-i18n="fest_verao">Summer ☀</option>
+ <option value="outono" data-i18n="fest_outono">Autumn 🍂</option><option value="halloween" data-i18n="fest_halloween">Halloween 🎃</option><option value="carnaval" data-i18n="fest_carnaval">Carnival 🎉</option>
+ <option value="primavera" data-i18n="fest_primavera">Spring 🌸</option></select></div><section class="grid">
+<article class="glass"><span class="badge" data-i18n="badge_ok">Works now · offline</span><h2 data-i18n="demo_h">C_A voxel demo</h2>
+<p data-i18n-html="demo_p">An original mini sandbox made by us (WebGL, our own code and colours, no Mojang assets). <strong>It is not Minecraft.</strong> Break and place blocks, on phone/tablet or PC.</p>
+<p><a class="btn" href="demo.html" data-i18n="demo_btn">▶ Play the C_A demo</a></p></article>
 
-<article class="glass"><span class="badge warn">Experimental</span><h2>O teu .jar no browser (CheerpJ)</h2>
-<p>Escolhes ficheiros <code>.jar</code> obtidos legalmente por ti, do teu disco. Ficam no teu browser — <strong>nunca são enviados para nós</strong>. Um <code>client.jar</code> sozinho normalmente <strong>não chega</strong>: faltam bibliotecas, assets e bibliotecas nativas Wasm (LWJGL/OpenGL).</p>
-<p><a class="btn alt" href="browser.html">Abrir a experiência</a></p>
-<small>Built with CheerpJ (licença Community, com atribuição).</small></article>
+<article class="glass"><span class="badge warn" data-i18n="badge_exp">Experimental</span><h2 data-i18n="jar_h">Your .jar in the browser (CheerpJ)</h2>
+<p data-i18n-html="jar_p">You pick <code>.jar</code> files you obtained legally, from your own disk. They stay in your browser — <strong>never sent to us</strong>. A <code>client.jar</code> alone is normally <strong>not enough</strong>: libraries, assets and Wasm native libraries (LWJGL/OpenGL) are missing.</p>
+<p><a class="btn alt" href="browser.html" data-i18n="jar_btn">Open the experiment</a></p>
+<small data-i18n="jar_small">Built with CheerpJ (Community licence, with attribution).</small></article>
 
-<article class="glass"><span class="badge">Oficial</span><h2>Minecraft a sério</h2>
-<p>A forma completa e oficial é a app/launcher oficial, com a tua conta Microsoft. No browser, a Mojang oferece gratuitamente o Minecraft Classic (2009).</p>
+<article class="glass"><span class="badge" data-i18n="badge_official">Official</span><h2 data-i18n="mc_h">Real Minecraft</h2>
+<p data-i18n="mc_p">The complete, official way is the official app/launcher, with your Microsoft account. In the browser, Mojang offers Minecraft Classic (2009) for free.</p>
 <p><a class="btn" href="https://www.minecraft.net/" target="_blank" rel="noopener">minecraft.net ↗</a>
 <a class="btn alt" href="https://classic.minecraft.net/" target="_blank" rel="noopener">Minecraft Classic ↗</a></p>
-<p><a class="btn alt" href="https://github.com/JeronymusAnonymus/C_A-Launcher/releases" target="_blank" rel="noopener">Descarregar C_A Launcher nativo ↗</a></p></article>
+<p><a class="btn alt" href="https://github.com/JeronymusAnonymus/C_A-Launcher/releases" target="_blank" rel="noopener" data-i18n="dl_native">Download the native C_A Launcher ↗</a></p></article>
 </section>
 
 
-<section class="glass" style="margin-top:16px"><h2>🖥️ O nosso servidor (Aternos)</h2>
+<section class="glass" style="margin-top:16px"><h2 data-i18n="srv_h">🖥️ Our server (Aternos)</h2>
 <p><strong id="srv-addr-label">Umasimplescasa4ever.aternos.me</strong></p>
-<p id="srv-status" class="mut">A verificar estado…</p>
-<div class="grid"><div><label for="srv-addr">Endereço do servidor</label>
+<p id="srv-status" class="mut">Checking status…</p>
+<div class="grid"><div><label for="srv-addr" data-i18n="srv_label">Server address</label>
 <input id="srv-addr" placeholder="Umasimplescasa4ever.aternos.me" autocomplete="off">
-<p><button class="btn" id="srv-save">Guardar e verificar</button>
-<button class="btn alt" id="srv-copy">Copiar endereço</button></p></div>
-<div><p>🌅 <strong>Iniciar sem abrir o painel:</strong> usa o <strong>Dawn Launcher</strong>,
-o launcher oficial da Aternos — entrar no servidor pelo Dawn inicia-o automaticamente
-(se o dono ativar essa opção e te der permissão, ex.: whitelist/OP).</p>
-<p><a class="btn" href="https://dawn.gg/aternos" target="_blank" rel="noopener">Dawn oficial ↗</a>
-<a class="btn alt" href="https://support.aternos.org/en/1053-start-your-server-automatically-with-dawn-launcher" target="_blank" rel="noopener">Guia oficial ↗</a>
-<a class="btn alt" href="https://aternos.org/server/" target="_blank" rel="noopener">🌐 Abrir painel oficial da Aternos ↗</a></p></div></div>
-<small>Estado lido pelo protocolo público do Minecraft (cache de ~5 min). Esta página
-<strong>não</strong> faz login nem automatiza o painel da Aternos — isso viola os termos
-deles. No C_A Launcher nativo, “Servidores → Entrar direto” abre o jogo já a ligar a
-este endereço (só entra se o servidor já estiver online).</small></section>
-<section class="glass" style="margin-top:16px"><h2>🌍 Alojar o teu mundo singleplayer para todos</h2>
-<p>No <strong>C_A Launcher nativo</strong>: Mods → <strong>🌍 Instalar alojamento (e4mc)</strong>.
-Depois abre o teu mundo, <strong>Esc → Abrir para LAN → Iniciar mundo LAN</strong> e partilha o
-<strong>domínio público</strong> que aparece no chat. Amigos entram em Multijogador → Ligação direta,
-sem mods e sem port-forward.</p>
-<p><small>e4mc é um mod oficial de terceiros, por <strong>vgskye</strong> (MIT), descarregado do Modrinth
-pelo Launcher — crédito e projeto: <a href="https://modrinth.com/mod/e4mc" target="_blank" rel="noopener">modrinth.com/mod/e4mc ↗</a>.
-O domínio só funciona enquanto o anfitrião estiver no mundo; quem o tiver pode tentar entrar.</small></p></section>
-<section class="glass" style="margin-top:16px"><h2>🎨 Criar no Launcher nativo (1.8.0)</h2>
-<p><strong>Capas personalizadas in-game</strong> (desenhas no Launcher, o mod Cao_Atrevido
-mostra-a no teu jogador), <strong>criador de Resource/Data Packs</strong>,
-<strong>Vanilla Tweaks</strong> escolher-e-instalar automático, e pesquisa de mods
-<strong>Modrinth</strong> (sem chave) e <strong>CurseForge</strong> (com a tua chave
-grátis, guardada só no teu aparelho). E <strong>otimização por defeito em todos os
-perfis</strong>: Fabric + 13 mods de performance open-source via Modrinth (créditos no
-README/interface), objetivo diferença de FPS enorme — <strong>sem garantia de números</strong>,
-depende do PC.</p></section>
-<section class="glass" style="margin-top:16px"><h2>Limites, sem rodeios</h2><ul>
-<li><strong>Direitos de autor:</strong> não podemos alojar/distribuir o cliente, texturas ou sons do Minecraft. Por isso não há aqui nenhum cliente “pronto a jogar” nosso.</li>
-<li><strong>Autenticação:</strong> servidores premium exigem login oficial Microsoft/Mojang. Nunca metas a tua password Microsoft nesta página.</li>
-<li><strong>Desempenho:</strong> Java no browser (WebAssembly) é mais lento e gasta mais memória/bateria do que o jogo nativo, sobretudo em telemóveis/tablets.</li></ul>
-<small>Projeto de fã, sem afiliação com a Mojang ou a Microsoft. Minecraft é marca dos respetivos donos.</small></section>
-</main><footer class="mut">C_A Studios · PWA instalável · funciona offline (demo e esta página)</footer>
+<p><button class="btn" id="srv-save" data-i18n="srv_save">Save and check</button>
+<button class="btn alt" id="srv-copy" data-i18n="srv_copy">Copy address</button></p></div>
+<div><p data-i18n-html="srv_dawn">🌅 <strong>Start without opening the panel:</strong> use <strong>Dawn Launcher</strong>, the official Aternos launcher — joining the server through Dawn starts it automatically (if the owner enables that option and gives you permission, e.g. whitelist/OP).</p>
+<p><a class="btn" href="https://dawn.gg/aternos" target="_blank" rel="noopener" data-i18n="dawn_btn">Official Dawn ↗</a>
+<a class="btn alt" href="https://support.aternos.org/en/1053-start-your-server-automatically-with-dawn-launcher" target="_blank" rel="noopener" data-i18n="dawn_guide">Official guide ↗</a>
+<a class="btn alt" href="https://aternos.org/server/" target="_blank" rel="noopener" data-i18n="aternos_panel">🌐 Open the official Aternos panel ↗</a></p></div></div>
+<small data-i18n-html="srv_small">Status read via the public Minecraft protocol (~5 min cache). This page does <strong>not</strong> log in or automate the Aternos panel — that would break their terms. In the native C_A Launcher, “Servers → Join directly” opens the game already connecting to this address (it only joins if the server is already online).</small></section>
+<section class="glass" style="margin-top:16px"><h2 data-i18n="host_h">🌍 Host your singleplayer world for everyone</h2>
+<p data-i18n-html="host_p">In the <strong>native C_A Launcher</strong>: Mods → <strong>🌍 Install hosting (e4mc)</strong>. Then open your world, <strong>Esc → Open to LAN → Start LAN World</strong> and share the <strong>public domain</strong> shown in chat. Friends join via Multiplayer → Direct Connection, with no mods and no port-forwarding.</p>
+<p><small data-i18n-html="host_small">e4mc is an official third-party mod by <strong>vgskye</strong> (MIT), downloaded from Modrinth by the Launcher — credit and project: <a href="https://modrinth.com/mod/e4mc" target="_blank" rel="noopener">modrinth.com/mod/e4mc ↗</a>. The domain only works while the host is in the world; anyone who has it can try to join.</small></p></section>
+<section class="glass" style="margin-top:16px"><h2 data-i18n="create_h">🎨 Create in the native Launcher (1.8.0)</h2>
+<p data-i18n-html="create_p"><strong>Custom in-game capes</strong> (you draw it in the Launcher, the Cao_Atrevido mod shows it on your player), a <strong>Resource/Data Pack creator</strong>, automatic pick-and-install <strong>Vanilla Tweaks</strong>, and <strong>Modrinth</strong> mod search (no key) and <strong>CurseForge</strong> (with your free key, kept only on your device). Plus <strong>optimisation by default in every profile</strong>: Fabric + 13 open-source performance mods via Modrinth (credits in the README/interface), aiming for a huge FPS difference — <strong>no guaranteed numbers</strong>, it depends on the PC.</p></section>
+<section class="glass" style="margin-top:16px"><h2 data-i18n="limits_h">Limits, no beating around the bush</h2><ul>
+<li data-i18n-html="lim1"><strong>Copyright:</strong> we cannot host/distribute the Minecraft client, textures or sounds. That is why there is no ready-to-play client of ours here.</li>
+<li data-i18n-html="lim2"><strong>Authentication:</strong> premium servers require an official Microsoft/Mojang login. Never enter your Microsoft password on this page.</li>
+<li data-i18n-html="lim3"><strong>Performance:</strong> Java in the browser (WebAssembly) is slower and uses more memory/battery than the native game, especially on phones/tablets.</li></ul>
+<small data-i18n="fan_small">Fan project, not affiliated with Mojang or Microsoft. Minecraft is a trademark of its respective owners.</small></section>
+</main><footer class="mut" data-i18n="foot">C_A Studios · Installable PWA · works offline (demo and this page)</footer>
 <script>
 
 // ---- Skin layers (outer layer / overlay) ----
@@ -112,7 +113,7 @@ function drawSkin(canvas,name){
  img.src='https://minotar.net/skin/'+encodeURIComponent(name||'MHF_Steve');}
 
 const nameEl=document.getElementById('name'),skin=document.getElementById('skin'),hello=document.getElementById('hello');
-function show(n){hello.textContent=n?('Olá, '+n+'!'):'Olá!';
+function show(n){hello.textContent=n?((window.CA_LT?CA_LT('hello_name'):'Hello, ')+n+'!'):(window.CA_LT?CA_LT('hello'):'Hello!');
  skin.dataset.skin=n||'MHF_Steve';drawSkin(skin,skin.dataset.skin);
  document.querySelectorAll('[data-layer]').forEach(t=>t.checked=skinLayers()[t.dataset.layer]);}
 nameEl.value=localStorage.getItem('ca-name')||'';show(nameEl.value);
@@ -127,25 +128,25 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(
      status=document.getElementById('srv-status');
  function clean(a){a=String(a||'').trim().toLowerCase();
   return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\d{1,5})?$/.test(a)?a:'';}
- function show(a){label.textContent=a;status.textContent='A verificar estado…';
+ function show(a){label.textContent=a;status.textContent=window.CA_LT?CA_LT('srv_checking'):'Checking status…';
   fetch('https://api.mcsrvstat.us/3/'+encodeURIComponent(a))
    .then(function(r){return r.json()})
    .then(function(d){
     var motd=d&&d.motd&&d.motd.clean?d.motd.clean.join(' '):'';
     var placeholder=d&&(/offline/i.test(d.version||'')||/server is offline/i.test(motd));
     if(d&&d.online&&!placeholder){var pl=d.players||{};
-     status.textContent='🟢 Online'+(pl.online!=null?(' · '+pl.online+'/'+pl.max+' jogadores'):'')+
+     status.textContent=(window.CA_LT?CA_LT('srv_online'):'🟢 Online')+(pl.online!=null?(' · '+pl.online+'/'+pl.max+(window.CA_LT?CA_LT('srv_players'):' players')):'')+
       (d.version?(' · '+d.version):'');}
-    else status.textContent='🔴 Offline ou a arrancar — inicia-o no Dawn oficial (botão acima).';})
-   .catch(function(){status.textContent='⚠ Estado indisponível agora.';});}
+    else status.textContent=window.CA_LT?CA_LT('srv_offline'):'🔴 Offline or starting — start it in the official Dawn (button above).';})
+   .catch(function(){status.textContent=window.CA_LT?CA_LT('srv_unavail'):'⚠ Status unavailable right now.';});}
  var saved=clean(localStorage.getItem('ca-server')||'')||DEFAULT;
  addrEl.value=saved;show(saved);
  document.getElementById('srv-save').onclick=function(){var a=clean(addrEl.value);
-  if(!a){status.textContent='⚠ Endereço inválido (ex.: o-meu.aternos.me).';return;}
+  if(!a){status.textContent=window.CA_LT?CA_LT('srv_bad'):'⚠ Invalid address (e.g. mine.aternos.me).';return;}
   addrEl.value=a;localStorage.setItem('ca-server',a);show(a);};
  document.getElementById('srv-copy').onclick=function(){var a=clean(addrEl.value)||DEFAULT;
   if(navigator.clipboard)navigator.clipboard.writeText(a);
-  status.textContent='Endereço copiado: '+a;};
+  status.textContent=(window.CA_LT?CA_LT('srv_copied'):'Address copied: ')+a;};
 })();
 </script>
-<script src="assets/festas.js"></script></body></html>
+<script src="assets/i18n.js"></script><script src="assets/festas.js"></script></body></html>

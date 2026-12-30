@@ -1,14 +1,32 @@
-<!doctype html><html lang="pt"><head><meta charset="utf-8">
+<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Demo voxel C_A — não é Minecraft</title><link rel="stylesheet" href="assets/style.css">
-<link rel="icon" href="assets/icon.svg"></head><body>
-<header><a href="index.html">← C_A Launcher</a><h1>Demo voxel C_A <span class="badge">original · offline</span></h1>
-<p>Mini sandbox feito por nós para testar o browser. <strong>Não é Minecraft</strong> e não usa código, texturas, sons nem nomes de blocos da Mojang.</p></header>
+<title>C_A voxel demo — not Minecraft</title><link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="assets/icon.svg"><script>/* C_A i18n: manual choice > ?lang= (persisted) > browser language (pt* = PT, else EN).
+   No IP geolocation: static hosting + privacy; browser language is the honest signal. */
+(function(){var L=null;try{L=localStorage.getItem('ca-lang')}catch(e){}
+if(L!=='en'&&L!=='pt'){var q=null;try{q=new URLSearchParams(location.search).get('lang')}catch(e){}
+ if(q==='en'||q==='pt'){L=q;try{localStorage.setItem('ca-lang',q)}catch(e){}}
+ else{var n=(navigator.languages&&navigator.languages[0])||navigator.language||'';
+  L=/^pt/i.test(n)?'pt':'en';}}
+document.documentElement.lang=L;window.CA_LANG=L;
+document.documentElement.classList.add('ca-i18n-pending');
+var st=document.createElement('style');
+st.textContent='.ca-i18n-pending body{visibility:hidden}'+
+'.ca-lang-toggle{position:fixed;top:10px;right:10px;z-index:10000;display:flex;gap:2px;'+
+'background:rgba(20,28,48,.85);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:3px}'+
+'.ca-lang-toggle button{border:0;border-radius:999px;padding:6px 12px;cursor:pointer;'+
+'background:transparent;color:#fff;font-weight:800;font-size:13px}'+
+'.ca-lang-toggle button[aria-pressed="true"]{background:#fff;color:#1d4ed8}';
+document.head.appendChild(st);
+setTimeout(function(){document.documentElement.classList.remove('ca-i18n-pending')},1500);})();
+</script></head><body>
+<header><a href="index.html">← C_A Launcher</a><h1 data-i18n-html="demo_h1">C_A voxel demo <span class="badge">original · offline</span></h1>
+<p data-i18n-html="demo_intro">A mini sandbox made by us to test the browser. <strong>It is not Minecraft</strong> and uses no Mojang code, textures, sounds or block names.</p></header>
 <main><canvas id="gl" class="game"></canvas>
 <div id="hotbar" class="hotbar"></div>
 <div class="touch">
-<button data-k="KeyW">▲ Andar</button><button data-k="Space">Saltar</button>
-<button data-k="break">⛏ Partir</button><button data-k="place">🧱 Colocar</button></div>
-<p id="status" class="mut">A carregar…</p>
-<p class="mut">Telemóvel/tablet: arrasta no ecrã para olhar e usa os botões. PC: clica para capturar o rato (Esc liberta).</p>
-</main><script src="assets/voxel.js"></script></body></html>
+<button data-k="KeyW" data-i18n="t_walk">▲ Walk</button><button data-k="Space" data-i18n="t_jump">Jump</button>
+<button data-k="break" data-i18n="t_break">⛏ Break</button><button data-k="place" data-i18n="t_place">🧱 Place</button></div>
+<p id="status" class="mut">Loading…</p>
+<p class="mut" data-i18n="demo_help">Phone/tablet: drag on screen to look around and use the buttons. PC: click to capture the mouse (Esc releases it).</p>
+</main><script src="assets/i18n.js"></script><script>document.title=CA_LT('demo_title');</script><script src="assets/voxel.js"></script></body></html>

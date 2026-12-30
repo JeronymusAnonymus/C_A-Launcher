@@ -2,13 +2,13 @@
 /* Demo voxel ORIGINAL C_A — código, cores e nomes próprios. Sem assets Mojang. */
 const W=28,H=14,D=28;
 const TYPES=[null,
- {nome:'Relva',top:[.35,.75,.30],side:[.45,.32,.18]},
- {nome:'Terra',top:[.55,.38,.22],side:[.50,.34,.20]},
- {nome:'Pedra',top:[.55,.57,.60],side:[.45,.47,.50]},
- {nome:'Areia',top:[.90,.82,.55],side:[.84,.75,.48]},
- {nome:'Madeira',top:[.62,.45,.25],side:[.48,.34,.18]},
- {nome:'Folhas',top:[.20,.55,.22],side:[.16,.46,.18]},
- {nome:'Vidro C_A',top:[.65,.90,1],side:[.55,.82,.95]}];
+ {nome:'Relva',key:'blk_grass',top:[.35,.75,.30],side:[.45,.32,.18]},
+ {nome:'Terra',key:'blk_dirt',top:[.55,.38,.22],side:[.50,.34,.20]},
+ {nome:'Pedra',key:'blk_stone',top:[.55,.57,.60],side:[.45,.47,.50]},
+ {nome:'Areia',key:'blk_sand',top:[.90,.82,.55],side:[.84,.75,.48]},
+ {nome:'Madeira',key:'blk_wood',top:[.62,.45,.25],side:[.48,.34,.18]},
+ {nome:'Folhas',key:'blk_leaves',top:[.20,.55,.22],side:[.16,.46,.18]},
+ {nome:'Vidro C_A',key:'blk_glass',top:[.65,.90,1],side:[.55,.82,.95]}];
 function heightAt(x,z){return Math.max(2,Math.min(7,3+Math.round(1.6*Math.sin(x*.35)+1.4*Math.cos(z*.3)+((x*7+z*13)%3===0?1:0))));}
 function makeWorld(){const w=new Uint8Array(W*H*D);const idx=(x,y,z)=>x+W*(z+D*y);
  for(let x=0;x<W;x++)for(let z=0;z<D;z++){const h=heightAt(x,z);
@@ -40,7 +40,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports={W,H,D,TYPES,heig
 if(typeof document!=='undefined'){
 const cv=document.getElementById('gl'),gl=cv.getContext('webgl');
 const status=document.getElementById('status');
-if(!gl){status.textContent='WebGL não disponível neste browser.';}
+if(!gl){status.textContent=window.CA_LT?CA_LT('vox_nogl'):'WebGL is not available in this browser.';}
 else{
 const vs=`attribute vec3 p;attribute vec3 c;varying vec3 v;uniform mat4 m;
 void main(){v=c;gl_Position=m*vec4(p,1.);}`;
@@ -69,13 +69,13 @@ rebuild();
 let pos=[W/2,heightAt(W/2,D/2)+2.7,D/2],yaw=0,pitch=-.25,sel=1,fly=false,vy=0;
 const keys={};addEventListener('keydown',e=>{keys[e.code]=true;
  if(e.code.startsWith('Digit'))select(+e.code.slice(5));
- if(e.code==='KeyF'){fly=!fly;status.textContent=fly?'Modo voar ON':'Modo voar OFF';}});
+ if(e.code==='KeyF'){fly=!fly;status.textContent=fly?(window.CA_LT?CA_LT('vox_fly_on'):'Fly mode ON'):(window.CA_LT?CA_LT('vox_fly_off'):'Fly mode OFF');}});
 addEventListener('keyup',e=>keys[e.code]=false);
 const hot=document.getElementById('hotbar');
 function select(n){if(n>=1&&n<TYPES.length){sel=n;
  [...hot.children].forEach((b,i)=>b.classList.toggle('sel',i===n-1));}}
 TYPES.slice(1).forEach((t,i)=>{const b=document.createElement('button');
- b.textContent=(i+1)+' '+t.nome;b.onclick=()=>select(i+1);hot.appendChild(b);});select(1);
+ b.textContent=(i+1)+' '+(window.CA_LT&&t.key?CA_LT(t.key):t.nome);b.onclick=()=>select(i+1);hot.appendChild(b);});select(1);
 cv.addEventListener('click',()=>{if(document.pointerLockElement!==cv&&matchMedia('(pointer:fine)').matches)cv.requestPointerLock();});
 addEventListener('mousemove',e=>{if(document.pointerLockElement===cv){
  yaw-=e.movementX*.0025;pitch=Math.max(-1.45,Math.min(1.45,pitch-e.movementY*.0025));}});
@@ -129,5 +129,5 @@ function frame(now){const dt=Math.min(.05,(now-prev)/1000);prev=now;
  gl.drawArrays(gl.TRIANGLES,0,count);
  requestAnimationFrame(frame);}
 requestAnimationFrame(frame);
-status.textContent='Clica na demo para capturar o rato. WASD mover · Espaço saltar · F voar · clique partir · clique direito colocar · 1–7 bloco.';
+status.textContent=window.CA_LT?CA_LT('vox_status'):'Click the demo to capture the mouse. WASD move · Space jump · F fly · click break · right-click place · 1–7 block.';
 }}

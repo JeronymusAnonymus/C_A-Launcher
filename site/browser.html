@@ -1,34 +1,51 @@
-<!doctype html><html lang="pt"><head><meta charset="utf-8">
+<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>O teu .jar no browser — experiência CheerpJ</title>
-<link rel="stylesheet" href="assets/style.css"><link rel="icon" href="assets/icon.svg"></head><body>
+<title>Your .jar in the browser — CheerpJ experiment</title>
+<link rel="stylesheet" href="assets/style.css"><link rel="icon" href="assets/icon.svg"><script>/* C_A i18n: manual choice > ?lang= (persisted) > browser language (pt* = PT, else EN).
+   No IP geolocation: static hosting + privacy; browser language is the honest signal. */
+(function(){var L=null;try{L=localStorage.getItem('ca-lang')}catch(e){}
+if(L!=='en'&&L!=='pt'){var q=null;try{q=new URLSearchParams(location.search).get('lang')}catch(e){}
+ if(q==='en'||q==='pt'){L=q;try{localStorage.setItem('ca-lang',q)}catch(e){}}
+ else{var n=(navigator.languages&&navigator.languages[0])||navigator.language||'';
+  L=/^pt/i.test(n)?'pt':'en';}}
+document.documentElement.lang=L;window.CA_LANG=L;
+document.documentElement.classList.add('ca-i18n-pending');
+var st=document.createElement('style');
+st.textContent='.ca-i18n-pending body{visibility:hidden}'+
+'.ca-lang-toggle{position:fixed;top:10px;right:10px;z-index:10000;display:flex;gap:2px;'+
+'background:rgba(20,28,48,.85);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:3px}'+
+'.ca-lang-toggle button{border:0;border-radius:999px;padding:6px 12px;cursor:pointer;'+
+'background:transparent;color:#fff;font-weight:800;font-size:13px}'+
+'.ca-lang-toggle button[aria-pressed="true"]{background:#fff;color:#1d4ed8}';
+document.head.appendChild(st);
+setTimeout(function(){document.documentElement.classList.remove('ca-i18n-pending')},1500);})();
+</script></head><body>
 <header><a href="index.html">← C_A Launcher</a>
-<h1>O teu .jar no browser <span class="badge warn">experimental</span></h1>
-<p>Built with <a href="https://cheerpj.com/licensing/" target="_blank" rel="noopener">CheerpJ</a>
-(licença Community: uso pessoal/educativo/hobby e projetos open-source não comerciais, com atribuição, servido do CDN deles).</p></header>
+<h1 data-i18n-html="br_h1">Your .jar in the browser <span class="badge warn">experimental</span></h1>
+<p data-i18n-html="br_intro">Built with <a href="https://cheerpj.com/licensing/" target="_blank" rel="noopener">CheerpJ</a> (Community licence: personal/educational/hobby use and non-commercial open-source projects, with attribution, served from their CDN).</p></header>
 <main><section class="glass">
-<h2>Antes de começar — a verdade</h2><ul>
-<li>Os ficheiros são escolhidos <strong>do teu disco</strong> e ficam <strong>neste browser</strong>. Não há upload para nós nem alojamento do cliente.</li>
-<li>Usa apenas JARs que obtiveste legalmente (ex.: da tua instalação oficial). Não distribuas JARs de outros.</li>
-<li><strong>Um <code>client.jar</code> sozinho não chega</strong> para Minecraft moderno: o launcher oficial junta dezenas de bibliotecas, assets, natives (LWJGL/GLFW/OpenAL) e argumentos de arranque. No browser, as natives têm de ser versões WebAssembly (projeto <code>cheerpj-wasm-libs</code> da Leaning Technologies) — <strong>ainda não ligadas aqui</strong>, por isso o resultado provável é erro de classe/nativa em falta.</li>
-<li>A CheerpJ anunciou a 21 dez 2026 que a versão 5.1 corre Minecraft 26.2 a partir de JARs não modificados <em>com</em> essas natives Wasm — ou seja, é possível em princípio, mas exige montar o conjunto completo. A demo deles (Browsercraft, 1.2.5, 3 min) descarrega o JAR dos servidores da Mojang no teu browser.</li>
-<li><strong>Nunca metas a tua password Microsoft aqui.</strong> Sem login oficial não há servidores premium; argumentos offline não substituem autenticação.</li>
-<li>Desempenho: muito mais lento/pesado que nativo; em telemóvel/tablet pode nem arrancar (memória).</li></ul>
+<h2 data-i18n="br_truth">Before you start — the truth</h2><ul>
+<li data-i18n-html="br_l1">Files are chosen <strong>from your disk</strong> and stay <strong>in this browser</strong>. There is no upload to us and no hosting of the client.</li>
+<li data-i18n-html="br_l2">Only use JARs you obtained legally (e.g. from your official installation). Do not distribute other people's JARs.</li>
+<li data-i18n-html="br_l3"><strong>A <code>client.jar</code> alone is not enough</strong> for modern Minecraft: the official launcher bundles dozens of libraries, assets, natives (LWJGL/GLFW/OpenAL) and launch arguments. In the browser, the natives must be WebAssembly builds (Leaning Technologies' <code>cheerpj-wasm-libs</code> project) — <strong>not wired up here yet</strong>, so the likely result is a missing class/native error.</li>
+<li data-i18n-html="br_l4">CheerpJ announced on 21 Dec 2026 that version 5.1 runs Minecraft 26.2 from unmodified JARs <em>with</em> those Wasm natives — so it is possible in principle, but it requires assembling the complete set. Their demo (Browsercraft, 1.2.5, 3 min) downloads the JAR from Mojang's servers in your browser.</li>
+<li data-i18n-html="br_l5"><strong>Never enter your Microsoft password here.</strong> Without an official login there are no premium servers; offline arguments are no substitute for authentication.</li>
+<li data-i18n-html="br_l6">Performance: much slower/heavier than native; on phone/tablet it may not even start (memory).</li></ul>
 
-<label for="jars">1. Escolhe o(s) teu(s) .jar (client + bibliotecas, se os tiveres)</label>
+<label for="jars" data-i18n="br_jars">1. Choose your .jar file(s) (client + libraries, if you have them)</label>
 <input id="jars" type="file" accept=".jar,application/java-archive" multiple>
 <ul id="list"></ul>
-<label for="java">2. Versão Java</label>
+<label for="java" data-i18n="br_java">2. Java version</label>
 <select id="java"><option>21</option><option>25</option><option>17</option><option>11</option><option>8</option></select>
-<label><input type="checkbox" id="wasmgc" style="width:auto"> WasmGC (preview; Chrome/Edge recentes — a CheerpJ recomenda-o para jogos modernos)</label>
-<label for="main">3. Classe principal</label>
+<label><input type="checkbox" id="wasmgc" style="width:auto"><span data-i18n="br_wasmgc"> WasmGC (preview; recent Chrome/Edge — CheerpJ recommends it for modern games)</span></label>
+<label for="main" data-i18n="br_main">3. Main class</label>
 <input id="main" value="net.minecraft.client.main.Main">
-<label for="args">4. Argumentos (opcional, ex.: --username OTeuNome --version X --gameDir /files --assetsDir /files/assets)</label>
+<label for="args" data-i18n="br_args">4. Arguments (optional, e.g. --username YourName --version X --gameDir /files --assetsDir /files/assets)</label>
 <input id="args" placeholder="--username Cao_Atrevido">
-<p><button class="btn" id="run" disabled>▶ Tentar correr no browser</button>
-<a class="btn alt" href="https://browsercraft.cheerpj.com" target="_blank" rel="noopener">Demo Browsercraft (deles) ↗</a>
-<a class="btn alt" href="demo.html">Demo voxel C_A (funciona já)</a></p>
-<div id="display"></div><h3>Registo</h3><div id="log">À espera de ficheiros…</div>
+<p><button class="btn" id="run" disabled data-i18n="br_run">▶ Try running in the browser</button>
+<a class="btn alt" href="https://browsercraft.cheerpj.com" target="_blank" rel="noopener" data-i18n="br_bc">Browsercraft demo (theirs) ↗</a>
+<a class="btn alt" href="demo.html" data-i18n="br_demo">C_A voxel demo (works now)</a></p>
+<div id="display"></div><h3 data-i18n="br_log_h">Log</h3><div id="log">Waiting for files…</div>
 </section></main>
-<footer class="mut">Sem afiliação com Mojang/Microsoft/Leaning Technologies.</footer>
-<script src="assets/cheerpj-exp.js"></script></body></html>
+<footer class="mut" data-i18n="br_foot">Not affiliated with Mojang/Microsoft/Leaning Technologies.</footer>
+<script src="assets/i18n.js"></script><script>document.title=CA_LT('br_title');document.getElementById('log').textContent=CA_LT('br_wait');</script><script src="assets/cheerpj-exp.js"></script></body></html>

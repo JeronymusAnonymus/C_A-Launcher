@@ -1,8 +1,9 @@
 'use strict';
 /* Offline só para os NOSSOS ficheiros. Nunca cacheia JARs do utilizador nem o CDN CheerpJ. */
-const CACHE='ca-launcher-web-v1';
+const CACHE='ca-launcher-web-v2-i18n';
 const FILES=['./','index.html','demo.html','browser.html','manifest.webmanifest',
- 'assets/style.css','assets/voxel.js','assets/cheerpj-exp.js','assets/icon.svg'];
+ 'assets/style.css','assets/voxel.js','assets/cheerpj-exp.js','assets/icon.svg',
+ 'assets/i18n.js','assets/festas.js'];
 self.addEventListener('install',e=>e.waitUntil(
  caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(

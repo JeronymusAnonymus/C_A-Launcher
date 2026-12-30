@@ -54,7 +54,7 @@ function tick(){ctx.clearRect(0,0,cv.width,cv.height);
  ctx.globalAlpha=1;raf=requestAnimationFrame(tick);}
 function start(){cur=active();parts=[];
  var badge=document.getElementById('festa-badge');
- if(badge)badge.textContent=cur?LABEL[cur]:'Efeitos desligados';
+ if(badge)badge.textContent=window.CA_LT?CA_LT(cur?'fest_lbl_'+cur:'fest_lbl_off'):(cur?LABEL[cur]:'Efeitos desligados');
  if(raf)cancelAnimationFrame(raf);raf=null;
  if(!cur){if(ctx)ctx.clearRect(0,0,cv.width,cv.height);return;}
  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;

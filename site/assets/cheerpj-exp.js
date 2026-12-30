@@ -14,11 +14,11 @@ function zipNames(buf){const b=new Uint8Array(buf);const dv=new DataView(buf);
   names.push(new TextDecoder().decode(b.slice(off+46,off+46+nl)));
   off+=46+nl+el+cl;}
  return names;}
-function classify(names){if(!names)return'inválido (não parece ZIP/JAR)';
- if(names.some(x=>x.startsWith('net/minecraft/')))return'contém classes net/minecraft — provável client.jar';
- if(names.some(x=>x.startsWith('org/lwjgl/')))return'biblioteca LWJGL (Java) — ainda faltam natives Wasm';
- if(names.includes('META-INF/MANIFEST.MF'))return'JAR Java genérico';
- return'ZIP sem MANIFEST.MF visível';}
+function classify(names){if(!names)return window.CA_LT?CA_LT('cj_invalid'):'invalid (does not look like ZIP/JAR)';
+ if(names.some(x=>x.startsWith('net/minecraft/')))return window.CA_LT?CA_LT('cj_client'):'contains net/minecraft classes — likely client.jar';
+ if(names.some(x=>x.startsWith('org/lwjgl/')))return window.CA_LT?CA_LT('cj_lwjgl'):'LWJGL library (Java) — Wasm natives still missing';
+ if(names.includes('META-INF/MANIFEST.MF'))return window.CA_LT?CA_LT('cj_generic'):'generic Java JAR';
+ return window.CA_LT?CA_LT('cj_nozip'):'ZIP with no visible MANIFEST.MF';}
 if(typeof module!=='undefined'&&module.exports)module.exports={zipNames,classify};
 
 if(typeof document!=='undefined'){
@@ -30,24 +30,22 @@ $('jars').addEventListener('change',async e=>{files=[...e.target.files];
  for(const f of files){const buf=await f.arrayBuffer();const names=zipNames(buf);
   const li=document.createElement('li');
   li.textContent=`${f.name} — ${(f.size/1048576).toFixed(1)} MB — ${classify(names)}`+
-   (names?` (${names.length} entradas)`:'');
+   (names?` (${names.length}${window.CA_LT?CA_LT('cj_entries'):' entries'})`:'');
   $('list').appendChild(li);}
- if(files.length===1)log('⚠ Só 1 JAR: para Minecraft moderno isto quase de certeza NÃO chega '+
-  '(faltam bibliotecas do version.json, assets e natives Wasm LWJGL/GLFW/OpenAL). '+
-  'O erro esperado é NoClassDefFoundError / UnsatisfiedLinkError — isso é o limite honesto, não um bug teu.');
+ if(files.length===1)log(window.CA_LT?CA_LT('cj_one'):'⚠ Only 1 JAR: for modern Minecraft this almost certainly is NOT enough.');
  $('run').disabled=!files.length;});
 
 $('run').addEventListener('click',async()=>{ $('run').disabled=true;
  try{
-  log('1/4 A carregar CheerpJ 5.1 do CDN oficial (precisa de internet)…');
+  log(window.CA_LT?CA_LT('cj_1'):'1/4 Loading CheerpJ 5.1 from the official CDN (needs internet)…');
   await new Promise((res,rej)=>{const s=document.createElement('script');
    s.src='https://cjrtnc.leaningtech.com/5.1/loader.js';s.onload=res;
-   s.onerror=()=>rej(new Error('CDN CheerpJ inacessível'));document.head.appendChild(s);});
+   s.onerror=()=>rej(new Error(window.CA_LT?CA_LT('cj_cdn'):'CheerpJ CDN unreachable'));document.head.appendChild(s);});
   const version=+$('java').value,wasmGC=$('wasmgc').checked;
   log(`2/4 cheerpjInit({version:${version}, wasmGC:${wasmGC}})…`);
   await cheerpjInit({version,wasmGC});
   cheerpjCreateDisplay(-1,-1,$('display'));
-  log('3/4 A copiar os teus JARs para o sistema de ficheiros virtual (/str/) — só neste browser…');
+  log(window.CA_LT?CA_LT('cj_3'):'3/4 Copying your JARs to the virtual file system (/str/) — only in this browser…');
   const cp=[];
   for(const f of files){const safe=f.name.replace(/[^A-Za-z0-9._-]/g,'_');
    cheerpOSAddStringFile('/str/'+safe,new Uint8Array(await f.arrayBuffer()));
@@ -55,8 +53,7 @@ $('run').addEventListener('click',async()=>{ $('run').disabled=true;
   const main=$('main').value.trim()||'net.minecraft.client.main.Main';
   const args=$('args').value.trim()?$('args').value.trim().split(/\s+/):[];
   log('4/4 cheerpjRunMain('+main+', "'+cp.join(':')+'"'+(args.length?', '+args.join(' '):'')+')');
-  log('Se aparecer ecrã preto/erro LWJGL/OpenGL: faltam as natives Wasm (cheerpj-wasm-libs) '+
-      'ligadas ao classpath — ainda não incluídas nesta experiência.');
+  log(window.CA_LT?CA_LT('cj_black'):'If you get a black screen / LWJGL/OpenGL error: the Wasm natives are missing.');
   const rc=await cheerpjRunMain(main,cp.join(':'),...args);
   log('Terminou com código '+rc+'.');
  }catch(err){log('✖ Erro: '+(err&&err.message||err));
