@@ -2,9 +2,10 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (3.0.10), sem HTML, Liquid Glass transparente**: janela própria de desktop
-(Tkinter, botões pequenos, barra lateral Início / Versões / Servidores /
-Perfis / Versões / Servidores / Mods / Definições / Consola dev / Datapacks, botão **JOGAR**) — não abre browser, não serve páginas,
+**Aplicação nativa normal (3.1.0), sem HTML, Liquid Glass**: janela
+própria de desktop com hero, cartão **“Pronto a jogar”** (conta, versão
+e perfil) e botão **JOGAR** grande; barra lateral agrupada
+(Jogar / Conteúdo / Sistema). Não abre browser, não serve páginas,
 não tem servidor local. O motor (Mojang SHA1, Fabric, otimização, arranque
 Java) continua no binário; a janela **não precisa de Python instalado**
 (no Windows o Python+Tkinter vai embutido no .exe; no C_A OS já vem) e
@@ -12,14 +13,24 @@ Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21; 
 
 ## ⬇️ Descarregar
 
-- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.10/C_A-Launcher-windows-x64.exe
-- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.10/C_A-Launcher-linux-x64
-- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.10/C_A-Launcher-macos-arm64
-- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.0.10/C_A-Launcher-macos-x64
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.1.0/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.1.0/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.1.0/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.1.0/C_A-Launcher-macos-x64
 - Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
 
 No Windows não é preciso instalar Python: o Python+Tkinter vai embutido dentro do .exe e é extraído só para a pasta do Launcher na primeira abertura (não instala nada no sistema, não descarrega nada). Binários sem assinatura: o SmartScreen pode
 avisar — "Mais informações" → "Executar mesmo assim".
+
+**3.1.0 — Redesenho de launcher a sério** 🎮: ecrã inicial com hero
+(mundo pixel + Cao_Atrevido), cartão “Pronto a jogar” com conta/versão/
+perfil e **JOGAR** grande, novidades e Hub C_A em cartões Liquid Glass,
+barra lateral agrupada (Jogar / Conteúdo / Sistema), consola de dev
+escondida por defeito (**Ctrl+7**), erros sempre visíveis e pasta
+`.minecraft` escolhível em Definições. Notas completas:
+[docs/release-3.1.0.md](docs/release-3.1.0.md). (A 3.1.1, com prova
+Windows/self-test, está em código e ainda sem Release publicada —
+[docs/release-3.1.1.md](docs/release-3.1.1.md).)
 
 **3.0.10 — Hub C_A + auto-resolver mods** ★🔧: no menu principal do
 Minecraft, botão **Hub C_A** abre uma praça com portais para os servidores
@@ -346,9 +357,10 @@ Os binários **não são assinados**: o Windows SmartScreen pode avisar
 ("Mais informações → Executar mesmo assim") e o macOS Gatekeeper pode
 pedir clique-direito → Abrir. Verifica o `SHA256SUMS.txt` da Release.
 
-**Java 21 é necessário para correr o Minecraft** (o jogo é um programa
-Java) — o launcher deteta e diz-te se falta. O launcher em si não precisa
-de nada instalado.
+**Não precisas de instalar Python nem Java à mão**: no Windows o
+Python+Tkinter vai embutido no `.exe`; para o Minecraft, o Launcher usa
+o Java certo por versão (26.x = Java 25, 1.21 = Java 21) e, se faltar,
+descarrega o runtime oficial da Mojang.
 
 ## O que faz
 
@@ -373,15 +385,15 @@ de nada instalado.
 - **Não contorna login nem propriedade do jogo.** Precisas de possuir
   Minecraft: Java Edition. Servidores premium exigem a conta Microsoft
   no launcher oficial — o perfil offline não entra neles.
-- A interface abre no browser (servidor local em `127.0.0.1`), porque é
-  assim que o binário único mostra a UI sem dependências.
+- A janela do PC é nativa (sem HTML/browser); a versão web/PWA da pasta
+  `site/` é só uma companheira para telemóvel/tablet e não arranca o jogo.
 - Arranque real do jogo confirmado só onde foi testado — diz-nos se
   falhar no teu PC (o log fica em `game.log` na pasta de config).
 
 ## CLI
 
 ```
-ca-launcher                 interface Liquid Glass no browser
+ca-launcher                 janela nativa Liquid Glass
 ca-launcher --check         diagnóstico JSON
 ca-launcher --list-versions versões oficiais Mojang
 ca-launcher --install <v> | --install-fabric <v>
@@ -407,7 +419,7 @@ bun test native/     # testes da lógica pura
 # ou no Windows: .\build.ps1
 ```
 
-Código em `native/launcher.ts` (+ `native/ui.ts`).
+Código do motor em `native/launcher.ts`; janela nativa em `native/gui.py`.
 
 Definições guardadas em:
 
@@ -436,7 +448,7 @@ o FPS Boost instala). Arte e código originais C_A Studios.
 
 ## English summary
 
-**C_A Launcher** is a free, open-source (MIT) native desktop launcher
+**C_A Launcher 3.1.0** is a free, open-source (MIT) native desktop launcher
 for Minecraft Java Edition, made by C_A Studios. The interface is in
 **Portuguese by default with full English support** — switch any time
 with the **Idioma / Language** selector in the sidebar (or Settings);
@@ -451,7 +463,8 @@ from advancements, and a built-in dev console with live game logs.
 Accounts are offline local profiles; Microsoft sign-in stays in the
 official Mojang/Microsoft launcher and this launcher never asks for
 your Microsoft password. The Windows build needs no separate Python
-installation. A Minecraft licence is still required to own the game.
+installation — download `C_A-Launcher-windows-x64.exe` from the
+v3.1.0 Release and open it. A Minecraft licence is still required.
 
 ## License
 
