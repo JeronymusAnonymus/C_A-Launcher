@@ -20,7 +20,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.1.3";
+export const VERSION = "3.1.4";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -472,9 +472,34 @@ export function instanceGameDir(cfg: Config, instanceName?: string): string {
 
 // ---------- Java ----------
 
+/** 3.1.4: no Windows o jogo arranca com javaw.exe (sem janela de
+ *  consola preta) quando ele existe ao lado do java.exe — sistema ou
+ *  runtime Mojang descarregado. stdout/stderr continuam redirecionados
+ *  para o game.log (handles herdados), por isso deteccao de janela,
+ *  crash e auto-resolver funcionam igual. Sem javaw, fallback honesto
+ *  para java.exe + windowsHide. Linux/macOS intocados. */
+export function gameJavaPath(javaPath: string,
+    plat: string = process.platform,
+    exists: (p: string) => boolean = existsSync,
+    pathEnv: string = process.env.PATH ?? ""): string {
+  if (plat !== "win32" || !javaPath) return javaPath;
+  if (/javaw\.exe$/i.test(javaPath)) return javaPath;
+  if (/java\.exe$/i.test(javaPath)) {
+    const w = javaPath.replace(/java\.exe$/i, "javaw.exe");
+    return exists(w) ? w : javaPath;
+  }
+  if (/^java$/i.test(javaPath)) {
+    for (const dir of pathEnv.split(";")) {
+      if (dir && exists(join(dir, "javaw.exe"))) return join(dir, "javaw.exe");
+    }
+  }
+  return javaPath;
+}
+
 export function probeJava(path: string): { path: string; version: string; major: number } | null {
   try {
-    const r = spawnSync(path, ["-version"], { encoding: "utf8", timeout: 8000 });
+    const r = spawnSync(path, ["-version"],
+      { encoding: "utf8", timeout: 8000, windowsHide: true });
     const text = `${r.stderr ?? ""}${r.stdout ?? ""}`;
     const m = text.match(/version "([^"]+)"/);
     if (!m) return null;
@@ -861,7 +886,7 @@ export async function installForgeLike(cfg: Config, loader: string,
   if (!existsSync(profilesPath))
     writeFileSync(profilesPath, JSON.stringify({ profiles: {}, settings: {}, version: 3 }, null, 2));
   const r = spawnSync(java.path, ["-jar", installer, "--installClient", cfg.gameDir],
-    { encoding: "utf8", timeout: 900000 });
+    { encoding: "utf8", timeout: 900000, windowsHide: true });
   const created = installedProfiles(cfg.gameDir).find((pr) =>
     pr.id.toLowerCase().includes(loader) && pr.id.includes(loaderVersion))
     ?? installedProfiles(cfg.gameDir).find((pr) =>
@@ -1918,9 +1943,11 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
     try {
       writeSync(fd, `\n=== C_A Launcher ${VERSION} · ${versionId} · ${accountName} · ${label} · ${new Date().toISOString()} ===\n`);
       const offset = statSync(logPath).size;
-      const child = spawn(java.path, a,
+      // 3.1.4: javaw.exe + windowsHide — sem janela de consola Java
+      // preta a cada lancamento/relancamento do auto-resolver.
+      const child = spawn(gameJavaPath(java.path), a,
         { cwd: c.gameDir, detached: true, env: gameEnv(),
-          stdio: ["ignore", fd, fd] });
+          windowsHide: true, stdio: ["ignore", fd, fd] });
       devLog(`tentativa (${label}): Java pid=${child.pid} a vigiar janela ate ${Math.round(watchMs / 1000)}s...`);
       const watch = await watchLaunchUntilWindow(child, logPath, offset, watchMs);
       devLog(`tentativa (${label}): janela=${watch.windowSeen}` +
