@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>C_A voxel demo — not Minecraft</title><link rel="stylesheet" href="assets/style.css">
-<link rel="icon" href="assets/icon.svg"><script>/* C_A i18n: manual choice > ?lang= (persisted) > browser language (pt* = PT, else EN).
+<link rel="icon" href="assets/icon.svg"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b1020"><script>/* C_A i18n: manual choice > ?lang= (persisted) > browser language (pt* = PT, else EN).
    No IP geolocation: static hosting + privacy; browser language is the honest signal. */
 (function(){var L=null;try{L=localStorage.getItem('ca-lang')}catch(e){}
 if(L!=='en'&&L!=='pt'){var q=null;try{q=new URLSearchParams(location.search).get('lang')}catch(e){}
@@ -29,4 +29,4 @@ setTimeout(function(){document.documentElement.classList.remove('ca-i18n-pending
 <button data-k="break" data-i18n="t_break">⛏ Break</button><button data-k="place" data-i18n="t_place">🧱 Place</button></div>
 <p id="status" class="mut">Loading…</p>
 <p class="mut" data-i18n="demo_help">Phone/tablet: drag on screen to look around and use the buttons. PC: click to capture the mouse (Esc releases it).</p>
-</main><script src="assets/i18n.js"></script><script>document.title=CA_LT('demo_title');</script><script src="assets/voxel.js"></script></body></html>
+</main><script src="assets/i18n.js"></script><script>document.title=CA_LT('demo_title');</script><script src="assets/voxel.js"></script><script src="assets/pwa.js" defer></script></body></html>

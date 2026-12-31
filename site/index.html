@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>C_A Launcher — Web</title><link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="assets/icon.svg"><link rel="stylesheet" href="assets/style.css"><script>/* C_A i18n: manual choice > ?lang= (persisted) > browser language (pt* = PT, else EN).
+<link rel="icon" href="assets/icon.svg"><meta name="theme-color" content="#0b1020"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="C_A Launcher"><link rel="apple-touch-icon" href="assets/icon.svg"><link rel="stylesheet" href="assets/style.css"><script>/* C_A i18n: manual choice > ?lang= (persisted) > browser language (pt* = PT, else EN).
    No IP geolocation: static hosting + privacy; browser language is the honest signal. */
 (function(){var L=null;try{L=localStorage.getItem('ca-lang')}catch(e){}
 if(L!=='en'&&L!=='pt'){var q=null;try{q=new URLSearchParams(location.search).get('lang')}catch(e){}
@@ -23,6 +23,7 @@ setTimeout(function(){document.documentElement.classList.remove('ca-i18n-pending
 <body><header><nav><strong>🧊 C_A Launcher</strong><span><a href="demo.html" data-i18n="nav_demo">C_A Demo</a> · <a href="browser.html" data-i18n="nav_java">Java experiment</a></span></nav>
 <h1 data-i18n="h1">Play in the browser</h1>
 <p data-i18n="intro">Three honest paths — without hosting or redistributing the Minecraft client.</p></header>
+<p><button class="btn" id="pwa-install" type="button" hidden data-i18n="pwa_install">📲 Install as an app</button></p><p class="mut" id="pwa-install-hint" hidden data-i18n="pwa_ios">In Safari: tap Share, then “Add to Home Screen”.</p>
 <main>
 <section class="glass" style="margin-bottom:16px"><h2 data-i18n="off_h">Offline account (only on this device)</h2>
 <div class="grid"><div><label for="name" data-i18n="off_label">Offline username</label>
@@ -121,7 +122,6 @@ function show(n){hello.textContent=n?((window.CA_LT?CA_LT('hello_name'):'Hello, 
 nameEl.value=localStorage.getItem('ca-name')||'';show(nameEl.value);
 document.getElementById('save').onclick=()=>{const n=nameEl.value.trim().replace(/[^A-Za-z0-9_]/g,'').slice(0,16);
  nameEl.value=n;localStorage.setItem('ca-name',n);show(n);};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 <script>
 (function(){
@@ -151,4 +151,4 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(
   status.textContent=(window.CA_LT?CA_LT('srv_copied'):'Address copied: ')+a;};
 })();
 </script>
-<script src="assets/i18n.js"></script><script src="assets/festas.js"></script></body></html>
+<script src="assets/i18n.js"></script><script src="assets/pwa.js" defer></script><script src="assets/festas.js"></script></body></html>

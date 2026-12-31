@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Your .jar in the browser — CheerpJ experiment</title>
-<link rel="stylesheet" href="assets/style.css"><link rel="icon" href="assets/icon.svg"><script>/* C_A i18n: manual choice > ?lang= (persisted) > browser language (pt* = PT, else EN).
+<link rel="stylesheet" href="assets/style.css"><link rel="icon" href="assets/icon.svg"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b1020"><script>/* C_A i18n: manual choice > ?lang= (persisted) > browser language (pt* = PT, else EN).
    No IP geolocation: static hosting + privacy; browser language is the honest signal. */
 (function(){var L=null;try{L=localStorage.getItem('ca-lang')}catch(e){}
 if(L!=='en'&&L!=='pt'){var q=null;try{q=new URLSearchParams(location.search).get('lang')}catch(e){}
@@ -48,4 +48,4 @@ setTimeout(function(){document.documentElement.classList.remove('ca-i18n-pending
 <div id="display"></div><h3 data-i18n="br_log_h">Log</h3><div id="log">Waiting for files…</div>
 </section></main>
 <footer class="mut" data-i18n="br_foot">Not affiliated with Mojang/Microsoft/Leaning Technologies.</footer>
-<script src="assets/i18n.js"></script><script>document.title=CA_LT('br_title');document.getElementById('log').textContent=CA_LT('br_wait');</script><script src="assets/cheerpj-exp.js"></script></body></html>
+<script src="assets/i18n.js"></script><script>document.title=CA_LT('br_title');document.getElementById('log').textContent=CA_LT('br_wait');</script><script src="assets/cheerpj-exp.js"></script><script src="assets/pwa.js" defer></script></body></html>

@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1020">
+<title>C_A Launcher — offline</title><link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg"><link rel="stylesheet" href="assets/style.css"></head>
+<body><main><section class="glass" style="margin-top:40px;text-align:center">
+<img src="assets/icon.svg" alt="" width="96" height="96">
+<h1>Offline / Sem internet</h1>
+<p>You are offline. The saved home page and the voxel demo can open from cache; server status, skins and the CheerpJ experiment need internet. Nothing here logs in to Microsoft/Mojang.</p>
+<p>Estás offline. A página inicial e a demo voxel guardadas podem abrir da cache; o estado do servidor, as skins e a experiência CheerpJ precisam de internet. Nada aqui faz login na Microsoft/Mojang.</p>
+<p><button class="btn" type="button" onclick="location.reload()">Try again / Tentar outra vez</button>
+<a class="btn alt" href="./index.html">Home / Início</a>
+<a class="btn alt" href="./demo.html">Demo</a></p>
+</section></main>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});</script>
+</body></html>

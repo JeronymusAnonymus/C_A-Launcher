@@ -1,1 +1,57 @@
-{"background_color": "#0b1020", "display": "standalone", "icons": [{"purpose": "any", "sizes": "any", "src": "assets/icon.svg", "type": "image/svg+xml"}], "lang": "en", "name": "C_A Launcher", "scope": "./", "short_name": "C_A Launcher", "start_url": "./index.html", "theme_color": "#0b1020"}
+{
+  "id": "./index.html",
+  "name": "C_A Launcher",
+  "short_name": "C_A Launcher",
+  "description": "C_A Launcher on the web: offline voxel demo, your own .jar experiment and honest paths to real Minecraft. Not affiliated with Mojang or Microsoft.",
+  "lang": "en",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "categories": [
+    "games",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "C_A voxel demo",
+      "short_name": "Demo",
+      "url": "./demo.html",
+      "icons": [
+        {
+          "src": "assets/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Java experiment",
+      "short_name": "Java",
+      "url": "./browser.html",
+      "icons": [
+        {
+          "src": "assets/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ]
+}
