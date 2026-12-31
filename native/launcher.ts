@@ -591,8 +591,13 @@ export function pickJavaFallback(javas: { path: string; version: string; major: 
 }
 
 export function findJavaFor(cfg: Config, requiredMajor: number) {
-  const found = javaCandidates(cfg).map(probeJava).filter(Boolean) as any[];
-  return pickJava(found, requiredMajor);
+  // 3.1.8: parar no primeiro Java exato — sondar todos os JVM do
+  // sistema (CI/PC com muitos Javas) demorava segundos a abrir.
+  for (const c of javaCandidates(cfg)) {
+    const j = probeJava(c);
+    if (j && j.major === requiredMajor) return j;
+  }
+  return null;
 }
 
 /** Java pedido pelo perfil Mojang (26.x -> 25/epsilon; 1.21 -> 21/delta;
