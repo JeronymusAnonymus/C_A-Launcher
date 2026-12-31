@@ -20,7 +20,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.1.4";
+export const VERSION = "3.1.5";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -626,8 +626,19 @@ export async function installJavaRuntime(cfg: Config, component: string) {
 
 /** Java certo para a versao: major exata no sistema, senao runtime
  *  oficial Mojang do componente (SHA1). Nunca Java moderno em Alpha. */
+/** 3.1.5: Java <=8 (<=1.16, Alpha/Beta) prefere o runtime oficial
+ *  Mojang exato (jre-legacy) ao Java de sistema: caso real T420
+ *  31 Dec 2026, Java 8 de sistema + .minecraft partilhada com outro
+ *  launcher = crash 255 sem saida mesmo so com Fabric API. */
+export function preferMojangJava(requiredMajor: number): boolean {
+  return requiredMajor <= 8;
+}
 export async function ensureJava(cfg: Config, profile: any) {
   const req = requiredJava(profile);
+  if (preferMojangJava(req.major)) {
+    try { return await installJavaRuntime(cfg, req.component); }
+    catch { /* sem rede: cai para o Java de sistema exato abaixo */ }
+  }
   const exact = findJavaFor(cfg, req.major);
   if (exact) return exact;
   try {
@@ -647,16 +658,42 @@ export const job: Job = { kind: "", label: "", done: 0, total: 0, error: "", fin
 
 function sha1(buf: Buffer): string { return createHash("sha1").update(buf).digest("hex"); }
 
-async function download(url: string, dest: string, expectedSha1?: string): Promise<void> {
-  if (existsSync(dest) && expectedSha1) {
+async function download(url: string, dest: string, expectedSha1?: string,
+    force = false): Promise<void> {
+  if (!force && existsSync(dest) && expectedSha1) {
     if (sha1(readFileSync(dest)) === expectedSha1) return;
-  } else if (existsSync(dest) && statSync(dest).size > 0 && !expectedSha1) return;
+  } else if (!force && existsSync(dest) && statSync(dest).size > 0 && !expectedSha1) return;
   const res = await fetch(url, { signal: AbortSignal.timeout(60000) });
   if (!res.ok) throw new Error(`download falhou (${res.status}): ${url}`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (expectedSha1 && sha1(buf) !== expectedSha1) throw new Error(`SHA1 não confere: ${url}`);
   mkdirSync(dirname(dest), { recursive: true });
   writeFileSync(dest, buf);
+}
+
+/** 3.1.5 reparacao: verifica SHA1 (quando existe) e re-descarrega o
+ *  que estiver corrompido/ausente; sem SHA1 (libs Fabric) re-descarrega
+ *  sempre em modo reparacao, porque ficheiro presente mas corrompido
+ *  de outro launcher nunca era substituido. Nao apaga dados do
+ *  utilizador: so substitui bibliotecas oficiais pelo original. */
+export async function repairFiles(
+    entries: { url: string; dest: string; sha1?: string }[],
+    fetchFn: typeof fetch = fetch): Promise<string[]> {
+  const repaired: string[] = [];
+  for (const e of entries) {
+    const ok = existsSync(e.dest) && statSync(e.dest).size > 0 &&
+      (!e.sha1 || sha1(readFileSync(e.dest)) === e.sha1);
+    if (ok && e.sha1) continue;
+    const res = await fetchFn(e.url, { signal: AbortSignal.timeout(60000) } as any);
+    if (!res.ok) throw new Error(`reparacao falhou (${res.status}): ${e.url}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (e.sha1 && sha1(buf) !== e.sha1) throw new Error(`SHA1 não confere: ${e.url}`);
+    if (!existsSync(e.dest) || sha1(readFileSync(e.dest)) !== sha1(buf))
+      repaired.push(e.dest);
+    mkdirSync(dirname(e.dest), { recursive: true });
+    writeFileSync(e.dest, buf);
+  }
+  return repaired;
 }
 
 let manifestCache: any = null;
@@ -727,7 +764,8 @@ export function materializeLegacyAssets(baseDir: string, gameDir: string, profil
   return destRoot;
 }
 
-export async function installVersion(cfg: Config, versionId: string): Promise<void> {
+export async function installVersion(cfg: Config, versionId: string,
+    opts: { assets?: boolean } = {}): Promise<void> {
   const gameDir = cfg.gameDir;
   job.kind = "install"; job.label = `A instalar ${versionId}`; job.done = 0; job.total = 0;
   job.error = ""; job.finished = false; job.running = true;
@@ -755,7 +793,7 @@ export async function installVersion(cfg: Config, versionId: string): Promise<vo
     }
     // assets
     let assetObjects: [string, any][] = [];
-    if (v.assetIndex) {
+    if (v.assetIndex && opts.assets !== false) {
       const idxPath = join(gameDir, "assets", "indexes", `${v.assetIndex.id}.json`);
       await download(v.assetIndex.url, idxPath, v.assetIndex.sha1);
       const idx = JSON.parse(readFileSync(idxPath, "utf8"));
@@ -794,7 +832,7 @@ export async function installFabric(cfg: Config, mcVersion: string, exactLoader?
   try {
     // ensure vanilla base exists (Fabric profile inherits from it)
     if (!existsSync(join(cfg.gameDir, "versions", mcVersion, `${mcVersion}.json`))) {
-      await installVersion(cfg, mcVersion);
+      await installVersion(cfg, mcVersion, { assets: false });
       job.kind = "fabric"; job.running = true; job.finished = false;
     }
     const loadersRes = await fetch(`${FABRIC_META}/versions/loader/${mcVersion}`);
@@ -820,7 +858,7 @@ export async function installFabric(cfg: Config, mcVersion: string, exactLoader?
       if (!lib.url || !lib.name) continue;
       const rel = mavenPath(lib.name);
       const url = `${lib.url.replace(/\/?$/, "/")}${rel.split("\\").join("/")}`;
-      await download(url, join(cfg.gameDir, "libraries", rel));
+      await download(url, join(cfg.gameDir, "libraries", rel), undefined, true);
       job.done++;
     }
     job.label = `Fabric ${loaderVersion} instalado (${profileId})`;
@@ -1044,7 +1082,9 @@ export function buildLaunchCommand(cfg: Config, versionId: string, accountName: 
         for (const entry of unzipEntries(readFileSync(jarPath))) {
           if (entry.name.startsWith("META-INF/")) continue;
           const dest = join(nativesDir, entry.name.split("/").pop()!);
-          if (!existsSync(dest)) writeFileSync(dest, entry.data);
+          // 3.1.5: re-extrai sempre — native antigo/corrompido de
+          // outro launcher ficava para sempre e matava o arranque.
+          try { writeFileSync(dest, entry.data); } catch { /* em uso */ }
         }
       }
     }
@@ -1879,9 +1919,37 @@ export function killGame(dir = configDir()) {
   }
 }
 
+/** 3.1.5: reparacao automatica da versao apos crash sem saida.
+ *  Re-verifica (SHA1) e re-descarrega perfil/client/bibliotecas/natives
+ *  vanilla + perfil e bibliotecas Fabric/Quilt, limpa os natives
+ *  extraidos da versao (pasta nossa, re-extraidos no arranque) e
+ *  devolve o que foi reparado. Nao toca em mundos/mods/options. */
+export async function repairVersion(cfg: Config, versionId: string,
+    mc: string, loader: string): Promise<string[]> {
+  const repaired: string[] = [];
+  devLog(`reparacao: a verificar ${versionId} (base ${mc}, loader=${loader})...`);
+  await installVersion(cfg, mc, { assets: false });
+  const m = versionId.match(/^(?:fabric|quilt)-loader-([^-]+)-/);
+  if (loader === "fabric") await installFabric(cfg, mc, m?.[1]);
+  else if (loader === "quilt") await installQuilt(cfg, mc, m?.[1]);
+  const nativesDir = join(cfg.gameDir, "versions", versionId, "natives");
+  try {
+    for (const f of readdirSync(nativesDir)) {
+      rmSync(join(nativesDir, f), { force: true });
+      repaired.push(`natives/${f}`);
+    }
+  } catch { /* sem natives extraidos */ }
+  devLog(`reparacao: versao verificada/re-descarregada; natives limpos=${repaired.length}`);
+  return repaired;
+}
+/** Crash morreu antes de escrever qualquer saida do jogo. */
+export function crashWithoutOutput(logPath: string, offset: number): boolean {
+  return gameLogSegment(logPath, offset).trim() === "";
+}
+
 export async function launchGame(cfg: Config, versionId: string, accountName: string, instanceName?: string, dryRun = false, serverAddress?: string) {
   const profile = loadProfile(cfg.gameDir, versionId);
-  const java = await ensureJava(cfg, profile);
+  let java = await ensureJava(cfg, profile);
   const mc = mcVersionOf(versionId);
   const inst = cfg.instances.find((i) => i.name === (instanceName ?? cfg.activeInstance));
   const loader = inst?.loader ||
@@ -1936,12 +2004,13 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
       if (alive) { try { process.kill(prev.pid, "SIGTERM"); } catch { /* ja morto */ } }
     }
   } catch { /* sem pidfile: primeiro arranque */ }
-  const attempt = async (attemptCfg: Config, label: string) => {
-    const c = buildLaunchCommand(attemptCfg, versionId, accountName, instanceName, serverAddress);
+  const attempt = async (attemptCfg: Config, label: string,
+      vid: string = versionId) => {
+    const c = buildLaunchCommand(attemptCfg, vid, accountName, instanceName, serverAddress);
     const a = [...c.jvmArgs, c.mainClass, ...c.gameArgs];
     const fd = openSync(logPath, "a");
     try {
-      writeSync(fd, `\n=== C_A Launcher ${VERSION} · ${versionId} · ${accountName} · ${label} · ${new Date().toISOString()} ===\n`);
+      writeSync(fd, `\n=== C_A Launcher ${VERSION} · ${vid} · ${accountName} · ${label} · ${new Date().toISOString()} ===\n`);
       const offset = statSync(logPath).size;
       // 3.1.4: javaw.exe + windowsHide — sem janela de consola Java
       // preta a cada lancamento/relancamento do auto-resolver.
@@ -1967,6 +2036,24 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
   // mostrar erro: culpado nomeado > mods graficos de risco > bissecao.
   // Erro so depois de esgotar as tentativas (max. 6 relancamentos).
   const launchStartedAt = Date.now();
+  // 3.1.5: crash SEM SAIDA nao e mods — e perfil/bibliotecas/natives
+  // partilhados ou corrompidos, ou Java de sistema. Reparar primeiro,
+  // trocar para Java Mojang oficial e relancar antes de desativar mods.
+  let repaired = false;
+  if (isResolvableCrash(r.watch, loader, legacy) &&
+      crashWithoutOutput(logPath, r.offset)) {
+    try {
+      await repairVersion(cfg, versionId, mc, loader);
+      const req = requiredJava(profile);
+      java = await installJavaRuntime(cfg, req.component).catch(() => java);
+      repaired = true;
+      devLog(`reparacao feita; a relancar com Java ${java.version} (${java.path})`);
+      r = await attempt({ ...playCfg, performance: "balanced" },
+        "apos reparacao da versao + Java Mojang");
+    } catch (e: any) {
+      devLog(`reparacao falhou: ${e?.message ?? e} — segue auto-resolver`);
+    }
+  }
   for (let round = 0; round < 6 && isResolvableCrash(r.watch, loader, legacy); round++) {
     if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* morto */ } }
     const segment = gameLogSegment(logPath, r.offset);
@@ -2006,6 +2093,22 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
     devLog("sem janela com flags Turbo: a tentar outra vez sem flags Turbo");
     r = await attempt({ ...cfg, performance: "balanced" }, "retry sem flags Turbo");
   }
+  // 3.1.5 fallback final honesto: Fabric/Quilt morreu mesmo apos
+  // reparacao+auto-resolver -> vanilla da mesma versao, avisando.
+  let vanillaFallback = false;
+  if ((r.watch.exited || r.watch.timedOut) && !r.watch.windowSeen &&
+      (loader === "fabric" || loader === "quilt") && mc !== versionId) {
+    if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* ja morto */ } }
+    devLog(`fallback vanilla: ${loader} nao arrancou; a tentar vanilla ${mc}`);
+    try {
+      await installVersion(cfg, mc, { assets: false });
+      const rv = await attempt({ ...cfg, performance: "balanced" },
+        `fallback vanilla ${mc}`, mc);
+      if (rv.watch.windowSeen || !rv.watch.exited) {
+        r = rv; vanillaFallback = true; fallback = "vanilla";
+      }
+    } catch (e: any) { devLog(`fallback vanilla falhou: ${e?.message ?? e}`); }
+  }
   if ((r.watch.exited || r.watch.timedOut) && !r.watch.windowSeen) {
     if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* ja morto */ } }
     devLog(`ERRO final: Minecraft nao abriu janela. Ultimas linhas desta tentativa:\n${gameLogTail(logPath, 14, 900, r.offset)}`);
@@ -2026,6 +2129,10 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
   return { java: java.path, javaVersion: java.version, hud, quarantined, dependencies, autoFixedMods,
     argv: r.argv, gameDir: r.gameDir, pid: r.child.pid, logPath,
     windowSeen: r.watch.windowSeen,
+    ...(vanillaFallback ? { warning:
+      `O Fabric nao arrancou neste PC mesmo depois da reparacao automatica, ` +
+      `por isso abri o Minecraft ${mc} vanilla (sem mods). ` +
+      `Os teus mundos e mods nao foram apagados.` } : {}),
     ...(r.watch.timedOut && !r.watch.windowSeen ? { warning:
       "O Minecraft esta a correr mas a janela ainda nao apareceu no registo. " +
       "Espera um pouco e ve a dock / Alt+Tab; se nao aparecer, fecha-o e " +
