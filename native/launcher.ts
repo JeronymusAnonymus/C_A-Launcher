@@ -20,7 +20,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.1.2";
+export const VERSION = "3.1.3";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -1640,6 +1640,40 @@ export function disableHalfMods(modsDir: string, mc = ""): string[] {
   return disabled;
 }
 
+/** 3.1.3: crash nativo sem janela (codigo 255, sem marcador de erro de
+ * mods) tambem e resolvivel. Caso real 31 Dec 2026: 1.16.5 Fabric/Turbo
+ * num Lenovo T420 (Intel HD Graphics 3000, OpenGL antigo) morria sem
+ * janela e o auto-resolver nunca entrava, porque so disparava com
+ * marcadores tipo "Incompatible mods found". Mods graficos sao os
+ * primeiros suspeitos em GPU antiga (Sodium pede OpenGL mais novo do
+ * que a HD 3000 da no Windows); desativa-los (reversivel) e relancar
+ * chega, sem tirar os mods leves (Lithium/FerriteCore/Krypton...). */
+export const RISKY_GRAPHICS_MOD_IDS = [
+  "sodium", "modernfix", "entityculling", "dynamic-fps",
+  "immediatelyfast", "moreculling", "badoptimizations", "iris",
+];
+export function disableRiskyGraphicsMods(modsDir: string, mc = ""): string[] {
+  return disableModsByIds(modsDir, RISKY_GRAPHICS_MOD_IDS, mc);
+}
+/** Texto do crash-report mais recente da sessao (culpados nomeados). */
+export function latestCrashReportText(gameDir: string, sinceMs = 0): string {
+  try {
+    const dir = join(gameDir, "crash-reports");
+    const files = readdirSync(dir).filter((f) => f.endsWith(".txt"))
+      .map((f) => ({ f, t: statSync(join(dir, f)).mtimeMs }))
+      .filter((x) => x.t >= sinceMs - 5000)
+      .sort((a, b) => b.t - a.t);
+    if (!files.length) return "";
+    return readFileSync(join(dir, files[0].f), "utf8").slice(0, 256 * 1024);
+  } catch { return ""; }
+}
+/** Crash sem janela que o auto-resolver deve tentar resolver sozinho. */
+export function isResolvableCrash(watch: any, loader: string, legacy: boolean): boolean {
+  if (legacy || (loader !== "fabric" && loader !== "quilt")) return false;
+  if (watch.windowSeen) return false;
+  return !!(watch.modError || watch.exited || watch.timedOut);
+}
+
 export function watchLaunchUntilWindow(child: any, logPath: string,
     fromOffset = 0, timeoutMs = 120000):
     Promise<{ exited: boolean; code: number | null; signal: string | null;
@@ -1690,13 +1724,32 @@ export function gameEnv(env: any = process.env, platform = process.platform): an
   return out;
 }
 
-export function gameLogTail(logPath: string, maxLines = 8, maxChars = 450): string {
+export function gameLogTail(logPath: string, maxLines = 8, maxChars = 450,
+    fromOffset = 0): string {
   try {
-    const lines = readFileSync(logPath, "utf8").trimEnd().split(/\r?\n/)
+    // 3.1.3: com fromOffset, so a sessao/tentativa atual. Antes o tail
+    // lia o ficheiro acumulado inteiro e o "ERRO final" mostrava um
+    // crash antigo (26.4.1 de 28 Dec) em vez do crash 1.16.5 atual.
+    const text = fromOffset > 0
+      ? gameLogSegment(logPath, fromOffset)
+      : readFileSync(logPath, "utf8");
+    const lines = text.trimEnd().split(/\r?\n/)
       .filter((l) => l.trim()).slice(-maxLines);
+    if (!lines.length)
+      return fromOffset > 0
+        ? "(sem saida do jogo nesta tentativa — morreu antes de escrever no registo)"
+        : "(sem registo)";
     const tail = lines.join("\n");
     return tail.length > maxChars ? "…" + tail.slice(-maxChars) : tail;
   } catch { return "(sem registo)"; }
+}
+/** Consola dev: game.log so desde o ultimo marcador de tentativa. */
+export function gameLogConsoleTail(logPath: string, maxLines = 160): string {
+  const text = logTailLines(logPath, 4000, 256 * 1024);
+  const marker = "\n=== C_A Launcher ";
+  const idx = text.lastIndexOf(marker);
+  const session = idx >= 0 ? text.slice(idx + 1) : text;
+  return session.split(/\r?\n/).slice(-maxLines).join("\n");
 }
 
 
@@ -1782,7 +1835,7 @@ export function devConsoleState(cfg: Config, dir = configDir(), now = Date.now()
       disabled: mods.filter((m) => !m.enabled).map((m) => m.file),
     },
     devTail: logTailLines(devLogPath(dir), 120),
-    gameTail: logTailLines(gameLogPath(dir), 160),
+    gameTail: gameLogConsoleTail(gameLogPath(dir), 160),
   };
 }
 
@@ -1882,31 +1935,45 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
   let r = await attempt(playCfg, legacy ? "vanilla antigo (sem Turbo)" : `performance=${cfg.performance}`);
   let fallback = "";
   const autoFixedMods: string[] = [];
-  // 3.0.10: erro de mods resolve-se sozinho, sem mostrar erro.
-  for (let round = 0; round < 6 && r.watch.modError && !legacy; round++) {
+  // 3.0.10 + 3.1.3: erro de mods E crash nativo sem janela (codigo
+  // 255, ex. Sodium em grafica antiga) resolvem-se sozinhos, sem
+  // mostrar erro: culpado nomeado > mods graficos de risco > bissecao.
+  // Erro so depois de esgotar as tentativas (max. 6 relancamentos).
+  const launchStartedAt = Date.now();
+  for (let round = 0; round < 6 && isResolvableCrash(r.watch, loader, legacy); round++) {
     if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* morto */ } }
     const segment = gameLogSegment(logPath, r.offset);
-    const culprits = parseModErrorCulprits(segment);
+    const culprits = parseModErrorCulprits(
+      segment + "\n" + latestCrashReportText(cmd.gameDir, launchStartedAt));
     let disabled = culprits.length
-      ? disableModsByIds(modsDirLaunch, culprits, mc)
-      : disableHalfMods(modsDirLaunch, mc);
-    devLog(`auto-resolver mods: erro="${r.watch.modError}" culpados=${JSON.stringify(culprits)} desativados=${JSON.stringify(disabled)}`);
+      ? disableModsByIds(modsDirLaunch, culprits, mc) : [];
+    let how = "culpado nomeado";
+    if (!disabled.length) {
+      disabled = disableRiskyGraphicsMods(modsDirLaunch, mc);
+      how = "mods graficos de risco (grafica antiga?)";
+    }
+    if (!disabled.length) {
+      disabled = disableHalfMods(modsDirLaunch, mc);
+      how = "bissecao";
+    }
+    devLog(`auto-resolver: erro="${r.watch.modError || `crash sem janela codigo=${r.watch.code ?? r.watch.signal ?? "?"}`}" ` +
+      `via=${how} culpados=${JSON.stringify(culprits)} desativados=${JSON.stringify(disabled)}`);
     if (!disabled.length) break;
     autoFixedMods.push(...disabled);
-    r = await attempt(playCfg, `auto-resolver mods ${round + 1}`);
+    fallback = "auto-resolver";
+    r = await attempt({ ...playCfg, performance: "balanced" },
+      `auto-resolver ${round + 1} (sem ${disabled.length} mod(s))`);
   }
   if (r.watch.modError && !legacy) {
     if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* morto */ } }
-    devLog(`ERRO mods nao resolvido apos auto-resolver. Ultimas linhas:\n${gameLogTail(logPath, 14, 900)}`);
+    devLog(`ERRO mods nao resolvido apos auto-resolver. Ultimas linhas desta tentativa:\n${gameLogTail(logPath, 14, 900, r.offset)}`);
     throw new Error(`Minecraft nao abriu por erro de mods (${r.watch.modError}) ` +
       `mesmo depois de desativar automaticamente ${autoFixedMods.join(", ") || "nenhum"}. ` +
-      `Ultimas linhas de game.log:\n${gameLogTail(logPath, 14, 900)}`);
+      `Ultimas linhas desta tentativa:\n${gameLogTail(logPath, 14, 900, r.offset)}`);
   }
   if (!r.watch.windowSeen && (r.watch.exited || r.watch.timedOut) &&
-      (cfg.performance === "turbo" || cfg.performance === "performance")) {
-    // Morreu OU ficou pendurado sem janela: pode ser flag JVM Turbo
-    // neste PC/Java. Mata o pendurado e tenta sem flags Turbo (2.2.12:
-    // antes, pendurado vivo nunca tinha retry e ficava "nada").
+      (cfg.performance === "turbo" || cfg.performance === "performance") &&
+      !autoFixedMods.length) {
     if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* ja morto */ } }
     fallback = "sem-turbo";
     devLog("sem janela com flags Turbo: a tentar outra vez sem flags Turbo");
@@ -1914,12 +1981,14 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
   }
   if ((r.watch.exited || r.watch.timedOut) && !r.watch.windowSeen) {
     if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* ja morto */ } }
-    devLog(`ERRO final: Minecraft nao abriu janela. Ultimas linhas game.log:\n${gameLogTail(logPath, 14, 900)}`);
+    devLog(`ERRO final: Minecraft nao abriu janela. Ultimas linhas desta tentativa:\n${gameLogTail(logPath, 14, 900, r.offset)}`);
     const why = r.watch.error || (r.watch.timedOut
       ? "sem janela no registo dentro do limite" : `codigo ${r.watch.code ?? r.watch.signal ?? "?"}`);
     throw new Error(
-      `Minecraft fechou ao arrancar (${why}) e nao abriu janela. ` +
-      `Ultimas linhas de game.log:\n${gameLogTail(logPath, 14, 900)}`);
+      `Minecraft fechou ao arrancar (${why}) e nao abriu janela` +
+      (autoFixedMods.length
+        ? `, mesmo depois de desativar automaticamente: ${autoFixedMods.join(", ")} (reativa em Mods se quiseres)` : "") +
+      `. Ultimas linhas desta tentativa:\n${gameLogTail(logPath, 14, 900, r.offset)}`);
   }
   devLog(`Minecraft a correr: pid=${r.child.pid} janela=${r.watch.windowSeen}` +
     (fallback ? ` fallback=${fallback}` : ""));

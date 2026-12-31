@@ -2,7 +2,7 @@
 
 **O teu launcher de Minecraft — C_A Studios.**
 
-**Aplicação nativa normal (3.1.2 em código; download público v3.1.0), sem HTML, Liquid Glass**: janela
+**Aplicação nativa normal (3.1.3), sem HTML, Liquid Glass**: janela
 própria de desktop com hero, cartão **“Pronto a jogar”** (conta, versão
 e perfil) e botão **JOGAR** grande; barra lateral agrupada
 (Jogar / Conteúdo / Sistema). Não abre browser, não serve páginas,
@@ -13,10 +13,10 @@ Java certo por versão para correr o Minecraft (26.x = Java 25, 1.21 = Java 21, 
 
 ## ⬇️ Descarregar
 
-- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.1.0/C_A-Launcher-windows-x64.exe
-- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.1.0/C_A-Launcher-linux-x64
-- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.1.0/C_A-Launcher-macos-arm64
-- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.1.0/C_A-Launcher-macos-x64
+- **Windows (direto):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.1.3/C_A-Launcher-windows-x64.exe
+- **Linux:** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.1.3/C_A-Launcher-linux-x64
+- **macOS (Apple Silicon):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.1.3/C_A-Launcher-macos-arm64
+- **macOS (Intel):** https://github.com/JeronymusAnonymus/C_A-Launcher/releases/download/v3.1.3/C_A-Launcher-macos-x64
 - Todas as releases: https://github.com/JeronymusAnonymus/C_A-Launcher/releases
 
 No Windows não é preciso instalar Python: o Python+Tkinter vai embutido dentro do .exe e é extraído só para a pasta do Launcher na primeira abertura (não instala nada no sistema, não descarrega nada). Binários sem assinatura: o SmartScreen pode
@@ -28,11 +28,9 @@ perfil e **JOGAR** grande, novidades e Hub C_A em cartões Liquid Glass,
 barra lateral agrupada (Jogar / Conteúdo / Sistema), consola de dev
 escondida por defeito (**Ctrl+7**), erros sempre visíveis e pasta
 `.minecraft` escolhível em Definições. Notas completas:
-[docs/release-3.1.0.md](docs/release-3.1.0.md). (A 3.1.1 prova
-Windows/self-test e a 3.1.2 versões antigas até Alpha estão em código
-e ainda sem Release publicada — [docs/release-3.1.1.md](docs/release-3.1.1.md),
-[docs/release-3.1.2.md](docs/release-3.1.2.md). Os downloads acima são
-da v3.1.0 até a Release nova sair pelo workflow.)
+[docs/release-3.1.0.md](docs/release-3.1.0.md). Notas 3.1.1/3.1.2:
+[docs/release-3.1.1.md](docs/release-3.1.1.md),
+[docs/release-3.1.2.md](docs/release-3.1.2.md).
 
 **3.1.2 — Versões antigas até Alpha** 🕰️: separador Versões com todas
 as versões oficiais Mojang agrupadas (recentes, snapshots, antigas

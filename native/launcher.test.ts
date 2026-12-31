@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("3.1.2");
+  expect(VERSION).toBe("3.1.3");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("3.1.2");
+  expect(VERSION).toBe("3.1.3");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("3.1.2");
+  expect(VERSION).toBe("3.1.3");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("3.1.2");
+  expect(VERSION).toBe("3.1.3");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -958,7 +958,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
     { pid: child.pid, startedAt: Date.now() - 5000, windowSeen: false,
       versionId: "fabric-26.4.1" }));
   const st = devConsoleState(cfg, dir);
-  expect(st.version).toBe("3.1.2");
+  expect(st.version).toBe("3.1.3");
   expect(st.game.alive).toBe(true);
   expect(st.game.windowSeen).toBe(false);
   expect(st.game.ageMs).toBeGreaterThanOrEqual(5000);
@@ -991,7 +991,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
 });
 
 test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", () => {
-  expect(VERSION).toBe("3.1.2");
+  expect(VERSION).toBe("3.1.3");
   const dir = mkdtempSync(join(tmpdir(), "ca-dup-"));
   const jar = (id: string, version: string, depends: any, cls = "") => zipStore([
     { name: "fabric.mod.json", data: Buffer.from(JSON.stringify({ id, version, depends })) },
@@ -1032,7 +1032,7 @@ test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", 
 });
 
 test("3.0.3 Windows persistencia: conta/versao guardadas, config atomico, instalacao verificada", async () => {
-  expect(VERSION).toBe("3.1.2");
+  expect(VERSION).toBe("3.1.3");
   const { windowsDesktopDir, patchConfig, loadConfig, saveConfig } =
     await import("./launcher.ts");
   // Ambiente de Trabalho real com OneDrive redirecionado
@@ -1082,7 +1082,7 @@ test("3.0.3 Windows persistencia: conta/versao guardadas, config atomico, instal
 });
 
 test("3.0.3 seletor nunca vazio: lock config, addAccount, fallback versoes", async () => {
-  expect(VERSION).toBe("3.1.2");
+  expect(VERSION).toBe("3.1.3");
   const { addAccount, patchConfig, loadConfig, mergeConfig } =
     await import("./launcher.ts");
   const home = mkdtempSync(join(tmpdir(), "ca-sel-"));
@@ -1119,7 +1119,7 @@ test("3.0.3 seletor nunca vazio: lock config, addAccount, fallback versoes", asy
 });
 
 test("3.0.4 janela guarda conta/versao local sem motor", () => {
-  expect(VERSION).toBe("3.1.2");
+  expect(VERSION).toBe("3.1.3");
   const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
   // seletores preenchidos ao abrir do config local, nao do --check
   expect(gui).toContain("write_local_config");
@@ -1167,7 +1167,7 @@ test("3.0.5 HUD 1.5: instalar atualiza jar, 26.4 embutido, fallback 1.4.0", asyn
 });
 
 test("3.0.7 zona Datapacks: catalogo, zip embutido, instalar/remover/descarregar", async () => {
-  expect(VERSION).toBe("3.1.2");
+  expect(VERSION).toBe("3.1.3");
   const { DATAPACK_CATALOG, datapackBytes, datapacksState, installDatapack,
     removeDatapack, downloadDatapack } = await import("./launcher.ts");
   const { mkdirSync: mk306, writeFileSync: wf306 } = await import("node:fs");
@@ -1220,7 +1220,7 @@ test("3.0.7 zona Datapacks: catalogo, zip embutido, instalar/remover/descarregar
 
 import { syncCaPoints, advancementPoints } from "./launcher.ts";
 test("3.0.7 Pontos C_A: advancements uma vez, desbloqueios, sem botao exclusivos/Aternos", () => {
-  expect(VERSION).toBe("3.1.2");
+  expect(VERSION).toBe("3.1.3");
   expect(advancementPoints("minecraft:story/root").points).toBe(10);
   expect(advancementPoints("cao_atrevido:root").points).toBe(15);
   expect(advancementPoints("ca_totem:salvou").points).toBe(20);
@@ -1240,7 +1240,7 @@ test("3.0.7 Pontos C_A: advancements uma vez, desbloqueios, sem botao exclusivos
 });
 
 test("3.0.8 HUD 1.6.0 /stopandexit nas tres eras", () => {
-  expect(VERSION).toBe("3.1.2");
+  expect(VERSION).toBe("3.1.3");
   const base = join(import.meta.dir, "..", "mods", "cao-atrevido-hud");
   const yarn = readFileSync(join(base, "src/main/java/pt/caostudios/caoatrevido/CaoAtrevidoHud.java"), "utf8");
   expect(yarn).toContain('ClientCommandManager.literal("stopandexit")');
@@ -1278,7 +1278,7 @@ test("3.0.8 HUD 1.6.0 /stopandexit nas tres eras", () => {
 });
 
 test("3.0.9 ingles PT/EN: defeito portugues, toggle persiste, UI completa", () => {
-  expect(VERSION).toBe("3.1.2");
+  expect(VERSION).toBe("3.1.3");
   expect(defaultConfig().language).toBe("pt");
   expect(mergeConfig({ language: "en" }).language).toBe("en");
   expect(mergeConfig({ language: "fr" }).language).toBe("pt");
@@ -1305,7 +1305,7 @@ test("3.0.9 ingles PT/EN: defeito portugues, toggle persiste, UI completa", () =
 });
 
 test("3.0.10 Hub C_A + auto-resolver mods sem mostrar erro", async () => {
-  expect(VERSION).toBe("3.1.2");
+  expect(VERSION).toBe("3.1.3");
   const base = join(import.meta.dir, "..", "mods", "cao-atrevido-hud");
   for (const era of ["src", "src26", "src26_3"]) {
     const hub = readFileSync(join(base, era,
@@ -1444,4 +1444,68 @@ test("3.1.2 janela: Alpha/Beta agrupadas PT/EN, aviso vanilla", () => {
   expect(gui).toContain("labelEn");
   expect(gui).toContain('"a1.2.6"');
   expect(gui).toContain('"1.16.5"');
+});
+
+// ---------- 3.1.3 crash 1.16.5 HD3000: auto-resolver + log da sessao ----------
+import { gameLogConsoleTail, isResolvableCrash, disableRiskyGraphicsMods,
+  RISKY_GRAPHICS_MOD_IDS, latestCrashReportText } from "./launcher.ts";
+
+test("3.1.3 erro mostra so a tentativa atual, nunca crash antigo", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ca-sessao-"));
+  const logPath = join(dir, "game.log");
+  const old = "crash antigo 26.4.1 Vulkan\n".repeat(50);
+  writeFileSync(logPath, old);
+  const offset = old.length;
+  appendFileSync(logPath, "Loading Minecraft 1.16.5\nSodium GL error\n");
+  const tail = gameLogTail(logPath, 14, 900, offset);
+  expect(tail).toContain("1.16.5");
+  expect(tail).not.toContain("26.4.1");
+  // tentativa sem saida: mensagem honesta, nao linhas antigas
+  expect(gameLogTail(logPath, 14, 900, offset + 9999)).toContain("sem saida");
+  // consola dev: so desde o ultimo marcador
+  writeFileSync(logPath,
+    "\n=== C_A Launcher 3.1.2 · 26.4.1 · Cao · performance=turbo · x ===\nvelho\n" +
+    "\n=== C_A Launcher 3.1.3 · fabric-1.16.5 · Cao · performance=turbo · y ===\nnovo 1.16.5\n");
+  const consoleTail = gameLogConsoleTail(logPath);
+  expect(consoleTail).toContain("novo 1.16.5");
+  expect(consoleTail).not.toContain("velho");
+});
+
+test("3.1.3 crash nativo 255 sem janela dispara auto-resolver", () => {
+  const crash = { windowSeen: false, exited: true, code: 255,
+    signal: null, timedOut: false, modError: "" };
+  expect(isResolvableCrash(crash, "fabric", false)).toBe(true);
+  expect(isResolvableCrash({ ...crash, modError: "A mod crashed" }, "fabric", false)).toBe(true);
+  expect(isResolvableCrash({ ...crash, windowSeen: true }, "fabric", false)).toBe(false);
+  expect(isResolvableCrash(crash, "vanilla", false)).toBe(false);
+  expect(isResolvableCrash(crash, "fabric", true)).toBe(false);
+  expect(RISKY_GRAPHICS_MOD_IDS).toContain("sodium");
+  expect(RISKY_GRAPHICS_MOD_IDS).toContain("modernfix");
+  expect(RISKY_GRAPHICS_MOD_IDS).not.toContain("lithium");
+  // desativa graficos de risco, mantem leves; reversivel + registo
+  const dir = mkdtempSync(join(tmpdir(), "ca-risco-"));
+  const mods = join(dir, "mods"); mkdirSync(mods);
+  const mkJar = (file: string, id: string) => {
+    const { execSync } = require("child_process");
+    const stage = mkdtempSync(join(tmpdir(), "ca-jar-"));
+    writeFileSync(join(stage, "fabric.mod.json"),
+      JSON.stringify({ id, version: "1", depends: { minecraft: "*" } }));
+    execSync(`cd ${stage} && zip -q ${join(mods, file)} fabric.mod.json`);
+  };
+  mkJar("sodium-fabric-mc1.16.5-0.2.0.jar", "sodium");
+  mkJar("modernfix-fabric-5.18.0.jar", "modernfix");
+  mkJar("lithium-fabric-mc1.16.5-0.6.6.jar", "lithium");
+  mkJar("ferritecore-2.1.1.jar", "ferritecore");
+  const disabled = disableRiskyGraphicsMods(mods, "1.16.5");
+  expect(disabled.sort()).toEqual(
+    ["modernfix-fabric-5.18.0.jar", "sodium-fabric-mc1.16.5-0.2.0.jar"]);
+  expect(existsSync(join(mods, "lithium-fabric-mc1.16.5-0.6.6.jar"))).toBe(true);
+  expect(existsSync(join(mods, "sodium-fabric-mc1.16.5-0.2.0.jar.disabled"))).toBe(true);
+  // crash-report recente da sessao e lido para culpados
+  const gd = mkdtempSync(join(tmpdir(), "ca-crash-"));
+  mkdirSync(join(gd, "crash-reports"));
+  writeFileSync(join(gd, "crash-reports", "crash-1.txt"),
+    "Suspected Mods: sodium (sodium)");
+  expect(latestCrashReportText(gd, Date.now() - 1000)).toContain("sodium");
+  expect(latestCrashReportText(gd, Date.now() + 60000)).toBe("");
 });
