@@ -28,7 +28,7 @@ from tkinter import filedialog, messagebox, ttk
 # A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
 # launcher.ts ao abrir a janela): nunca mais fica presa numa versao
 # antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
-VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.1.7"
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.1.8"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -101,6 +101,16 @@ def write_local_config(patch, add_account=None):
 # (AlternativeTo recusa apps sem suporte a ingles). A escolha guarda-se
 # no config.json (language: "pt"|"en") e aplica-se ao momento,
 # reconstruindo a janela sem perder conta/versao/perfil selecionados.
+def mc_version_of(profile_id):
+    """Versao do Minecraft de um id de perfil: fabric-loader-0.20.1-1.16.5
+    -> 1.16.5 (a ULTIMA; a primeira e a do loader — bug 3.1.8, recusava
+    Fabric dizendo que nao existe para 0.20.1). Alpha/Beta ficam iguais."""
+    pid = str(profile_id or "")
+    if re.match(r"^(a\d|b\d|rd-|c0\.|inf-|in-)", pid):
+        return pid
+    found = re.findall(r"\d+\.\d+(?:\.\d+)?", pid)
+    return found[-1] if found else pid
+
 LANGUAGES = ("pt", "en")
 LANG = "pt"
 STRINGS = {
@@ -141,6 +151,7 @@ STRINGS = {
   "add_server": "Adicionar servidor", "check_state": "Ver estado",
   "join": "Entrar",
   "aternos_note": "Servidor Aternos: arranca-o no painel oficial/Dawn antes de entrar.",
+  "mp_1165_note": "⚠ Minecraft 1.16.4/1.16.5 com conta offline: o botão Multiplayer dentro do jogo fica cinzento (verificação de privilégios da Mojang sem token Microsoft — não é erro teu nem do Launcher). Singleplayer, LAN e alojar com e4mc funcionam. Para servidores usa o launcher oficial com a tua conta Microsoft, ou uma versão fora da 1.16.4/1.16.5 num servidor offline da mesma versão. Servidores online-mode exigem sempre conta Microsoft oficial.",
   "mods_title": "Mods instalados",
   "toggle_mod": "Ligar/desligar selecionado", "host_e4mc": "Alojar mundo (e4mc)",
   "search_modrinth": "Pesquisar Modrinth",
@@ -250,8 +261,8 @@ STRINGS = {
   "pill_native": "Nativo · PT/EN",
   "ready_title": "Pronto a jogar",
   "ready_sub": "Escolhe conta, versão e perfil — depois JOGAR. Tudo fica guardado neste PC.",
-  "news_title": "✨ Novidades 3.1.7",
-  "news_body": "Sem consola Java preta (javaw) e reparação automática: se o jogo morrer sem abrir, verifica e re-descarrega a versão, usa Java oficial Mojang e, em último caso, abre vanilla da mesma versão avisando-te. Escolher vanilla lança vanilla de verdade. Cada versão tem pasta própria isolada (mods/config separados, mundos ligados, nada apagado).",
+  "news_title": "✨ Novidades 3.1.8",
+  "news_body": "Correções do T420: o perfil fabric-loader já não é confundido com a versão do Minecraft (Fabric 1.16.5 aceite), mods que reativas à mão ficam ativos (quarentena antiga não volta a desativar; só crash real desativa, com aviso), vanilla e Fabric da mesma versão partilham a pasta de mods, o Java mostrado é o exato da versão (1.16.5 = Java 8 Mojang) e o Multiplayer cinzento da 1.16.4/1.16.5 offline está explicado nos Servidores.",
   "hub_title": "◉ Hub C_A e servidores",
   "hub_body": "Portais do Hub no menu principal do jogo e os teus servidores guardados, com estado e entrada direta.",
   "hub_button": "Ver servidores",
@@ -299,6 +310,7 @@ STRINGS = {
   "add_server": "Add server", "check_state": "Check status",
   "join": "Join",
   "aternos_note": "Aternos server: start it in the official panel/Dawn before joining.",
+  "mp_1165_note": "⚠ Minecraft 1.16.4/1.16.5 with an offline account: the in-game Multiplayer button stays greyed out (Mojang privileges check without a Microsoft token — not your fault, not a Launcher bug). Singleplayer, LAN and e4mc hosting work. For servers use the official launcher with your Microsoft account, or a version other than 1.16.4/1.16.5 on an offline-mode server of the same version. Online-mode servers always require an official Microsoft account.",
   "mods_title": "Installed mods",
   "toggle_mod": "Enable/disable selected", "host_e4mc": "Host world (e4mc)",
   "search_modrinth": "Search Modrinth",
@@ -408,8 +420,8 @@ STRINGS = {
   "pill_native": "Native · PT/EN",
   "ready_title": "Ready to play",
   "ready_sub": "Pick account, version and profile — then PLAY. Everything stays saved on this PC.",
-  "news_title": "✨ What's new in 3.1.7",
-  "news_body": "No black Java console (javaw) plus automatic repair: if the game dies without opening, it verifies and re-downloads the version, uses official Mojang Java and, as a last resort, opens vanilla of the same version and tells you. Choosing vanilla really launches vanilla. Each version gets its own isolated folder (separate mods/config, worlds linked, nothing deleted).",
+  "news_title": "✨ What's new in 3.1.8",
+  "news_body": "T420 fixes: fabric-loader profiles are no longer mistaken for the Minecraft version (Fabric 1.16.5 accepted), mods you re-enable by hand stay enabled (old quarantine never disables them again; only a real crash disables, with a warning), vanilla and Fabric of the same version share the mods folder, the Java shown is the exact one for the version (1.16.5 = Mojang Java 8), and the greyed-out 1.16.4/1.16.5 offline Multiplayer is explained in Servers.",
   "hub_title": "◉ C_A Hub and servers",
   "hub_body": "Hub portals in the game's main menu and your saved servers, with status and direct join.",
   "hub_button": "View servers",
@@ -1032,6 +1044,8 @@ class LauncherApp(tk.Tk):
         ttk.Button(row, text=tr("join"), command=self.join_server).pack(side="left", padx=3)
         ttk.Label(p, text=tr("aternos_note"),
                   style="Muted.TLabel").pack(anchor="w", pady=8)
+        ttk.Label(p, text=tr("mp_1165_note"), style="Muted.TLabel",
+                  wraplength=760, justify="left").pack(anchor="w", pady=4)
 
     def _page_mods(self):
         p = self.pages["mods"]
@@ -1496,8 +1510,9 @@ class LauncherApp(tk.Tk):
                 "installed_at", exe=str(inst.get("exe", "?")),
                 mark=" ✓" if inst.get("installed") else tr("not_yet_mark"),
                 data=str(inst.get("dataDir", "?"))))
-        self.java_label.config(text=("Java: " + str(java.get("version"))) if java
-                               else tr("java_missing"))
+        self.java_label.config(
+            text=("Java: " + str(java.get("display") or java.get("version")))
+            if java else tr("java_missing"))
         self.ram.set(int(cfg.get("ramMb", 4096)))
         self.optimize_var.set(bool(cfg.get("optimizeByDefault", True)))
         self.turbo_var.set(cfg.get("turboMode", True) is not False)
@@ -1652,8 +1667,7 @@ class LauncherApp(tk.Tk):
         self.version.set(version)
         self._save_selection()  # 3.0.3: guarda a escolha antes de instalar
         flag = "--install-fabric" if fabric else "--install"
-        mc = re.search(r"\d+\.\d+(?:\.\d+)?", version)
-        target = mc.group(0) if fabric and mc else version
+        target = mc_version_of(version) if fabric else version
         self.run_async(tr("installing", v=target),
                        lambda: self.engine.call(flag, target),
                        lambda _r: self.refresh())
@@ -1664,18 +1678,17 @@ class LauncherApp(tk.Tk):
             self.show_error(tr("old_vanilla"))
             messagebox.showinfo("C_A Launcher", tr("old_vanilla"))
             return
-        mc = re.search(r"\d+\.\d+(?:\.\d+)?", version or "")
-        if mc and mc.group(0).startswith("1.") and \
-                int(mc.group(0).split(".")[1]) < 14:
+        mc = mc_version_of(version)
+        if mc.startswith("1.") and int(mc.split(".")[1]) < 14:
             self.show_error(tr("old_vanilla"))
             messagebox.showinfo("C_A Launcher", tr("old_vanilla"))
             return
-        if not mc:
+        if not re.match(r"^\d+\.\d+", mc):
             self.show_error(tr("pick_install_version"))
             messagebox.showinfo("C_A Launcher", tr("pick_install_version"))
             return
         self.run_async(tr("optimization"), lambda: self.engine.call(
-            "--fps-boost", mc.group(0)), lambda _r: self.refresh())
+            "--fps-boost", mc), lambda _r: self.refresh())
 
     def play(self, join=None):
         version = self.version.get().strip()
@@ -1762,11 +1775,11 @@ class LauncherApp(tk.Tk):
         self.run_async(tr("ca_mods_label"), work, lambda _r: self.refresh())
 
     def host(self):
-        mc = re.search(r"\d+\.\d+(?:\.\d+)?", self.version.get() or "")
-        if not mc:
+        mc = mc_version_of(self.version.get())
+        if not re.match(r"^\d+\.\d+", mc):
             messagebox.showinfo("C_A Launcher", tr("pick_version"))
             return
-        self.run_async("e4mc", lambda: self.engine.call("--host", mc.group(0)),
+        self.run_async("e4mc", lambda: self.engine.call("--host", mc),
                        lambda _r: self.refresh())
 
     def pick_instance(self):
@@ -1787,8 +1800,7 @@ class LauncherApp(tk.Tk):
         return self.profiles.item(sel[0], "values")[0].replace("● ", "", 1)
 
     def _mc_hint(self):
-        match = re.search(r"\d+\.\d+(?:\.\d+)?", self.version.get() or "")
-        return match.group(0) if match else ""
+        return mc_version_of(self.version.get())
 
     def _import_done(self, result):
         note = (result or {}).get("note", "")
@@ -1857,7 +1869,7 @@ class LauncherApp(tk.Tk):
         query = self.mod_query.get().strip()
         if not query:
             return
-        mc = re.search(r"\d+\.\d+(?:\.\d+)?", self.version.get() or "")
+        mc = mc_version_of(self.version.get())
 
         def done(data):
             self._mod_hits = data.get("hits", data if isinstance(data, list) else [])
@@ -1866,14 +1878,14 @@ class LauncherApp(tk.Tk):
                 self.mod_results.insert("end", hit.get("title", hit.get("slug", "?")))
         kind = "modpack" if self.mod_type.get() == "Modpacks" else "mod"
         self.run_async("Modrinth", lambda: self.engine.call(
-            "--search", query, "--type", kind, "--mc", mc.group(0) if mc else ""), done)
+            "--search", query, "--type", kind, "--mc", mc), done)
 
     def install_modrinth(self):
         sel = self.mod_results.curselection()
         if not sel or sel[0] >= len(self._mod_hits):
             return
         hit = self._mod_hits[sel[0]]
-        mc = re.search(r"\d+\.\d+(?:\.\d+)?", self.version.get() or "")
+        mc = mc_version_of(self.version.get())
         if self.mod_type.get() == "Modpacks" or hit.get("type") == "modpack":
             self.run_async(tr("modpack_label"), lambda: self.engine.call(
                 "--install-modpack", hit.get("slug", ""), timeout=3600),
@@ -1881,7 +1893,7 @@ class LauncherApp(tk.Tk):
             return
         self.run_async("Modrinth", lambda: self.engine.call(
             "--install-modrinth", hit.get("slug", ""), "mod",
-            mc.group(0) if mc else "1.21.4"), lambda _r: self.refresh())
+            mc or "1.21.4"), lambda _r: self.refresh())
 
     def _glass_changed(self):
         self.glass_enabled = bool(self.glass_var.get())

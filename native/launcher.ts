@@ -20,7 +20,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.1.7";
+export const VERSION = "3.1.8";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -473,7 +473,12 @@ export function instanceGameDir(cfg: Config, instanceName?: string,
     versionId?: string): string {
   const inst = cfg.instances.find((i) => i.name === (instanceName ?? cfg.activeInstance));
   if (inst) return join(configDir(), "instances", inst.name.replace(/[^\w\- ]/g, "_"));
-  const v = String(versionId ?? cfg.selectedVersion ?? "principal")
+  // 3.1.8: a pasta isolada e por VERSAO DO MINECRAFT, nao pelo id do
+  // perfil: vanilla 1.16.5 e fabric-loader-0.20.1-1.16.5 partilham a
+  // mesma pasta (mods/config/options). Antes cada um tinha a sua e os
+  // mods ativados na lista (versao selecionada) nao eram os lidos no
+  // lancamento Fabric — parecia que o Launcher os desativava sempre.
+  const v = mcVersionOf(String(versionId ?? cfg.selectedVersion ?? "principal"))
     .replace(/[^\w.\- ]/g, "_");
   return join(configDir(), "game", v);
 }
@@ -598,7 +603,7 @@ export function requiredJava(profile: any): { major: number; component: string }
   if (Number(jv.majorVersion) && jv.component)
     return { major: Number(jv.majorVersion), component: String(jv.component) };
   const id = String(profile?.id ?? "");
-  const n = numericVersion(id);
+  const n = numericVersion(mcVersionOf(id));
   if (isAlphaBetaId(id) || profile?.assets === "pre-1.6" || profile?.assets === "legacy"
       || (n && n[0] === 1 && n[1] <= 16))
     return { major: 8, component: "jre-legacy" };
@@ -655,6 +660,37 @@ export async function installJavaRuntime(cfg: Config, component: string) {
     return java;
   } catch (e: any) { job.error = String(e?.message ?? e); throw e; }
   finally { job.running = false; job.finished = true; }
+}
+
+/** 3.1.8 migracao das pastas isoladas antigas (game/fabric-loader-…)
+ *  para a pasta unica da versao MC (game/1.16.5): copia mods/config
+ *  que ainda nao existam no destino, nunca apaga nem sobrescreve. */
+export function migrateLegacyIsolatedDirs(cfg: Config, versionId?: string): string[] {
+  const moved: string[] = [];
+  try {
+    const dest = instanceGameDir(cfg, undefined, versionId);
+    const mc = mcVersionOf(String(versionId ?? cfg.selectedVersion ?? ""));
+    const root = join(configDir(), "game");
+    if (!existsSync(root)) return moved;
+    for (const name of readdirSync(root)) {
+      const src = join(root, name);
+      if (src === dest || mcVersionOf(name) !== mc) continue;
+      for (const sub of ["mods", "config"]) {
+        const sdir = join(src, sub), ddir = join(dest, sub);
+        if (!existsSync(sdir)) continue;
+        mkdirSync(ddir, { recursive: true });
+        for (const f of readdirSync(sdir)) {
+          const sf = join(sdir, f), df = join(ddir, f);
+          try {
+            if (!existsSync(df) && statSync(sf).isFile()) {
+              copyFileSync(sf, df); moved.push(`${sub}/${f}`);
+            }
+          } catch { /* opcional */ }
+        }
+      }
+    }
+  } catch { /* migracao nunca bloqueia */ }
+  return moved;
 }
 
 /** Java certo para a versao: major exata no sistema, senao runtime
@@ -856,7 +892,10 @@ export async function installVersion(cfg: Config, versionId: string,
   }
 }
 
-export async function installFabric(cfg: Config, mcVersion: string, exactLoader?: string): Promise<string> {
+export async function installFabric(cfg: Config, mcVersionIn: string, exactLoader?: string): Promise<string> {
+  // 3.1.8: aceitar id de perfil (fabric-loader-0.20.1-1.16.5) — a
+  // versao do Minecraft e a ultima, nao a do loader (0.20.1).
+  const mcVersion = mcVersionOf(mcVersionIn);
   if (!supportsFabric(mcVersion)) throw new Error(
     `Fabric oficial nao existe para ${mcVersion} (so a partir da 1.14). ` +
     `Alpha/Beta/versoes antigas arrancam vanilla limpo, sem mods Fabric.`);
@@ -1026,6 +1065,28 @@ export function aternosStartPrompt(address: string) {
  * Older versions:    --server host --port port
  * (Fabric/Forge profile ids embed the game version, e.g. ...-1.21.4.)
  */
+/** 3.1.8: 1.16.4/1.16.5 + conta offline = botoes Multiplayer/Realms
+ *  cinzentos DENTRO do jogo. Causa provada no log (31 Dec 2026):
+ *  authlib 2.1.28 checkPrivileges() pergunta a api.minecraftservices
+ *  com o token; sem token Microsoft valido falha e o jogo desativa o
+ *  multiplayer (controlos parentais). Nao e arg errado (userType
+ *  legacy/token 0/uuid offline sao os certos) e nao se finge
+ *  autenticacao: em versoes recentes o mesmo lancamento offline tem
+ *  multiplayer (a falha nao bloqueia), e LAN/e4mc funcionam sempre.
+ *  Rotas legitimas: launcher oficial com conta Microsoft, ou versao
+ *  fora de 1.16.4/1.16.5 para servidores offline da mesma versao. */
+export function offlineMultiplayerNote(mcVersion: string): string | null {
+  const mc = mcVersionOf(mcVersion);
+  if (mc !== "1.16.4" && mc !== "1.16.5") return null;
+  return `Minecraft ${mc} com conta offline: o botao Multiplayer dentro ` +
+    `do jogo fica cinzento (verificacao de privilegios da Mojang sem ` +
+    `token Microsoft). Nao e erro teu nem do Launcher. Singleplayer, ` +
+    `LAN e alojar com e4mc funcionam. Para servidores: usa o launcher ` +
+    `oficial com a tua conta Microsoft, ou uma versao fora da ` +
+    `1.16.4/1.16.5 num servidor offline da mesma versao. Servidores ` +
+    `online-mode exigem sempre conta Microsoft oficial.`;
+}
+
 export function joinServerArgs(versionId: string, address: string): string[] {
   const parsed = parseServerAddress(address);
   if (!parsed) throw new Error(`endereço de servidor inválido: ${address}`);
@@ -1304,7 +1365,13 @@ export function quarantineIncompatibleMods(modsDir: string, mcVersion: string, j
     if (!modJson) continue; // sem fabric.mod.json legivel: nao mexer
     const autoOff = readAutoDisabled(modsDir)
       .some((r: any) => r.file === file.replace(/\.disabled$/, "") && r.mc === mcVersion);
-    const ok = !autoOff && modJarCompatible(join(modsDir, file), modJson, mcVersion, javaMajor);
+    // 3.1.8: registo de quarentena antiga NAO volta a desativar um jar
+    // que esta ATIVO — se esta .jar outra vez, foi o utilizador que o
+    // reativou (lista de mods ou explorador) e a escolha dele vence.
+    // O registo so impede a reativacao automatica de jars .disabled.
+    if (isJar && autoOff) clearAutoDisabled(modsDir, file);
+    const ok = !(autoOff && isOff) &&
+      modJarCompatible(join(modsDir, file), modJson, mcVersion, javaMajor);
     try {
       if (isJar && !ok) { renameSync(join(modsDir, file), join(modsDir, `${file}.disabled`)); disabled.push(file); }
       else if (isOff && ok && !(modJson.id && activeIds.has(String(modJson.id)))) { renameSync(join(modsDir, file), join(modsDir, file.replace(/\.disabled$/, ""))); enabled.push(file); if (modJson.id) activeIds.add(String(modJson.id)); }
@@ -1423,6 +1490,7 @@ export async function ensureModDependencies(modsDir: string, mcVersion: string,
         if (!providedModIds(join(modsDir, file)).has(id)) continue;
         try {
           renameSync(join(modsDir, file), join(modsDir, file.replace(/\.disabled$/, "")));
+          clearAutoDisabled(modsDir, file);
           reactivated.push(file); done = true; progressed = true;
         } catch { /* em uso */ }
         break;
@@ -1689,6 +1757,14 @@ export function readAutoDisabled(modsDir: string): any[] {
   try { const v = JSON.parse(readFileSync(autoDisabledPath(modsDir), "utf8"));
     return Array.isArray(v) ? v : []; } catch { return []; }
 }
+/** Apaga o registo de quarentena de um ficheiro (reativacao manual). */
+export function clearAutoDisabled(modsDir: string, file: string): void {
+  try {
+    const base = file.replace(/\.disabled$/, "");
+    const cur = readAutoDisabled(modsDir).filter((r: any) => r.file !== base);
+    writeFileSync(autoDisabledPath(modsDir), JSON.stringify(cur, null, 2));
+  } catch { /* registo nunca bloqueia */ }
+}
 function recordAutoDisabled(modsDir: string, mc: string, files: string[], ids: string[]) {
   try {
     const cur = readAutoDisabled(modsDir);
@@ -1767,6 +1843,29 @@ export function latestCrashReportText(gameDir: string, sinceMs = 0): string {
   } catch { return ""; }
 }
 /** Crash sem janela que o auto-resolver deve tentar resolver sozinho. */
+/** 3.1.8: crash de GPU/Vulkan nao e mods. Caso real 31 Dec 2026:
+ *  Minecraft 26.4 num PC com Intel HD Graphics 3000: mods Fabric
+ *  carregaram todos, mas nao ha Vulkan (vulkan-1.dll em falta,
+ *  "Failed to create backend Vulkan") e o fallback OpenGL aborta
+ *  (glGenFramebuffers). Desativar mods nao resolve hardware: o
+ *  auto-resolver nao quarentena nada e o erro sugere versao
+ *  compativel com a grafica (ex.: 1.16.5). */
+export const GPU_CRASH_MARKERS = [
+  "Failed to create backend Vulkan", "vulkan-1.dll", "vkCreateInstance",
+  "VK_ERROR", "glGenFramebuffers", "Failed to create OpenGL context",
+  "OpenGL context", "GLFW error", "No OpenGL context",
+];
+export function gpuCrashMarkerInText(text: string): string {
+  return GPU_CRASH_MARKERS.find((m) => text.includes(m)) ?? "";
+}
+export function gpuCrashAdvice(mc: string, marker: string): string {
+  return `O Minecraft ${mc} nao arrancou por limite da placa grafica ` +
+    `deste PC (${marker}): esta versao pede Vulkan/OpenGL mais novo ` +
+    `do que a grafica tem. Nao sao os mods — nenhum foi desativado. ` +
+    `Joga uma versao compativel com esta grafica, por exemplo 1.16.5 ` +
+    `(Fabric + Turbo), ou usa outro PC para o ${mc}.`;
+}
+
 export function isResolvableCrash(watch: any, loader: string, legacy: boolean): boolean {
   if (legacy || (loader !== "fabric" && loader !== "quilt")) return false;
   if (watch.windowSeen) return false;
@@ -1997,6 +2096,7 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
     `perfil=${instanceName ?? cfg.activeInstance ?? "Principal"} turbo=${cfg.turboMode} ` +
     `preset=${cfg.fpsPreset} performance=${cfg.performance} ram=${cfg.ramMb}MB ` +
     `java=${java.version} (${java.path}) DISPLAY=${process.env.DISPLAY ?? "(sem)"}`);
+  migrateLegacyIsolatedDirs(cfg, versionId);
   const modsDirLaunch = join(instanceGameDir(cfg, instanceName, versionId), "mods");
   // 3.1.2: Alpha/Beta/antigas = vanilla limpo. Sem quarentena (desativava
   // mods Fabric legitimos), sem dependencias, sem options Turbo modernos.
@@ -2088,9 +2188,12 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
       devLog(`reparacao falhou: ${e?.message ?? e} — segue auto-resolver`);
     }
   }
-  for (let round = 0; round < 6 && isResolvableCrash(r.watch, loader, legacy); round++) {
+  let gpuCrash = gpuCrashMarkerInText(gameLogSegment(logPath, r.offset));
+  for (let round = 0; round < 6 && !gpuCrash && isResolvableCrash(r.watch, loader, legacy); round++) {
     if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* morto */ } }
     const segment = gameLogSegment(logPath, r.offset);
+    gpuCrash = gpuCrashMarkerInText(segment);
+    if (gpuCrash) break; // hardware: nao desativar mods
     const culprits = parseModErrorCulprits(
       segment + "\n" + latestCrashReportText(cmd.gameDir, launchStartedAt));
     let disabled = culprits.length
@@ -2143,6 +2246,12 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
       }
     } catch (e: any) { devLog(`fallback vanilla falhou: ${e?.message ?? e}`); }
   }
+  gpuCrash = gpuCrash || gpuCrashMarkerInText(gameLogSegment(logPath, r.offset));
+  if (gpuCrash && (r.watch.exited || r.watch.timedOut) && !r.watch.windowSeen) {
+    devLog(`crash GPU/Vulkan (${gpuCrash}): mods intactos, sem quarentena`);
+    throw new Error(gpuCrashAdvice(mc, gpuCrash) +
+      `\nUltimas linhas desta tentativa:\n${gameLogTail(logPath, 8, 700, r.offset)}`);
+  }
   if ((r.watch.exited || r.watch.timedOut) && !r.watch.windowSeen) {
     if (!r.watch.exited) { try { r.child.kill("SIGTERM"); } catch { /* ja morto */ } }
     devLog(`ERRO final: Minecraft nao abriu janela. Ultimas linhas desta tentativa:\n${gameLogTail(logPath, 14, 900, r.offset)}`);
@@ -2160,17 +2269,31 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
     writeFileSync(pidPath, JSON.stringify({ pid: r.child.pid,
       startedAt: Date.now(), windowSeen: r.watch.windowSeen, versionId }));
   } catch { /* pidfile e so ajuda, nunca bloqueia jogar */ }
+  // 3.1.8: aviso visivel do que foi desativado e porque — nunca em
+  // silencio. So apos crash real desta tentativa (auto-resolver) ou
+  // quarentena de incompatibilidade; reativar em Mods vence sempre.
+  const warnings: string[] = [];
+  if (vanillaFallback) warnings.push(
+    `O Fabric nao arrancou neste PC mesmo depois da reparacao automatica, ` +
+    `por isso abri o Minecraft ${mc} vanilla (sem mods). ` +
+    `Os teus mundos e mods nao foram apagados.`);
+  if (autoFixedMods.length) warnings.push(
+    `O jogo crashou ao arrancar e desativei automaticamente: ` +
+    `${autoFixedMods.join(", ")}. Podes reativa-los em Mods — a tua ` +
+    `ativacao manual fica e nao volta a ser desativada sem novo crash.`);
+  if (quarantined.disabled.length) warnings.push(
+    `Mods incompativeis com o Minecraft ${mc} desativados (reversivel ` +
+    `em Mods): ${quarantined.disabled.join(", ")}.`);
+  const mpNote = offlineMultiplayerNote(mc);
+  if (mpNote && !serverAddress) warnings.push(mpNote);
+  if (r.watch.timedOut && !r.watch.windowSeen) warnings.push(
+    "O Minecraft esta a correr mas a janela ainda nao apareceu no registo. " +
+    "Espera um pouco e ve a dock / Alt+Tab; se nao aparecer, fecha-o e " +
+    "carrega JOGAR outra vez.");
   return { java: java.path, javaVersion: java.version, hud, quarantined, dependencies, autoFixedMods,
     argv: r.argv, gameDir: r.gameDir, pid: r.child.pid, logPath,
     windowSeen: r.watch.windowSeen,
-    ...(vanillaFallback ? { warning:
-      `O Fabric nao arrancou neste PC mesmo depois da reparacao automatica, ` +
-      `por isso abri o Minecraft ${mc} vanilla (sem mods). ` +
-      `Os teus mundos e mods nao foram apagados.` } : {}),
-    ...(r.watch.timedOut && !r.watch.windowSeen ? { warning:
-      "O Minecraft esta a correr mas a janela ainda nao apareceu no registo. " +
-      "Espera um pouco e ve a dock / Alt+Tab; se nao aparecer, fecha-o e " +
-      "carrega JOGAR outra vez." } : {}),
+    ...(warnings.length ? { warning: warnings.join("\n\n") } : {}),
     ...(fallback ? { fallback } : {}) };
 }
 
@@ -2189,7 +2312,12 @@ export function toggleMod(gameDir: string, file: string): void {
   const safe = file.split(/[\\/]/).pop()!;
   // 2.2.11: HUD opcional, desliga-se como qualquer mod.
   const dir = join(gameDir, "mods");
-  if (safe.endsWith(".jar.disabled")) renameSync(join(dir, safe), join(dir, safe.replace(/\.disabled$/, "")));
+  if (safe.endsWith(".jar.disabled")) {
+    renameSync(join(dir, safe), join(dir, safe.replace(/\.disabled$/, "")));
+    // 3.1.8: ativacao manual vence quarentena antiga — sem isto a
+    // quarentena voltava a desativar o mod em todos os lancamentos.
+    clearAutoDisabled(dir, safe);
+  }
   else if (safe.endsWith(".jar")) renameSync(join(dir, safe), join(dir, `${safe}.disabled`));
   else throw new Error("ficheiro inválido");
 }
@@ -2585,7 +2713,8 @@ export async function installModrinthDependencies(modsDir: string, file: any,
  * One-click FPS Boost: Fabric + performance mods into the instance mods folder
  * + optimized options.txt. Returns per-mod results (honest about failures).
  */
-export async function installFpsBoost(cfg: Config, mcVersion: string, preset = cfg.fpsPreset) {
+export async function installFpsBoost(cfg: Config, mcVersionIn: string, preset = cfg.fpsPreset) {
+  const mcVersion = mcVersionOf(mcVersionIn); // perfil Fabric -> MC
   job.kind = "fps-boost"; job.label = `Otimização FPS para ${mcVersion}`;
   job.done = 0; job.total = PERF_MODS.length + 2; job.error = "";
   job.finished = false; job.running = true;
@@ -2632,7 +2761,8 @@ export async function installFpsBoost(cfg: Config, mcVersion: string, preset = c
 }
 
 /** Install official e4mc (Fabric) for hosting singleplayer worlds. */
-export async function installHostMod(cfg: Config, mcVersion: string) {
+export async function installHostMod(cfg: Config, mcVersionIn: string) {
+  const mcVersion = mcVersionOf(mcVersionIn);
   job.kind = "host-mod"; job.label = `Alojamento singleplayer (e4mc) para ${mcVersion}`;
   job.done = 0; job.total = 2; job.error = ""; job.finished = false; job.running = true;
   try {
@@ -3679,11 +3809,26 @@ export async function ensureOptimization(cfg: Config, profileId: string) {
 
 // ---------- estado + CLI ----------
 
+/** Java mostrado na janela: o EXATO da versao selecionada (1.16.5 ->
+ *  Java 8 Mojang), nao o primeiro Java do sistema (ex.: 25). */
+export function javaForSelected(cfg: Config) {
+  const mc = mcVersionOf(cfg.selectedVersion || "");
+  let req = { major: 21, component: "java-runtime-delta" };
+  try { req = requiredJava(loadProfile(cfg.gameDir, cfg.selectedVersion)); }
+  catch { req = requiredJava({ id: mc }); }
+  const exact = findJavaFor(cfg, req.major);
+  return { ...(exact ?? { path: "", version: "", major: req.major }),
+    requiredMajor: req.major, component: req.component, mc,
+    display: exact
+      ? `${exact.version} (Java ${req.major} para Minecraft ${mc})`
+      : `Java ${req.major} oficial Mojang para Minecraft ${mc} (descarrega ao jogar)` };
+}
 function state(cfg: Config) {
+  migrateLegacyIsolatedDirs(cfg);
   return {
     version: VERSION,
     config: cfg,
-    java: findJava(cfg),
+    java: javaForSelected(cfg),
     suggestedRamMb: suggestRamMb(),
     profiles: installedProfiles(cfg.gameDir),
     instances: cfg.instances,
