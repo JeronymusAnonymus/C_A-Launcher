@@ -20,7 +20,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.1.5";
+export const VERSION = "3.1.6";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -3624,6 +3624,15 @@ export function mcVersionOf(profileId: string): string {
   return all?.length ? all[all.length - 1] : id;
 }
 
+/** 3.1.6: selecao vanilla e vanilla de verdade. Bug real 31 Dec
+ *  2026: escolher 1.16.5 vanilla abria Fabric na mesma porque a
+ *  otimizacao por defeito convertia a versao em perfil fabric-loader
+ *  sem o utilizador pedir — nem testar vanilla/fallback dava. Turbo
+ *  continua a aplicar opcoes/JVM; Fabric+mods so com perfil Fabric
+ *  escolhido ou botao Otimizar explicito. */
+export function isVanillaSelection(versionId: string): boolean {
+  return !/(fabric|quilt|forge|neoforge)/i.test(versionId);
+}
 export async function ensureOptimization(cfg: Config, profileId: string) {
   const mc = mcVersionOf(profileId);
   if (!supportsFabric(mc)) throw new Error(
@@ -4745,6 +4754,12 @@ export async function main(argv = process.argv.slice(2)) {
           "sem Fabric/Turbo/HUD/datapacks (nao existem para esta versao). " +
           "Sons antigos podem faltar e skins/capas podem nao aparecer; " +
           "multiplayer so em servidores da mesma versao." };
+    } else if (isVanillaSelection(version)) {
+      optimization = { skipped: "vanilla-escolhido",
+        note: `${version} vanilla escolhido: arranca vanilla de verdade ` +
+          "(Turbo aplica opcoes/JVM, nao troca o loader). " +
+          "Para Fabric+mods, escolhe o perfil Fabric ou carrega Otimizar." };
+      devLog(`vanilla escolhido (${version}): sem conversao para Fabric`);
     } else if (cfg.optimizeByDefault) {
       devLog(`otimizacao por defeito para ${version} (preset ${cfg.fpsPreset})...`);
       try {

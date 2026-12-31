@@ -1,1 +1,1 @@
-release 3.1.5 javaw sem consola + reparacao versao/Java Mojang/fallback vanilla 2026-12-31
+release 3.1.6 javaw+reparacao+vanilla escolhido e vanilla 2026-12-31
