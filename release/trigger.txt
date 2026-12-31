@@ -1,1 +1,1 @@
-release 3.1.0 redesenho launcher hero JOGAR grande consola escondida 2026-12-29
+release 3.1.2 versoes antigas ate Alpha Beta Java 8 automatico 2026-12-31
