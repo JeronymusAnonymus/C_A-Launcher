@@ -713,7 +713,14 @@ export async function ensureJava(cfg: Config, profile: any) {
     try { return await installJavaRuntime(cfg, req.component); }
     catch { /* sem rede: cai para o Java de sistema exato abaixo */ }
   }
-  const exact = findJavaFor(cfg, req.major);
+  // So sonda o runtime Mojang da versao + Java configurado: sondar
+  // todos os JVM do sistema demorava segundos (e partia testes no CI).
+  const exe = process.platform === "win32" ? "java.exe" : "java";
+  const exact = [join(configDir(), "runtime", req.component, "bin", exe),
+    cfg.javaPath,
+    process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin", exe) : ""]
+    .filter(Boolean).map(probeJava)
+    .find((j) => j && j.major === req.major) ?? null;
   if (exact) return exact;
   try {
     return await installJavaRuntime(cfg, req.component);
@@ -3821,7 +3828,14 @@ export function javaForSelected(cfg: Config) {
   let req = { major: 21, component: "java-runtime-delta" };
   try { req = requiredJava(loadProfile(cfg.gameDir, cfg.selectedVersion)); }
   catch { req = requiredJava({ id: mc }); }
-  const exact = findJavaFor(cfg, req.major);
+  // So sonda o runtime Mojang da versao + Java configurado: sondar
+  // todos os JVM do sistema demorava segundos (e partia testes no CI).
+  const exe = process.platform === "win32" ? "java.exe" : "java";
+  const exact = [join(configDir(), "runtime", req.component, "bin", exe),
+    cfg.javaPath,
+    process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin", exe) : ""]
+    .filter(Boolean).map(probeJava)
+    .find((j) => j && j.major === req.major) ?? null;
   return { ...(exact ?? { path: "", version: "", major: req.major }),
     requiredMajor: req.major, component: req.component, mc,
     display: exact
