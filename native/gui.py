@@ -28,7 +28,7 @@ from tkinter import filedialog, messagebox, ttk
 # A versao mostrada vem do motor (CA_LAUNCHER_VERSION, posta pelo
 # launcher.ts ao abrir a janela): nunca mais fica presa numa versao
 # antiga como aconteceu na 2.2.7/2.2.8 (janela dizia 2.2.6).
-VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.1.6"
+VERSION = os.environ.get("CA_LAUNCHER_VERSION") or "3.1.7"
 # Liquid Glass: paineis translucidos (alpha da janela) + tons de vidro.
 BG, PANEL, CARD, TEXT, MUTED, ACCENT, GREEN = (
     "#141a2a", "#1b2338", "#27314d", "#f2f5ff", "#aebbd8", "#5ac8fa", "#2fbf71")
@@ -250,8 +250,8 @@ STRINGS = {
   "pill_native": "Nativo · PT/EN",
   "ready_title": "Pronto a jogar",
   "ready_sub": "Escolhe conta, versão e perfil — depois JOGAR. Tudo fica guardado neste PC.",
-  "news_title": "✨ Novidades 3.1.6",
-  "news_body": "Sem consola Java preta (javaw) e reparação automática: se o jogo morrer sem abrir, verifica e re-descarrega a versão, usa Java oficial Mojang e, em último caso, abre vanilla da mesma versão avisando-te. Escolher vanilla lança vanilla de verdade.",
+  "news_title": "✨ Novidades 3.1.7",
+  "news_body": "Sem consola Java preta (javaw) e reparação automática: se o jogo morrer sem abrir, verifica e re-descarrega a versão, usa Java oficial Mojang e, em último caso, abre vanilla da mesma versão avisando-te. Escolher vanilla lança vanilla de verdade. Cada versão tem pasta própria isolada (mods/config separados, mundos ligados, nada apagado).",
   "hub_title": "◉ Hub C_A e servidores",
   "hub_body": "Portais do Hub no menu principal do jogo e os teus servidores guardados, com estado e entrada direta.",
   "hub_button": "Ver servidores",
@@ -408,8 +408,8 @@ STRINGS = {
   "pill_native": "Native · PT/EN",
   "ready_title": "Ready to play",
   "ready_sub": "Pick account, version and profile — then PLAY. Everything stays saved on this PC.",
-  "news_title": "✨ What's new in 3.1.6",
-  "news_body": "No black Java console (javaw) plus automatic repair: if the game dies without opening, it verifies and re-downloads the version, uses official Mojang Java and, as a last resort, opens vanilla of the same version and tells you. Choosing vanilla really launches vanilla.",
+  "news_title": "✨ What's new in 3.1.7",
+  "news_body": "No black Java console (javaw) plus automatic repair: if the game dies without opening, it verifies and re-downloads the version, uses official Mojang Java and, as a last resort, opens vanilla of the same version and tells you. Choosing vanilla really launches vanilla. Each version gets its own isolated folder (separate mods/config, worlds linked, nothing deleted).",
   "hub_title": "◉ C_A Hub and servers",
   "hub_body": "Hub portals in the game's main menu and your saved servers, with status and direct join.",
   "hub_button": "View servers",

@@ -20,7 +20,7 @@ import { PY_WIN_B64_2 } from "./python-win-2.ts";
 import { PY_WIN_B64_3 } from "./python-win-3.ts";
 import { PY_WIN_B64_4 } from "./python-win-4.ts";
 
-export const VERSION = "3.1.6";
+export const VERSION = "3.1.7";
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 export const FABRIC_META = "https://meta.fabricmc.net/v2";
 
@@ -464,10 +464,43 @@ export function addAccount(name: string): Config {
   });
 }
 
-export function instanceGameDir(cfg: Config, instanceName?: string): string {
+/** 3.1.7 isolamento por perfil/versao (como outros launchers fazem):
+ *  mods/config/saves de cada versao vivem em pasta propria do C_A
+ *  Launcher, nao na .minecraft partilhada onde varios launchers se
+ *  misturam e se pisam. versions/libraries/assets continuam na base
+ *  partilhada (oficiais, reparados por SHA1). Nada e apagado. */
+export function instanceGameDir(cfg: Config, instanceName?: string,
+    versionId?: string): string {
   const inst = cfg.instances.find((i) => i.name === (instanceName ?? cfg.activeInstance));
-  if (!inst) return cfg.gameDir;
-  return join(configDir(), "instances", inst.name.replace(/[^\w\- ]/g, "_"));
+  if (inst) return join(configDir(), "instances", inst.name.replace(/[^\w\- ]/g, "_"));
+  const v = String(versionId ?? cfg.selectedVersion ?? "principal")
+    .replace(/[^\w.\- ]/g, "_");
+  return join(configDir(), "game", v);
+}
+/** Migracao segura para a pasta isolada: copia options/servers se
+ *  ainda nao existirem e liga saves/resourcepacks da .minecraft
+ *  partilhada (junction/symlink) para os mundos continuarem visiveis.
+ *  Nunca apaga nem sobrescreve o que ja la estiver. */
+export function prepareIsolatedGameDir(sharedDir: string, dir: string): string[] {
+  const done: string[] = [];
+  mkdirSync(dir, { recursive: true });
+  if (sharedDir === dir) return done;
+  for (const f of ["options.txt", "servers.dat", "optionsof.txt"]) {
+    const src = join(sharedDir, f), dest = join(dir, f);
+    try {
+      if (!existsSync(dest) && existsSync(src)) { copyFileSync(src, dest); done.push(f); }
+    } catch { /* opcional */ }
+  }
+  for (const d of ["saves", "resourcepacks", "screenshots"]) {
+    const src = join(sharedDir, d), dest = join(dir, d);
+    try {
+      if (!existsSync(dest) && existsSync(src)) {
+        symlinkSync(src, dest, process.platform === "win32" ? "junction" : "dir");
+        done.push(`${d} (ligado)`);
+      }
+    } catch { try { mkdirSync(dest, { recursive: true }); } catch { /* ok */ } }
+  }
+  return done;
 }
 
 // ---------- Java ----------
@@ -1057,12 +1090,13 @@ export async function fetchServerStatus(address: string): Promise<ServerStatus> 
 // ---------- launch ----------
 
 export function buildLaunchCommand(cfg: Config, versionId: string, accountName: string, instanceName?: string, serverAddress?: string) {
-  const gameDir = instanceGameDir(cfg, instanceName);
+  const gameDir = instanceGameDir(cfg, instanceName, versionId);
   const baseDir = cfg.gameDir; // versions/libraries/assets live in the main dir
   const profile = loadProfile(baseDir, versionId);
   const nativesDir = join(baseDir, "versions", versionId, "natives");
   mkdirSync(nativesDir, { recursive: true });
   mkdirSync(gameDir, { recursive: true });
+  prepareIsolatedGameDir(baseDir, gameDir);
 
   const classpath: string[] = [];
   for (const lib of profile.libraries ?? []) {
@@ -1963,7 +1997,7 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
     `perfil=${instanceName ?? cfg.activeInstance ?? "Principal"} turbo=${cfg.turboMode} ` +
     `preset=${cfg.fpsPreset} performance=${cfg.performance} ram=${cfg.ramMb}MB ` +
     `java=${java.version} (${java.path}) DISPLAY=${process.env.DISPLAY ?? "(sem)"}`);
-  const modsDirLaunch = join(instanceGameDir(cfg, instanceName), "mods");
+  const modsDirLaunch = join(instanceGameDir(cfg, instanceName, versionId), "mods");
   // 3.1.2: Alpha/Beta/antigas = vanilla limpo. Sem quarentena (desativava
   // mods Fabric legitimos), sem dependencias, sem options Turbo modernos.
   const legacy = isLegacyMc(mc) && loader === "vanilla";
@@ -1975,7 +2009,7 @@ export async function launchGame(cfg: Config, versionId: string, accountName: st
     : { installed: [], reactivated: [], disabledDependents: [], missing: [] };
   devLog(`mods: quarentena=${JSON.stringify(quarantined)} dependencias=${JSON.stringify(dependencies)}`);
   if (!legacy) {
-    try { applyOptionsProfile(instanceGameDir(cfg, instanceName), cfg.fpsPreset); } catch { /* non-fatal */ }
+    try { applyOptionsProfile(instanceGameDir(cfg, instanceName, versionId), cfg.fpsPreset); } catch { /* non-fatal */ }
   }
   const cmd = buildLaunchCommand(cfg, versionId, accountName, instanceName, serverAddress);
   const argv = [...cmd.jvmArgs, cmd.mainClass, ...cmd.gameArgs];
@@ -2560,8 +2594,9 @@ export async function installFpsBoost(cfg: Config, mcVersion: string, preset = c
     const profileId = await installFabric(cfg, mcVersion);
     job.kind = "fps-boost"; job.running = true; job.finished = false;
     job.total = PERF_MODS.length + 2; job.done = 1;
-    const modsDir = join(instanceGameDir(cfg), "mods");
+    const modsDir = join(instanceGameDir(cfg, undefined, profileId), "mods");
     mkdirSync(modsDir, { recursive: true });
+    prepareIsolatedGameDir(cfg.gameDir, instanceGameDir(cfg, undefined, profileId));
     for (const mod of PERF_MODS) {
       try {
         const file = await resolvePerfMod(mod.slug, mcVersion);
@@ -2581,7 +2616,7 @@ export async function installFpsBoost(cfg: Config, mcVersion: string, preset = c
     const javaMajorBoost = requiredJava(loadProfile(cfg.gameDir, mcVersion)).major;
     quarantineIncompatibleMods(modsDir, mcVersion, javaMajorBoost);
     await ensureModDependencies(modsDir, mcVersion, javaMajorBoost);
-    const { backup } = applyOptionsProfile(instanceGameDir(cfg), preset);
+    const { backup } = applyOptionsProfile(instanceGameDir(cfg, undefined, profileId), preset);
     job.done++;
     cfg.performance = FPS_PRESETS[preset]?.jvm ?? "turbo";
     cfg.selectedVersion = profileId;
@@ -2605,7 +2640,7 @@ export async function installHostMod(cfg: Config, mcVersion: string) {
     job.kind = "host-mod"; job.running = true; job.finished = false; job.total = 2; job.done = 1;
     const file = await resolvePerfMod(HOST_MOD.slug, mcVersion);
     if (!file) throw new Error(`e4mc sem versão Fabric compatível com ${mcVersion}`);
-    const modsDir = join(instanceGameDir(cfg), "mods");
+    const modsDir = join(instanceGameDir(cfg, undefined, profileId), "mods");
     mkdirSync(modsDir, { recursive: true });
     const dest = join(modsDir, file.filename);
     await download(file.url, dest, file.sha1);

@@ -122,7 +122,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("1.5.0 Cao_Atrevido in-game mods listed and HUD jar installs", () => {
-  expect(VERSION).toBe("3.1.6");
+  expect(VERSION).toBe("3.1.7");
   const hud = CA_MODS.find((m) => m.id === "cao-atrevido-hud");
   expect(hud?.kind).toBe("fabric-mod");
   expect(CA_MODS.some((m) => m.id === "cao-hud-datapack")).toBe(true);
@@ -268,7 +268,7 @@ test("1.8.0 optimization default all profiles, credits, no guarantee", async () 
   const src = await Bun.file(new URL("./launcher.ts", import.meta.url)).text();
   expect(src).toContain("ensureOptimization");
   expect(src).toContain("Sem garantia de FPS");
-  expect(VERSION).toBe("3.1.6");
+  expect(VERSION).toBe("3.1.7");
 });
 
 test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () => {
@@ -283,7 +283,7 @@ test("2.0.0 janela nativa sem HTML, sem browser, sem servidor local", async () =
   expect(gui).toContain("JOGAR");
   expect(gui).toContain("padding=(8, 3)"); // botoes pequenos
   expect(gui).not.toContain("<html");
-  expect(VERSION).toBe("3.1.6");
+  expect(VERSION).toBe("3.1.7");
 });
 
 import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
@@ -291,7 +291,7 @@ import { versionRangeAllows, fabricModCompatible, caHudCompatible, requiredJava,
 import { mkdirSync, writeFileSync, readdirSync } from "node:fs";
 
 test("2.0.1/2.0.2 incompatibilidade foto 26.3: HUD 1.21 fora, Java 25, cloth-config", () => {
-  expect(VERSION).toBe("3.1.6");
+  expect(VERSION).toBe("3.1.7");
   expect(mcVersionOf("26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.20.1-26.3")).toBe("26.3");
   expect(mcVersionOf("fabric-loader-0.16.10-1.21.4")).toBe("1.21.4");
@@ -948,9 +948,10 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
   // estado: processo vivo registado + game.log + mods
   const cfg = defaultConfig();
   cfg.gameDir = mkdtempSync(join(tmpdir(), "ca-dev-game-"));
-  mkdirSync300(join(cfg.gameDir, "mods"), { recursive: true });
-  writeFileSync(join(cfg.gameDir, "mods", "sodium.jar"), "x");
-  writeFileSync(join(cfg.gameDir, "mods", "hud.jar.disabled"), "x");
+  const isoMods = join(instanceGameDir(cfg), "mods"); // 3.1.7 isolado
+  mkdirSync300(isoMods, { recursive: true });
+  writeFileSync(join(isoMods, "sodium.jar"), "x");
+  writeFileSync(join(isoMods, "hud.jar.disabled"), "x");
   writeFileSync(join(dir, "game.log"), "[main/INFO]: Backend library: LWJGL\n");
   const child = spawn228(process.execPath,
     ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
@@ -958,7 +959,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
     { pid: child.pid, startedAt: Date.now() - 5000, windowSeen: false,
       versionId: "fabric-26.4.1" }));
   const st = devConsoleState(cfg, dir);
-  expect(st.version).toBe("3.1.6");
+  expect(st.version).toBe("3.1.7");
   expect(st.game.alive).toBe(true);
   expect(st.game.windowSeen).toBe(false);
   expect(st.game.ageMs).toBeGreaterThanOrEqual(5000);
@@ -991,7 +992,7 @@ test("3.0.0 consola de dev: dev.log, estado ao vivo, parar pendurado", async () 
 });
 
 test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", () => {
-  expect(VERSION).toBe("3.1.6");
+  expect(VERSION).toBe("3.1.7");
   const dir = mkdtempSync(join(tmpdir(), "ca-dup-"));
   const jar = (id: string, version: string, depends: any, cls = "") => zipStore([
     { name: "fabric.mod.json", data: Buffer.from(JSON.stringify({ id, version, depends })) },
@@ -1032,7 +1033,7 @@ test("3.0.1 crash class_2561: era Yarn fora do 26.x + duplicados deduplicados", 
 });
 
 test("3.0.3 Windows persistencia: conta/versao guardadas, config atomico, instalacao verificada", async () => {
-  expect(VERSION).toBe("3.1.6");
+  expect(VERSION).toBe("3.1.7");
   const { windowsDesktopDir, patchConfig, loadConfig, saveConfig } =
     await import("./launcher.ts");
   // Ambiente de Trabalho real com OneDrive redirecionado
@@ -1082,7 +1083,7 @@ test("3.0.3 Windows persistencia: conta/versao guardadas, config atomico, instal
 });
 
 test("3.0.3 seletor nunca vazio: lock config, addAccount, fallback versoes", async () => {
-  expect(VERSION).toBe("3.1.6");
+  expect(VERSION).toBe("3.1.7");
   const { addAccount, patchConfig, loadConfig, mergeConfig } =
     await import("./launcher.ts");
   const home = mkdtempSync(join(tmpdir(), "ca-sel-"));
@@ -1119,7 +1120,7 @@ test("3.0.3 seletor nunca vazio: lock config, addAccount, fallback versoes", asy
 });
 
 test("3.0.4 janela guarda conta/versao local sem motor", () => {
-  expect(VERSION).toBe("3.1.6");
+  expect(VERSION).toBe("3.1.7");
   const gui = readFileSync(join(import.meta.dir, "gui.py"), "utf8");
   // seletores preenchidos ao abrir do config local, nao do --check
   expect(gui).toContain("write_local_config");
@@ -1167,7 +1168,7 @@ test("3.0.5 HUD 1.5: instalar atualiza jar, 26.4 embutido, fallback 1.4.0", asyn
 });
 
 test("3.0.7 zona Datapacks: catalogo, zip embutido, instalar/remover/descarregar", async () => {
-  expect(VERSION).toBe("3.1.6");
+  expect(VERSION).toBe("3.1.7");
   const { DATAPACK_CATALOG, datapackBytes, datapacksState, installDatapack,
     removeDatapack, downloadDatapack } = await import("./launcher.ts");
   const { mkdirSync: mk306, writeFileSync: wf306 } = await import("node:fs");
@@ -1220,7 +1221,7 @@ test("3.0.7 zona Datapacks: catalogo, zip embutido, instalar/remover/descarregar
 
 import { syncCaPoints, advancementPoints } from "./launcher.ts";
 test("3.0.7 Pontos C_A: advancements uma vez, desbloqueios, sem botao exclusivos/Aternos", () => {
-  expect(VERSION).toBe("3.1.6");
+  expect(VERSION).toBe("3.1.7");
   expect(advancementPoints("minecraft:story/root").points).toBe(10);
   expect(advancementPoints("cao_atrevido:root").points).toBe(15);
   expect(advancementPoints("ca_totem:salvou").points).toBe(20);
@@ -1240,7 +1241,7 @@ test("3.0.7 Pontos C_A: advancements uma vez, desbloqueios, sem botao exclusivos
 });
 
 test("3.0.8 HUD 1.6.0 /stopandexit nas tres eras", () => {
-  expect(VERSION).toBe("3.1.6");
+  expect(VERSION).toBe("3.1.7");
   const base = join(import.meta.dir, "..", "mods", "cao-atrevido-hud");
   const yarn = readFileSync(join(base, "src/main/java/pt/caostudios/caoatrevido/CaoAtrevidoHud.java"), "utf8");
   expect(yarn).toContain('ClientCommandManager.literal("stopandexit")');
@@ -1278,7 +1279,7 @@ test("3.0.8 HUD 1.6.0 /stopandexit nas tres eras", () => {
 });
 
 test("3.0.9 ingles PT/EN: defeito portugues, toggle persiste, UI completa", () => {
-  expect(VERSION).toBe("3.1.6");
+  expect(VERSION).toBe("3.1.7");
   expect(defaultConfig().language).toBe("pt");
   expect(mergeConfig({ language: "en" }).language).toBe("en");
   expect(mergeConfig({ language: "fr" }).language).toBe("pt");
@@ -1305,7 +1306,7 @@ test("3.0.9 ingles PT/EN: defeito portugues, toggle persiste, UI completa", () =
 });
 
 test("3.0.10 Hub C_A + auto-resolver mods sem mostrar erro", async () => {
-  expect(VERSION).toBe("3.1.6");
+  expect(VERSION).toBe("3.1.7");
   const base = join(import.meta.dir, "..", "mods", "cao-atrevido-hud");
   for (const era of ["src", "src26", "src26_3"]) {
     const hub = readFileSync(join(base, era,
@@ -1600,4 +1601,30 @@ test("3.1.6 selecionar vanilla lanca vanilla (sem conversao Fabric)", () => {
   expect(src).toContain('skipped: "vanilla-escolhido"');
   expect(src.indexOf("isVanillaSelection(version)"))
     .toBeLessThan(src.indexOf("cfg.optimizeByDefault) {", src.indexOf("--launch-smart")));
+});
+
+// ---------- 3.1.7 isolamento por versao/perfil ----------
+import { prepareIsolatedGameDir, instanceGameDir } from "./launcher.ts";
+test("3.1.7 gameDir isolado por versao, migracao sem apagar nada", () => {
+  const cfg: any = { instances: [], activeInstance: "", selectedVersion: "1.16.5",
+    gameDir: "/partilhada/.minecraft" };
+  const a = instanceGameDir(cfg, undefined, "1.16.5");
+  const b = instanceGameDir(cfg, undefined, "fabric-loader-0.20.1-1.16.5");
+  expect(a).not.toBe(b);
+  expect(a).not.toContain(".minecraft");
+  expect(a.endsWith(join("game", "1.16.5"))).toBe(true);
+  const shared = mkdtempSync(join(tmpdir(), "ca-shared-"));
+  const iso = join(mkdtempSync(join(tmpdir(), "ca-iso-")), "1.16.5");
+  writeFileSync(join(shared, "options.txt"), "renderDistance:8\n");
+  mkdirSync(join(shared, "saves", "Mundo1"), { recursive: true });
+  writeFileSync(join(shared, "saves", "Mundo1", "level.dat"), "mundo");
+  const done = prepareIsolatedGameDir(shared, iso);
+  expect(done).toContain("options.txt");
+  expect(readFileSync(join(iso, "options.txt"), "utf8")).toContain("renderDistance");
+  expect(existsSync(join(iso, "saves", "Mundo1", "level.dat"))).toBe(true);
+  // segunda vez nao sobrescreve nem apaga
+  writeFileSync(join(iso, "options.txt"), "meu\n");
+  prepareIsolatedGameDir(shared, iso);
+  expect(readFileSync(join(iso, "options.txt"), "utf8")).toBe("meu\n");
+  expect(existsSync(join(shared, "options.txt"))).toBe(true);
 });
