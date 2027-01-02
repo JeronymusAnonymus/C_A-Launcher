@@ -52,3 +52,17 @@ num servidor dedicado o jar HUD tem de estar tambem no servidor (com
 Fabric API) para o comando existir. Fontes por era: `src/` (1.20.6-1.21.11
 Yarn), `src1201/` (1.20.1, NBT classico), `src26/` + `src26_3/` (26.4/26.3
 nomes Mojang).
+
+### Variante 1.16.5 (Java 8, publicada 2 jan 2027)
+
+Fonte em `src1165/` (items + `fabric.mod.json` proprio: minecraft
+~1.16.5, java >=8, fabricloader >=0.11.3, Fabric API 0.42.0+1.16),
+teste em `test1165/`, build manual em `scripts1165/build-1165.sh`,
+guia completo em `GUIA-1.16.5.txt`. Mesmo comportamento /cao items
+(bau OP, depositos pessoais, persistente, C_A Totem, sem datapack),
+provado: compilacao JDK 8, testes 34/34 e servidor Fabric 1.16.5
+real a carregar o mod e a criar o cao-items.json. Limite honesto:
+esta variante NAO tem o HUD visual cliente (a fonte local do HUD
+1.8.0 so traz os items); GUI/cliques com jogador real no T420 por
+testar. O jar binario nao entra neste push de texto - compila-se
+com o script ou entra numa Release.

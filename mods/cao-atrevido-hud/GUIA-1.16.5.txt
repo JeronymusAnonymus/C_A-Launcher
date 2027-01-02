@@ -1,0 +1,121 @@
+HUD C_A 1.8.0 + /cao items — variante Minecraft 1.16.5 (2 Jan 2027)
+====================================================================
+
+O QUE É
+Port dos /cao items do HUD 1.8.0 para Minecraft 1.16.5 Fabric, Java 8
+(a versão do T420 do avô). Jar pronto:
+  cao-atrevido-hud-1.8.0+mc1.16.5.jar
+Fonte: src1165/main/java/pt/caostudios/caoatrevido/items/
+  (CaoItems, ItemCatalog, ItemsScreenHandler, TakePolicy)
+Teste: test/pt/caostudios/caoatrevido/items/TestRoundTrip1165.java
+Logs das provas: logs/
+
+IMPORTANTE — O QUE FALTA (honesto)
+A fonte local do HUD 1.8.0 (~/workspace/cao-items-hud-2jan) só traz os
+items; NÃO traz o HUD visual cliente (ecrã inicial C_A, FPS/CPS,
+coordenadas, bússola, keystrokes, zoom C, toggle sprint V, F6/F7/F8/F9,
+capa, /stopandexit, mixins). Por isso este jar 1.16.5 tem os items +
+entrypoint mínimo (main: CaoItems) e NÃO tem HUD visual nem entrypoint
+cliente. Para o HUD visual em 1.16.5 é preciso a fonte cliente do HUD
+(o CaoAtrevidoHud + mixins) e portá-la à parte (render 1.16 é muito
+diferente: MatrixStack/DrawContext não existe, keybindings e ecrãs são
+da época). Não foi inventado nenhum HUD visual aqui.
+
+COMPORTAMENTO (igual às outras versões)
+- /cao items: baú GUI 9x6 com páginas (45 itens/página + setas).
+  OP clica = recebe cópia; clique direito = remove da lista do servidor.
+  Jogador normal vê a lista OP mas só levanta os seus depósitos pessoais.
+- /cao items add main-hand-held-item: OP -> lista do servidor (todos
+  veem, item fica na mão); jogador -> depósito pessoal (item sai da
+  mão, sem duplicar; levantar devolve e apaga o depósito).
+- /cao items list | remove <n> | /cao help.
+- Lista inicial: 12 itens OP, incluindo o C_A Totem (Resistência +
+  Regeneração ao segurar; efeitos extra ao salvar da morte), espada/
+  picareta/arco/peitoral/élitros OP, maçã encantada, etc.
+- Sem datapack. Persistente em <mundo>/cao-items.json (lista do
+  servidor + depósitos por UUID), escrita atómica (tmp + move) a cada
+  alteração e ao parar o servidor, carregado ao arrancar.
+
+INSTALAR (T420 / qualquer PC)
+1. Minecraft 1.16.5 com Fabric Loader (testado com loader 0.14.25;
+   fabric.mod.json pede >=0.11.3) e Java 8.
+2. Fabric API para 1.16: 0.42.0+1.16 (o jar completo da Fabric API,
+   id "fabric" nessa época — é esse o id pedido no fabric.mod.json).
+3. Pôr cao-atrevido-hud-1.8.0+mc1.16.5.jar na pasta mods/.
+Singleplayer/LAN: basta no cliente. Servidor dedicado: o jar tem de
+estar também no servidor (com Fabric API), senão o comando não existe
+lá. Servidor vanilla/Aternos sem Fabric não carrega mods.
+
+ADAPTAÇÕES 1.16.5 (vs variante 1.20.1, a mais próxima)
+- Java 8 a sério: sem record/var/List.of/Files.readString, switch
+  clássico, Entry é classe normal. Compilado com Temurin JDK 8
+  (1.8.0_514), class major version 52.
+- Texto: new LiteralText(...) (Text.literal não existe); MutableText
+  .formatted/.append iguais.
+- NBT clássico: getTag()/getOrCreateTag() (não getNbt), display.Name/
+  Lore JSON, ca_totem, Unbreakable, Enchantments; tipos NBT como ints
+  crus (10=compound, 8=string; sem NbtElement.COMPOUND_TYPE).
+  Stack guardada como SNBT (writeNbt/fromNbt) — mesmo formato de
+  ficheiro da variante 1.20.1.
+- Comandos: Fabric command-api v1, register(dispatcher, dedicated);
+  getPlayer() (sem getPlayerOrThrow), sendFeedback(Text, boolean)
+  direto (sem supplier).
+- Log4j (MC 1.16 não tem SLF4J). Gson antigo (2.8.0):
+  new JsonParser().parse(...) em vez de JsonParser.parseString.
+- Ecrã: GenericContainerScreenHandler 9x6 da época; onSlotClick
+  devolve ItemStack; shift-click é transferSlot (quickMove é nome
+  posterior); canUse() true.
+- Campos da época: player.server, player.inventory.main/offHand,
+  player.world; SoundEvents.X é SoundEvent direto (sem .value());
+  hasPermissionLevel(2) em Entity; giveItemStack/dropItem iguais.
+- fabric.mod.json: minecraft ~1.16.5, java >=8, fabricloader
+  >=0.11.3, depends "fabric" (id da Fabric API 0.42), sem mixins,
+  sem entrypoint cliente.
+
+PROVAS REAIS (2 Jan 2027, logs/)
+- Jars reais descarregados: cliente+servidor 1.16.5 da Mojang
+  (piston-meta), Yarn 1.16.5+build.10, intermediary 1.16.5,
+  Fabric API 0.42.0+1.16 (módulos command-api-v1 1.1.3,
+  lifecycle-events-v1 1.2.2, api-base 0.4.0), loader 0.14.25.
+  Cliente remapeado official->intermediary->named (tiny-remapper).
+  Nota de build: foi preciso remover os atributos de anotações de
+  parâmetro dos jars de COMPILAÇÃO (o javac rejeita o construtor enum
+  do Formatting etc.); os jars de runtime não foram tocados.
+  Script: scripts/strip_param_ann.py.
+- Compilação: javac 1.8.0_514 contra o jar named 1.16.5, exit 0,
+  14 classes, major 52 (logs/compile-named-jdk8.log).
+- Testes: 34/34 OK a correr no JDK 8 contra o cliente intermediary
+  1.16.5 (namespace real do Fabric): TakePolicy 13/13 + round-trip
+  de persistência (seed 12, C_A Totem, sharpness 10/Unbreakable no
+  SNBT, escrita atómica sem .tmp, depósito pessoal, isolamento entre
+  jogadores, reinício simulado com nova instância, remoção persiste,
+  entrada corrupta ignorada sem perder o resto).
+  logs/test-intermediary-jdk8.log.
+- Servidor real: Fabric server 1.16.5 headless no JDK 8 (KnotServer,
+  loader 0.14.25, módulos Fabric API 0.42 + este jar em mods/):
+  "Loading 8 mods: cao_atrevido_hud 1.8.0+mc1.16.5 ... java 8,
+  minecraft 1.16.5", "[C_A Items] Mod carregado", Done, help cao
+  mostra /cao help e /cao items [add|list|remove], cao help responde,
+  e world/cao-items.json foi criado com os 12 itens da seed
+  (primeiro: C_A Totem com ca_totem:1). logs/server-test.log.
+  (O fabric-installer não conseguiu descarregar neste ambiente por
+  causa do proxy; o servidor foi lançado manualmente via KnotServer
+  com os jars descarregados por curl — o jogo/mods são os reais.)
+
+LIMITES / NÃO PROVADO
+- Sem HUD visual cliente nesta variante (ver acima).
+- GUI/cliques com jogador real in-game não testados (sem cliente
+  gráfico aqui); o ecrã é o GenericContainer vanilla 9x6 e a lógica
+  de cliques é a mesma das outras versões, mas falta o teste no T420:
+  abrir /cao items como OP, clicar (cópia), clique direito (remove),
+  depósito de jogador normal e levantar.
+- Efeitos do C_A Totem ao segurar/salvar: código portado igual, não
+  testados com jogador real em 1.16.5.
+- Publicado no GitHub a 2 jan 2027 (src1165/ + test1165/ + scripts1165/). Para a matriz CI:
+  juntar src1165/ ao lado de src1201/, entrada 1.16.5 na matriz
+  (yarn 1.16.5+build.10, fabric-api 0.42.0+1.16, java 8) — atenção:
+  o build.gradle atual usa Loom 1.19/JDK 25 e o fabric.mod.json
+  partilhado pede fabricloader >=0.16.0, "fabric-api" e entrypoint
+  cliente; a 1.16.5 precisa do fabric.mod.json próprio desta pasta
+  (src1165/main/resources/) e provavelmente de Loom antigo ou do
+  processo manual de scripts/build-1165.sh.
