@@ -1,6 +1,6 @@
 # Cola este ficheiro em .github/workflows/hud-matrix.yml no repo C_A-Launcher.
 # Compila o HUD Cao_Atrevido para todas as versoes e publica os jars na
-# Release hud-v1.7.0 (o Launcher descarrega o jar certo por versao).
+# Release hud-v1.8.0 (o Launcher descarrega o jar certo por versao).
 # CORRIGIDO 25 Dez: Loom 1.19 exige JDK 25 + Gradle 9.8 para correr o build
 # em TODAS as versoes (java da matrix = alvo do jar). 1.20/1.21 usam Yarn
 # + plugin remap; 26.3/26.4 usam nomes Mojang (yarn=none;
@@ -48,11 +48,11 @@ jobs:
           -Ploader_version=${{ matrix.loader }}
           -Pjava_version=${{ matrix.java }}
           -Pmc_range="${{ matrix.range }}"
-          -Phud_version=1.7.0
+          -Phud_version=1.8.0
       - uses: actions/upload-artifact@v4
         with:
           name: hud-${{ matrix.mc }}
-          path: mods/cao-atrevido-hud/build/libs/cao-atrevido-hud-1.7.0+mc${{ matrix.mc }}.jar
+          path: mods/cao-atrevido-hud/build/libs/cao-atrevido-hud-1.8.0+mc${{ matrix.mc }}.jar
   release:
     needs: build
     if: always()
@@ -62,13 +62,13 @@ jobs:
         with:
           path: jars
           merge-multiple: true
-      - name: Publicar jars na Release hud-v1.7.0
+      - name: Publicar jars na Release hud-v1.8.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la jars || true
-          gh release create hud-v1.7.0 --repo "$GITHUB_REPOSITORY" \
-            --title "Cao_Atrevido HUD 1.7.0 (todas as versoes, Hub C_A portais)" \
+          gh release create hud-v1.8.0 --repo "$GITHUB_REPOSITORY" \
+            --title "Cao_Atrevido HUD 1.8.0 (todas as versoes, Hub C_A portais + /cao items)" \
             --notes "Jar do HUD por versao do Minecraft (inclui 26.3 e 26.4/26.4.1). O C_A Launcher descarrega o certo automaticamente." \
             || true
-          gh release upload hud-v1.7.0 jars/*.jar --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload hud-v1.8.0 jars/*.jar --repo "$GITHUB_REPOSITORY" --clobber

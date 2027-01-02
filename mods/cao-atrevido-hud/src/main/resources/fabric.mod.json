@@ -3,14 +3,17 @@
   "id": "cao_atrevido_hud",
   "version": "${version}",
   "name": "Cao_Atrevido HUD",
-  "description": "Cao_Atrevido in-game: ecrã inicial C_A com wallpaper rotativo (F7), HUD, zoom (C), toggle sprint (V), F6 HUD, F8 modo, F9 copiar XYZ, bússola/velocidade/sessão, capa personalizada, Hub C_A com portais para servidores, /stopandexit.",
+  "description": "Cao_Atrevido in-game: ecrã inicial C_A com wallpaper rotativo (F7), HUD, zoom (C), toggle sprint (V), F6 HUD, F8 modo, F9 copiar XYZ, bússola/velocidade/sessão, capa personalizada, Hub C_A com portais para servidores, /stopandexit, /cao items (bau de itens OP + depositos pessoais, guardado no mundo/servidor).",
   "authors": [
     "Cao_Atrevido",
     "C_A Studios"
   ],
   "license": "MIT",
-  "environment": "client",
+  "environment": "*",
   "entrypoints": {
+    "main": [
+      "pt.caostudios.caoatrevido.items.CaoItems"
+    ],
     "client": [
       "pt.caostudios.caoatrevido.CaoAtrevidoHud"
     ]

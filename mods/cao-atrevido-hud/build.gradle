@@ -26,7 +26,7 @@ def javaVersion = (findProperty('java_version') ?: '21') as int
 def mcRange = findProperty('mc_range') ?: "~${mcVersion}"
 def mojmap = yarnVersion == 'none'
 apply plugin: mojmap ? 'net.fabricmc.fabric-loom' : 'net.fabricmc.fabric-loom-remap'
-version = (findProperty('hud_version') ?: '1.7.0') + "+mc${mcVersion}"
+version = (findProperty('hud_version') ?: '1.8.0') + "+mc${mcVersion}"
 group = 'pt.caostudios'
 base { archivesName = 'cao-atrevido-hud' }
 repositories {
@@ -51,6 +51,10 @@ sourceSets {
         if (mcVersion == '1.20.1') {
             // getSkinTextures/SkinTextures nao existem em 1.20.1: sem mixin da capa
             java.exclude '**/AbstractClientPlayerMixin.java'
+            // /cao items 1.20.1 usa NBT classico (sem data components):
+            // fonte propria em src1201/, fora a variante moderna de src/
+            java.srcDirs += ['src1201/main/java']
+            java.exclude { it.file.path.replace('\\', '/').contains('src/main/java/pt/caostudios/caoatrevido/items/') }
         }
     }
 }

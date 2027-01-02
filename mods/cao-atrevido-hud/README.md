@@ -32,3 +32,23 @@ gradle build
 Jar em `build/libs/cao-atrevido-hud-1.1.0.jar`. O C_A Launcher também
 consegue gerar o jar a partir do código incluído? Não: instala o jar
 pré-compilado incluído no launcher (base64) — este código é a fonte dele.
+
+## /cao items (desde HUD 1.8.0, todas as versoes da matriz)
+
+Bau de itens dentro do proprio mod HUD (sem datapack): `/cao items` abre
+GUI 9x6 com paginas; OP clica = recebe copia, clique direito = remove da
+lista do servidor; jogador normal levanta os seus depositos pessoais.
+`/cao items add main-hand-held-item` adiciona o item da mao (OP -> lista
+do servidor; jogador -> deposito pessoal, consome da mao, sem duplicar).
+`/cao items list`, `/cao items remove <n>`, `/cao help`. Lista inicial
+com 12 itens OP, incluindo o C_A Totem (efeitos ao segurar e ao salvar).
+
+Persistente no mundo/servidor: `<mundo>/cao-items.json` (lista do
+servidor + depositos por UUID), guardado a cada alteracao e ao parar o
+servidor, carregado ao arrancar — sobrevive a reinicios.
+
+Codigo server-side: em singleplayer/LAN funciona com o mod no cliente;
+num servidor dedicado o jar HUD tem de estar tambem no servidor (com
+Fabric API) para o comando existir. Fontes por era: `src/` (1.20.6-1.21.11
+Yarn), `src1201/` (1.20.1, NBT classico), `src26/` + `src26_3/` (26.4/26.3
+nomes Mojang).
